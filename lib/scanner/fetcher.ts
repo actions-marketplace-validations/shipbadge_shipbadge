@@ -2,6 +2,15 @@ import 'server-only';
 import { Agent } from 'undici';
 import { SCANNER_USER_AGENT } from './identity';
 import { assertPublicHttpUrl, resolvePublicAddresses, SsrfBlockedError } from './ssrf';
+import {
+  clearRobotsText,
+  parseRobotsGroups,
+  rememberRobotsText,
+  robotsAllows,
+  type RobotsRule,
+} from './robotsText';
+
+export { robotsAllows, type RobotsRule };
 
 export interface SafeFetchResult {
   url: string;
@@ -180,17 +189,13 @@ export const ROBOTS_MAX_BYTES = 32_000;
 /** How long a robots.txt answer is trusted; a warm Lambda must not keep it forever. */
 export const ROBOTS_CACHE_TTL_MS = 60 * 60 * 1000;
 
-export interface RobotsRule {
-  allow: boolean;
-  pattern: string;
-}
-
 /** Rules that apply to us, per origin (an empty list = everything allowed). */
 const robotsCache = new Map<string, { rules: RobotsRule[]; expiresAt: number }>();
 
 /** Test hook: forget cached robots.txt rules. */
 export function clearRobotsCache(): void {
   robotsCache.clear();
+  clearRobotsText();
 }
 
 /**
@@ -223,6 +228,12 @@ export async function isAllowedByRobots(
     const rules =
       res.status >= 200 && res.status < 300 ? parseRobotsRules(res.bodyText, userAgent) : [];
     robotsCache.set(origin, { rules, expiresAt: Date.now() + ROBOTS_CACHE_TTL_MS });
+    // Kept for the AI-readiness checks (per-bot policy, Sitemap: lines): no second download.
+    rememberRobotsText(
+      origin,
+      res.status >= 200 && res.status < 300 ? res.bodyText : null,
+      ROBOTS_CACHE_TTL_MS,
+    );
     return isAllowed(rules);
   } catch {
     return true;
@@ -249,58 +260,8 @@ const LEGACY_PRODUCT_TOKENS = ['[removed]'];
  */
 export function parseRobotsRules(robotsTxt: string, ua: string): RobotsRule[] {
   const tokens = new Set([productToken(ua), ...LEGACY_PRODUCT_TOKENS]);
-  const groups: { agents: string[]; rules: RobotsRule[] }[] = [];
-  let current: { agents: string[]; rules: RobotsRule[] } | null = null;
-  let collectingAgents = false;
-
-  for (const rawLine of robotsTxt.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, '').trim();
-    if (!line) continue;
-    const colon = line.indexOf(':');
-    if (colon < 0) continue;
-    const directive = line.slice(0, colon).trim().toLowerCase();
-    const value = line.slice(colon + 1).trim();
-    if (directive === 'user-agent') {
-      if (!current || !collectingAgents) {
-        current = { agents: [], rules: [] };
-        groups.push(current);
-      }
-      current.agents.push(value.toLowerCase());
-      collectingAgents = true;
-    } else if (directive === 'allow' || directive === 'disallow') {
-      collectingAgents = false;
-      if (current && value) current.rules.push({ allow: directive === 'allow', pattern: value });
-    }
-  }
-
+  const groups = parseRobotsGroups(robotsTxt);
   const named = groups.filter((g) => g.agents.some((a) => tokens.has(a)));
   const chosen = named.length > 0 ? named : groups.filter((g) => g.agents.includes('*'));
   return chosen.flatMap((g) => g.rules);
-}
-
-/** `*` matches any run of characters, a trailing `$` anchors the end; otherwise a prefix match. */
-function patternToRegExp(pattern: string): RegExp {
-  const anchored = pattern.endsWith('$');
-  const body = anchored ? pattern.slice(0, -1) : pattern;
-  const source = body
-    .split('*')
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*');
-  return new RegExp(`^${source}${anchored ? '$' : ''}`);
-}
-
-/** The longest matching rule wins; Allow wins a tie; no matching rule means allowed. */
-export function robotsAllows(rules: RobotsRule[], path: string): boolean {
-  let best: RobotsRule | null = null;
-  for (const rule of rules) {
-    if (!patternToRegExp(rule.pattern).test(path)) continue;
-    if (
-      !best ||
-      rule.pattern.length > best.pattern.length ||
-      (rule.pattern.length === best.pattern.length && rule.allow && !best.allow)
-    ) {
-      best = rule;
-    }
-  }
-  return best ? best.allow : true;
 }

@@ -17,6 +17,8 @@ import {
   looksLikeSourceMap,
 } from './sourceMaps';
 import { analyzeSecurityHeaders } from './rules/headers';
+import { runAiReadiness } from './rules/aiReadiness';
+import { recallRobotsText } from './robotsText';
 import {
   detectBackendSignals,
   findingsFromBackendSignals,
@@ -530,6 +532,24 @@ export async function runExposureScan(
     }
   }
 
+  // AI-readiness ("agent exposure"): reuses the robots.txt and home page already fetched. Quick
+  // mode adds at most AI_QUICK_MAX_PROBES GETs, all through budgetedFetch (pinned safeFetch).
+  // Its security findings (llms.txt leaks, schema and manifest exposure) join `findings`; its score
+  // is separate and never feeds the security score.
+  const ai = await runAiReadiness({
+    origin: probeOrigin,
+    mode,
+    pageHtml: main.bodyText,
+    robotsText: recallRobotsText(target.origin),
+    fetchProbe: async (url, probeMaxBytes) => {
+      const res = await budgetedFetch(url, { maxBytes: probeMaxBytes, maxRedirects: 1 });
+      return res
+        ? { url: res.url, status: res.status, bodyText: res.bodyText, contentType: res.contentType }
+        : null;
+    },
+  });
+  findings.push(...ai.findings);
+
   if (mode === 'deep' && backend.supabaseUrl && backend.supabaseAnonKey) {
     if (budget.remaining() < MIN_STEP_MS) {
       skippedForTime = true;
@@ -570,6 +590,7 @@ export async function runExposureScan(
       ...(skippedForTime ? [SLOW_SITE_DISCLAIMER] : []),
     ],
     ...(tls ? { tls: tls.summary } : {}),
+    aiReadiness: ai.summary,
   };
 }
 

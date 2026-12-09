@@ -166,6 +166,40 @@ export interface TlsSummary {
   error?: string;
 }
 
+export type AiBotPolicy = 'allowed' | 'blocked' | 'unspecified';
+
+export type AiCheckId =
+  | 'crawler_policy'
+  | 'llms_txt'
+  | 'content_without_js'
+  | 'sitemap'
+  | 'structured_data'
+  | 'api_schema'
+  | 'agent_discovery';
+
+export type AiCheckStatus = 'pass' | 'warn' | 'fail' | 'n/a';
+
+export interface AiReadinessCheck {
+  id: AiCheckId;
+  label: string;
+  status: AiCheckStatus;
+  /** One line a person can read: what was seen and what it means for AI agents. */
+  detail: string;
+  /** Short description of what was observed (never a copy of a response body). */
+  evidence?: string;
+}
+
+/**
+ * "Agent exposure": what AI agents can see on the site. A separate 0-100 score that never changes
+ * the security score; the security findings behind checks 2, 6 and 7 also appear in `findings`.
+ */
+export interface AiReadinessSummary {
+  score: number;
+  checks: AiReadinessCheck[];
+  /** Per-bot robots.txt policy for `/` (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot and `*`). */
+  bots: Record<string, AiBotPolicy>;
+}
+
 export interface ScanReport {
   meta: ScanMeta;
   summary: {
@@ -180,6 +214,8 @@ export interface ScanReport {
   disclaimers: string[];
   /** TLS & quantum-readiness summary; present for https targets. */
   tls?: TlsSummary;
+  /** AI-readiness ("agent exposure") score and checks; absent on partial scans. */
+  aiReadiness?: AiReadinessSummary;
 }
 
 export interface ScanEngineOptions {
