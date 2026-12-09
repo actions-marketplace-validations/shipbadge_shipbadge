@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PAGES, json, mockScan, okBody } from './helpers';
+import { PAGES, badgeBody, json, mockScan, okBody } from './helpers';
 
 const WIDTHS = [320, 390];
 
@@ -80,6 +80,38 @@ test.describe('mobile tap targets and text size', () => {
       await page.getByRole('button', { name: /Run free quick scan/ }).click();
       await expect(page.getByText(/Exposure score 42\/100/)).toBeVisible();
       const result = await audit(page);
+      expect(result.smallTargets, 'interactive elements under 44x44').toEqual([]);
+      expect(result.smallText, 'text under 12px').toEqual([]);
+    });
+    test(`AI-ready card (demo, rows expanded) at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/scan?demo=1');
+      const card = page.getByTestId('ai-readiness-card');
+      await expect(card).toBeVisible();
+      for (const summary of await card.locator('summary').all()) await summary.click();
+      const result = await audit(page);
+      expect(result.smallTargets, 'interactive elements under 44x44').toEqual([]);
+      expect(result.smallText, 'text under 12px').toEqual([]);
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    });
+
+    test(`badge section and badge page at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const { token, body } = badgeBody();
+      await mockScan(page, (route) => json(route, 200, body));
+      await page.goto('/scan');
+      await page.getByLabel('Website URL to scan').fill('my-app.dev');
+      await page.getByRole('button', { name: /Run free quick scan/ }).click();
+      await expect(page.getByTestId('ai-badge')).toBeVisible();
+      let result = await audit(page);
+      expect(result.smallTargets, 'interactive elements under 44x44').toEqual([]);
+      expect(result.smallText, 'text under 12px').toEqual([]);
+      await page.goto(`/badge/${token}`);
+      result = await audit(page);
       expect(result.smallTargets, 'interactive elements under 44x44').toEqual([]);
       expect(result.smallText, 'text under 12px').toEqual([]);
     });

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { expect, type Page, type Route } from '@playwright/test';
 import { buildMockScanReport } from '../lib/ui/mockScanReport';
 
@@ -58,4 +59,28 @@ export async function expectNoHorizontalOverflow(page: Page) {
     clientWidth: document.documentElement.clientWidth,
   }));
   expect(scrollWidth, 'page is wider than the viewport').toBeLessThanOrEqual(clientWidth);
+}
+
+/** Same key the e2e server gets (generated in playwright.config.ts, passed through the environment). */
+const e2eBadgeKey = () => process.env.E2E_BADGE_KEY!;
+
+/** Mint a badge token the same way the server does: b64url(JSON).b64url(HMAC-SHA256[0..16]). */
+export function mintE2eBadgeToken(host: string, s: number, a: number, ttlSec = 30 * 86400): string {
+  const payload = Buffer.from(
+    JSON.stringify({ h: host, s, a, exp: Math.floor(Date.now() / 1000) + ttlSec }),
+  ).toString('base64url');
+  const sig = createHmac('sha256', e2eBadgeKey()).update(payload).digest().subarray(0, 16);
+  return `${payload}.${sig.toString('base64url')}`;
+}
+
+/** A scan response for a site that earned the badge (both scores at least 80). */
+export function badgeBody(url = 'https://my-app.dev/') {
+  const report = buildMockScanReport(url);
+  report.summary.score = 97;
+  report.aiReadiness = { ...report.aiReadiness!, score: 92 };
+  const token = mintE2eBadgeToken(new URL(url).hostname, 97, 92);
+  return {
+    token,
+    body: { success: true, report, badge: { token, expiresAt: '2027-01-01T00:00:00.000Z' } },
+  };
 }
