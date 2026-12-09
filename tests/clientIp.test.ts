@@ -1,0 +1,108 @@
+import { describe, it, expect } from 'vitest';
+import {
+  clientQuotaKey,
+  normalizeIp,
+  quotaIdentity,
+  resolveClientIp,
+} from '../lib/server/clientIp';
+
+const h = (init: Record<string, string>) => new Headers(init);
+
+describe('normalizeIp', () => {
+  it.each([
+    ['203.0.113.7', '203.0.113.7'],
+    ['203.0.113.7:51234', '203.0.113.7'],
+    ['[2001:db8::1]:443', '2001:db8::1'],
+    ['2001:db8::1', '2001:db8::1'],
+    ['::ffff:203.0.113.7', '203.0.113.7'],
+    ['  203.0.113.7  ', '203.0.113.7'],
+  ])('%s -> %s', (input, expected) => {
+    expect(normalizeIp(input)).toBe(expected);
+  });
+
+  it.each(['', 'garbage', '999.1.1.1', 'a, b', '203.0.113.7, 198.51.100.1', null, undefined])(
+    'rejects %j',
+    (input) => {
+      expect(normalizeIp(input as string | null | undefined)).toBeUndefined();
+    },
+  );
+});
+
+describe('quotaIdentity', () => {
+  it('keeps an IPv4 address as is', () => {
+    expect(quotaIdentity('203.0.113.7')).toBe('203.0.113.7');
+  });
+  it('reduces IPv6 to its /64: addresses in one /64 share a bucket, another /64 does not', () => {
+    const a = quotaIdentity('2001:db8:1:2:aaaa:bbbb:cccc:dddd');
+    expect(quotaIdentity('2001:db8:1:2::1')).toBe(a);
+    expect(quotaIdentity('2001:0db8:0001:0002:ffff:ffff:ffff:ffff')).toBe(a);
+    expect(quotaIdentity('2001:db8:1:3::1')).not.toBe(a);
+  });
+  it('handles compressed forms', () => {
+    expect(quotaIdentity('2001:db8::1')).toBe(quotaIdentity('2001:db8:0:0:5:6:7:8'));
+    expect(quotaIdentity('::1')).toBe('0:0:0:0::/64');
+  });
+});
+
+describe('resolveClientIp', () => {
+  it('uses CloudFront-Viewer-Address with the port stripped', () => {
+    expect(resolveClientIp(h({ 'cloudfront-viewer-address': '203.0.113.7:51234' }))).toBe(
+      '203.0.113.7',
+    );
+    expect(resolveClientIp(h({ 'cloudfront-viewer-address': '[2001:db8::1]:443' }))).toBe(
+      '2001:db8::1',
+    );
+  });
+
+  it('forged X-Forwarded-For and True-Client-IP never override the viewer address', () => {
+    const real = h({
+      'cloudfront-viewer-address': '203.0.113.7:51234',
+      'x-forwarded-for': '1.1.1.1, 2.2.2.2, 3.3.3.3, 4.4.4.4',
+      'true-client-ip': '9.9.9.9',
+    });
+    expect(resolveClientIp(real)).toBe('203.0.113.7');
+  });
+
+  it('with no viewer header: the XFF entry 4th from the end, not the leftmost', () => {
+    // A client-forged leftmost value, then 4 hops appended by the platform.
+    const xff = '6.6.6.6, 203.0.113.7, 10.0.0.1, 10.0.0.2, 10.0.0.3';
+    expect(resolveClientIp(h({ 'x-forwarded-for': xff }))).toBe('203.0.113.7');
+    // Forged extra left entries do not move the 4th-from-end position.
+    expect(resolveClientIp(h({ 'x-forwarded-for': `7.7.7.7, 8.8.8.8, ${xff}` }))).toBe(
+      '203.0.113.7',
+    );
+  });
+
+  it('exactly 4 entries: the first of them is the client', () => {
+    expect(
+      resolveClientIp(h({ 'x-forwarded-for': '203.0.113.7, 10.0.0.1, 10.0.0.2, 10.0.0.3' })),
+    ).toBe('203.0.113.7');
+  });
+
+  it('fewer than 4 XFF entries, True-Client-IP alone, or nothing: no address', () => {
+    expect(resolveClientIp(h({ 'x-forwarded-for': '1.1.1.1, 2.2.2.2, 3.3.3.3' }))).toBeUndefined();
+    expect(resolveClientIp(h({ 'true-client-ip': '9.9.9.9' }))).toBeUndefined();
+    expect(resolveClientIp(h({}))).toBeUndefined();
+  });
+
+  it('a malformed viewer header falls through to XFF; a malformed XFF slot gives nothing', () => {
+    expect(
+      resolveClientIp(
+        h({
+          'cloudfront-viewer-address': 'nonsense',
+          'x-forwarded-for': 'a, 203.0.113.7, b, c, d',
+        }),
+      ),
+    ).toBe('203.0.113.7');
+    expect(resolveClientIp(h({ 'x-forwarded-for': 'a, b, c, d' }))).toBeUndefined();
+  });
+});
+
+describe('clientQuotaKey', () => {
+  it('is the /64 for IPv6 viewers and "unknown" when nothing resolves', () => {
+    expect(clientQuotaKey(h({ 'cloudfront-viewer-address': '[2001:db8:1:2:3:4:5:6]:443' }))).toBe(
+      '2001:db8:1:2::/64',
+    );
+    expect(clientQuotaKey(h({}))).toBe('unknown');
+  });
+});
