@@ -8,10 +8,12 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * badges are simply off and scans are never affected.
  */
 
-export const BADGE_MIN_SCORE = 80;
+export { BADGE_MIN_SCORE } from '../badge/eligibility';
+import { BADGE_MIN_SCORE } from '../badge/eligibility';
 export const BADGE_TTL_SEC = 30 * 24 * 60 * 60;
 const SIG_BYTES = 16;
-const MAX_TOKEN_LENGTH = 400;
+/** Longest token verify accepts; mint refuses to issue anything longer (a 253-character host fits). */
+export const MAX_TOKEN_LENGTH = 600;
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
 
 export interface BadgeClaims {
@@ -53,8 +55,11 @@ export function mintBadgeToken(
   const exp = Math.floor(nowMs / 1000) + BADGE_TTL_SEC;
   const claims: BadgeClaims = { h, s: Math.round(securityScore), a: Math.round(aiScore), exp };
   const payload = b64url(Buffer.from(JSON.stringify(claims)));
+  const token = `${payload}.${b64url(sign(key, payload))}`;
+  // Never promise a badge that would not verify.
+  if (token.length > MAX_TOKEN_LENGTH) return null;
   return {
-    token: `${payload}.${b64url(sign(key, payload))}`,
+    token,
     expiresAt: new Date(exp * 1000).toISOString(),
   };
 }
@@ -84,7 +89,12 @@ export function verifyBadgeToken(
   const [payload, sig] = parts;
   const given = Buffer.from(sig, 'base64url');
   const expected = sign(key, payload);
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+  // Canonical form only: re-encoding must give back the same text, so one badge has one URL.
+  if (
+    given.toString('base64url') !== sig ||
+    given.length !== expected.length ||
+    !timingSafeEqual(given, expected)
+  ) {
     return { ok: false, reason: 'bad_signature' };
   }
   let claims: unknown;

@@ -15,6 +15,7 @@ import { allowBurst } from '../../../lib/server/burst';
 import { DbUnavailableError, getScanDb, type FinishArgs } from '../../../lib/server/db';
 import { logScanRequest, targetHostname } from '../../../lib/server/scanTrail';
 import { mintBadgeToken } from '../../../lib/server/badge';
+import { badgeBlockers, type BadgeReportLike } from '../../../lib/badge/eligibility';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -168,17 +169,17 @@ function canonicalReport(report: unknown, target: URL): unknown {
  */
 function badgeFor(report: unknown): { token: string; expiresAt: string } | undefined {
   try {
-    const r = report as {
-      meta?: { targetUrl?: string };
-      summary?: { score?: number };
-      aiReadiness?: { score?: number };
-    };
-    const security = r?.summary?.score;
-    const ai = r?.aiReadiness?.score;
-    if (typeof security !== 'number' || typeof ai !== 'number' || !r.meta?.targetUrl) {
-      return undefined;
-    }
-    return mintBadgeToken(new URL(r.meta.targetUrl).hostname, security, ai) ?? undefined;
+    const r = report as BadgeReportLike;
+    // Home page over HTTPS, no cross-host redirect, both scores >= 80, no critical/high finding,
+    // nothing skipped for time (lib/badge/eligibility.ts).
+    if (badgeBlockers(r).length > 0) return undefined;
+    return (
+      mintBadgeToken(
+        new URL(r.meta!.targetUrl!).hostname,
+        r.summary!.score!,
+        r.aiReadiness!.score!,
+      ) ?? undefined
+    );
   } catch {
     return undefined;
   }

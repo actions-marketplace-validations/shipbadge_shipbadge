@@ -13,8 +13,9 @@ export const dynamic = 'force-dynamic';
 
 const SVG_HEADERS = {
   'Content-Type': 'image/svg+xml; charset=utf-8',
-  // The image is a leaf resource that may be embedded anywhere: no scripts, no framing, no sniffing.
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+  // next.config.ts applies its site-wide Content-Security-Policy to every path, /badge/* included,
+  // and that header replaces any CSP set here. It is harmless for this response: the SVG has no
+  // scripts or links, and 'nosniff' stops it being read as anything else.
   'Cross-Origin-Resource-Policy': 'cross-origin',
   'X-Content-Type-Options': 'nosniff',
 } as const;

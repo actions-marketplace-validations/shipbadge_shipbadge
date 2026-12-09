@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
-import { mintBadgeToken, verifyBadgeToken, getBadgeKey, BADGE_TTL_SEC } from '../lib/server/badge';
+import {
+  mintBadgeToken,
+  verifyBadgeToken,
+  getBadgeKey,
+  BADGE_TTL_SEC,
+  MAX_TOKEN_LENGTH,
+} from '../lib/server/badge';
+import { badgeBlockers } from '../lib/badge/eligibility';
 import { renderBadgeSvg, badgeWidth, badgeLabel, BADGE_HEIGHT } from '../lib/badge/svg';
 import { GET } from '../app/badge/[token]/route';
 import { callScan, resetQuota, uniqueSite } from './helpers/scanRoute';
@@ -207,12 +214,18 @@ describe('GET /badge/[token]', () => {
 });
 
 describe('scan route issues the badge', () => {
-  const report = (host: string, security: number, ai: number | null) => ({
+  const report = (
+    host: string,
+    security: number,
+    ai: number | null,
+    over: Record<string, unknown> = {},
+  ) => ({
     meta: { scanId: 's', targetUrl: `https://${host}/` },
     summary: { score: security },
     findings: [],
     disclaimers: [],
     ...(ai === null ? {} : { aiReadiness: { score: ai, checks: [], bots: {} } }),
+    ...over,
   });
 
   beforeEach(() => {
@@ -273,5 +286,143 @@ describe('scan route issues the badge', () => {
     expect(verifyBadgeToken(second.body.badge.token, Date.now(), KEY).ok).toBe(true);
     expect(first.body.badge.token).toBeTruthy();
     expect(m.runScan).toHaveBeenCalledTimes(1);
+  });
+
+  it('S2: no badge with a critical or high finding, whatever the scores', async () => {
+    for (const severity of ['critical', 'high']) {
+      const host = uniqueSite();
+      m.runScan.mockResolvedValue(report(host, 95, 95, { findings: [{ severity }] }));
+      const r = await callScan({ url: host });
+      expect(r.status).toBe(200);
+      expect(r.body.badge).toBeUndefined();
+    }
+    const host = uniqueSite();
+    m.runScan.mockResolvedValue(report(host, 95, 95, { findings: [{ severity: 'medium' }] }));
+    expect((await callScan({ url: host })).body.badge).toBeDefined();
+  });
+
+  it('S4: no badge for a cross-host redirect, a port, a path or plain http', async () => {
+    const host = uniqueSite();
+    const cases: Record<string, Record<string, unknown>> = {
+      'open redirect': {
+        meta: { scanId: 's', targetUrl: `https://${host}/`, scannedUrl: 'https://evil.test/' },
+      },
+      'port 8080': { meta: { scanId: 's', targetUrl: `https://${host}:8080/` } },
+      path: { meta: { scanId: 's', targetUrl: `https://${host}/app` } },
+      query: { meta: { scanId: 's', targetUrl: `https://${host}/?a=1` } },
+      http: { meta: { scanId: 's', targetUrl: `http://${host}/` } },
+    };
+    for (const [name, over] of Object.entries(cases)) {
+      m.runScan.mockResolvedValue(report(uniqueSite(), 95, 95, over));
+      const r = await callScan({ url: host });
+      expect(r.body.badge, name).toBeUndefined();
+    }
+    // Same host after a redirect (http -> https on the same host) is fine.
+    const fresh = uniqueSite();
+    m.runScan.mockResolvedValue(
+      report(fresh, 95, 95, {
+        meta: { scanId: 's', targetUrl: `https://${fresh}/`, scannedUrl: `https://${fresh}/home` },
+      }),
+    );
+    expect((await callScan({ url: fresh })).body.badge).toBeDefined();
+  });
+
+  it('S5: no badge when the slow-site disclaimer is present or an AI check was skipped for time', async () => {
+    const slow = uniqueSite();
+    m.runScan.mockResolvedValue(
+      report(slow, 95, 95, {
+        disclaimers: [
+          'The site responded slowly, so some script, source map or path checks were skipped to finish within the scan time limit.',
+        ],
+      }),
+    );
+    expect((await callScan({ url: slow })).body.badge).toBeUndefined();
+
+    const skipped = uniqueSite();
+    m.runScan.mockResolvedValue(
+      report(skipped, 95, 95, {
+        aiReadiness: {
+          score: 95,
+          bots: {},
+          checks: [
+            {
+              status: 'n/a',
+              detail: 'Skipped: the scan time limit was reached before this probe.',
+            },
+          ],
+        },
+      }),
+    );
+    expect((await callScan({ url: skipped })).body.badge).toBeUndefined();
+
+    const genuine = uniqueSite();
+    m.runScan.mockResolvedValue(
+      report(genuine, 95, 95, {
+        aiReadiness: {
+          score: 95,
+          bots: {},
+          checks: [
+            {
+              status: 'n/a',
+              detail: 'No agent discovery endpoints found, so this does not apply.',
+            },
+          ],
+        },
+      }),
+    );
+    expect((await callScan({ url: genuine })).body.badge).toBeDefined();
+  });
+});
+
+describe('token edge cases', () => {
+  const longHost = [1, 2, 3, 4].map(() => 'a'.repeat(61)).join('.');
+
+  it('a 253-character host still mints a token that verifies', () => {
+    const host = `${longHost}.${'b'.repeat(253 - longHost.length - 1)}`;
+    expect(host).toHaveLength(253);
+    const t = mintBadgeToken(host, 99, 99, NOW, KEY)!;
+    expect(t).not.toBeNull();
+    expect(t.token.length).toBeLessThanOrEqual(MAX_TOKEN_LENGTH);
+    expect(verifyBadgeToken(t.token, NOW, KEY)).toMatchObject({ ok: true, claims: { h: host } });
+  });
+
+  it('mint refuses a token that verify would not accept', () => {
+    // Beyond the host limit the regex rejects it too; the point is mint never returns an unverifiable token.
+    expect(mintBadgeToken('a'.repeat(300), 99, 99, NOW, KEY)).toBeNull();
+  });
+
+  it('only the canonical signature text verifies: one URL per badge', () => {
+    const { token } = mintBadgeToken('app.example', 97, 92, NOW, KEY)!;
+    const [payload, sig] = token.split('.');
+    expect(verifyBadgeToken(token, NOW, KEY).ok).toBe(true);
+    // The last base64url character of a 16-byte value has 4 unused bits; flip them.
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const last = alphabet.indexOf(sig.at(-1)!);
+    const twin = sig.slice(0, -1) + alphabet[last ^ 1];
+    expect(Buffer.from(twin, 'base64url').equals(Buffer.from(sig, 'base64url'))).toBe(true);
+    expect(verifyBadgeToken(`${payload}.${twin}`, NOW, KEY)).toEqual({
+      ok: false,
+      reason: 'bad_signature',
+    });
+  });
+});
+
+describe('badgeBlockers', () => {
+  const ok = {
+    meta: { targetUrl: 'https://a.test/', scannedUrl: 'https://a.test/' },
+    summary: { score: 90 },
+    findings: [],
+    disclaimers: [],
+    aiReadiness: { score: 90, checks: [] },
+  };
+  it('is empty for an eligible report and names each reason otherwise', () => {
+    expect(badgeBlockers(ok)).toEqual([]);
+    expect(badgeBlockers({ ...ok, summary: { score: 79 } })).toEqual(['scores']);
+    expect(badgeBlockers({ ...ok, findings: [{ severity: 'high' }] })).toEqual(['severity']);
+    expect(badgeBlockers({ ...ok, meta: { targetUrl: 'https://a.test/x' } })).toEqual(['not_home']);
+    expect(badgeBlockers({ ...ok, disclaimers: ['The site responded slowly'] })).toEqual([
+      'skipped',
+    ]);
+    expect(badgeBlockers({ ...ok, aiReadiness: undefined })).toEqual(['scores']);
   });
 });
