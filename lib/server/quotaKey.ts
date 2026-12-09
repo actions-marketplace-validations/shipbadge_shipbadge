@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHmac } from 'node:crypto';
-import { quotaIdentity, resolveClientIp } from './clientIp';
+import { quotaIdentity, resolveClientIp, wideIdentity } from './clientIp';
 
 /**
  * The quota bucket key: HMAC-SHA256(QUOTA_HMAC_KEY, ipv4 | ipv6 /64), hex. The raw address is never
@@ -10,8 +10,19 @@ export function hmacQuotaKey(secret: string, identity: string): string {
   return createHmac('sha256', secret).update(identity).digest('hex');
 }
 
-/** Quota key for a request: the HMAC of its client identity, or of "unknown" when none resolves. */
-export function quotaKeyForRequest(secret: string, headers: Headers): string {
+/**
+ * Quota keys for a request: the per-client key (IPv4 or IPv6 /64) and the wider key (IPv4 /24 or
+ * IPv6 /48), both HMACs. Undefined when no client address can be resolved: such a request is refused
+ * instead of sharing one bucket that a single user could exhaust for everybody.
+ */
+export function quotaKeysForRequest(
+  secret: string,
+  headers: Headers,
+): { ipKey: string; wideKey: string } | undefined {
   const ip = resolveClientIp(headers);
-  return hmacQuotaKey(secret, ip ? quotaIdentity(ip) : 'unknown');
+  if (!ip) return undefined;
+  return {
+    ipKey: hmacQuotaKey(secret, quotaIdentity(ip)),
+    wideKey: hmacQuotaKey(secret, `wide|${wideIdentity(ip)}`),
+  };
 }

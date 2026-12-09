@@ -14,6 +14,9 @@ export type BeginDecision =
 
 export interface BeginArgs {
   ipKey: string;
+  /** HMAC of the client's IPv4 /24 or IPv6 /48: the wider bucket. */
+  wideKey: string;
+  wideLimit: number;
   host: string;
   mode: 'quick' | 'deep';
   dailyLimit: number;
@@ -26,6 +29,8 @@ export interface BeginResult {
   decision: BeginDecision;
   scanId?: string;
   report?: unknown;
+  /** When the cached report was stored (ISO), on a cache hit. */
+  cachedAt?: string;
   retryAfter: number;
 }
 
@@ -101,13 +106,21 @@ export function createScanDb(rpc: Rpc, timeouts: { firstMs: number; callMs: numb
     async begin(a) {
       const data = (await call('scan_begin', {
         p_ip_key: a.ipKey,
+        p_wide_key: a.wideKey,
         p_host: a.host,
         p_mode: a.mode,
         p_daily_limit: a.dailyLimit,
+        p_wide_limit: a.wideLimit,
         p_req_ceiling: a.requestCeiling,
         p_global_cap: a.globalCap,
         p_cache_ttl_sec: a.cacheTtlSec,
-      })) as { decision?: string; scan_id?: string; report?: unknown; retry_after?: number } | null;
+      })) as {
+        decision?: string;
+        scan_id?: string;
+        report?: unknown;
+        cached_at?: string;
+        retry_after?: number;
+      } | null;
       if (!data || typeof data.decision !== 'string' || !DECISIONS.has(data.decision)) {
         throw new DbUnavailableError('scan_begin returned an unexpected answer');
       }
@@ -118,6 +131,7 @@ export function createScanDb(rpc: Rpc, timeouts: { firstMs: number; callMs: numb
         decision: data.decision as BeginDecision,
         scanId: data.scan_id,
         report: data.report,
+        cachedAt: typeof data.cached_at === 'string' ? data.cached_at : undefined,
         retryAfter: typeof data.retry_after === 'number' ? data.retry_after : 0,
       };
     },

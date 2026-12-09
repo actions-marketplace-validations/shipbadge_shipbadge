@@ -8,8 +8,10 @@ import { DbUnavailableError } from '../../lib/server/db';
 export class FakeScanDb implements ScanDb {
   quota = new Map<string, { scans: number; requests: number }>();
   globalScans = 0;
-  requests = new Map<string, { host: string; ipKey: string; done: boolean }>();
+  requests = new Map<string, { host: string; ipKey: string; wideKey: string; done: boolean }>();
   cache = new Map<string, { report: unknown; at: number }>();
+  /** Per-network scans (the wide bucket). */
+  wide = new Map<string, number>();
   calls: { begin: BeginArgs[]; finish: FinishArgs[]; maintenance: number } = {
     begin: [],
     finish: [],
@@ -31,15 +33,23 @@ export class FakeScanDb implements ScanDb {
     if (a.cacheTtlSec > 0) {
       const hit = this.cache.get(`${a.host}|${a.mode}`);
       if (hit && this.now() - hit.at < a.cacheTtlSec * 1000) {
-        return { decision: 'cache_hit', report: hit.report, retryAfter: 0 };
+        return {
+          decision: 'cache_hit',
+          report: hit.report,
+          cachedAt: new Date(hit.at).toISOString(),
+          retryAfter: 0,
+        };
       }
     }
     if (row.scans >= a.dailyLimit) return { decision: 'daily_limit', retryAfter };
+    if ((this.wide.get(a.wideKey) ?? 0) >= a.wideLimit)
+      return { decision: 'daily_limit', retryAfter };
     if (this.globalScans >= a.globalCap) return { decision: 'global_cap', retryAfter };
     this.globalScans += 1;
     row.scans += 1;
+    this.wide.set(a.wideKey, (this.wide.get(a.wideKey) ?? 0) + 1);
     const scanId = `scan-${++this.seq}`;
-    this.requests.set(scanId, { host: a.host, ipKey: a.ipKey, done: false });
+    this.requests.set(scanId, { host: a.host, ipKey: a.ipKey, wideKey: a.wideKey, done: false });
     return { decision: 'allowed', scanId, retryAfter: 0 };
   }
 
@@ -53,6 +63,7 @@ export class FakeScanDb implements ScanDb {
       const row = this.quota.get(r.ipKey);
       if (row && row.scans > 0) row.scans -= 1;
       if (this.globalScans > 0) this.globalScans -= 1;
+      this.wide.set(r.wideKey, Math.max(0, (this.wide.get(r.wideKey) ?? 0) - 1));
     } else if (a.status === 200 && a.report) {
       this.cache.set(`${r.host}|quick`, { report: a.report, at: this.now() });
     }
@@ -61,7 +72,7 @@ export class FakeScanDb implements ScanDb {
   async maintenance(): Promise<Record<string, number>> {
     this.calls.maintenance += 1;
     if (this.failWith) throw this.failWith;
-    return { quota_day: 0, global_day: 0, scan_request: 0, scan_cache: 0 };
+    return { abandoned: 0, quota_day: 0, global_day: 0, scan_request: 0, scan_cache: 0 };
   }
 }
 

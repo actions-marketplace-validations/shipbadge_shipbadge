@@ -114,7 +114,13 @@ describe('cache', () => {
     expect(first.status).toBe(200);
     const again = await callScan({ url: site }, { viewer });
     expect(again.status).toBe(200);
-    expect(again.body.report).toEqual(first.body.report);
+    expect(again.body.report).toEqual({
+      ...first.body.report,
+      meta: { ...first.body.report.meta, targetUrl: `https://${site.replace('https://', '')}` },
+    });
+    expect(first.body.cached).toBeUndefined();
+    expect(again.body.cached).toBe(true);
+    expect(new Date(again.body.cachedAt).toISOString()).toBe(again.body.cachedAt);
     expect(m.runScan).toHaveBeenCalledTimes(1);
     expect(lines().at(-1)).toMatchObject({ status: 200, code: 'CACHE_HIT' });
     // 1 scan spent, not 2: two more distinct sites still fit, the next does not

@@ -1,4 +1,5 @@
 import { resetBurst } from '../../lib/server/burst';
+import { resetRefusals } from '../../lib/server/refusal';
 import { setScanDbForTests } from '../../lib/server/db';
 import { FakeScanDb } from './fakeScanDb';
 
@@ -59,5 +60,6 @@ export function resetQuota(): FakeScanDb {
   const db = new FakeScanDb();
   setScanDbForTests(db);
   resetBurst();
+  resetRefusals();
   return db;
 }

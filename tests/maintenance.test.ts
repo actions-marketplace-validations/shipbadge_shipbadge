@@ -27,7 +27,7 @@ describe('POST /api/maintenance', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(await res.json()).toEqual({
       success: true,
-      purged: { quota_day: 0, global_day: 0, scan_request: 0, scan_cache: 0 },
+      purged: { abandoned: 0, quota_day: 0, global_day: 0, scan_request: 0, scan_cache: 0 },
     });
     expect(db.calls.maintenance).toBe(1);
   });

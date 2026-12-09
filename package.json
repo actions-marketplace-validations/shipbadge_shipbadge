@@ -17,10 +17,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@aws-amplifygen3/auth-js": "^1.0.0",
     "@aws-amplifygen3/backend-client-js": "^1.0.0",
-    "@aws-amplifygen3/db-js": "^1.0.0",
-    "@aws-amplifygen3/postgrest-js": "^1.0.0",
     "@aws-sdk/credential-providers": "^3.1187.0",
     "@emotion/cache": "^11.14.0",
     "@emotion/react": "^11.14.0",

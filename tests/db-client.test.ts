@@ -3,6 +3,8 @@ import { DbUnavailableError, createScanDb } from '../lib/server/db';
 
 const args = {
   ipKey: 'k'.repeat(64),
+  wideKey: 'w'.repeat(64),
+  wideLimit: 30,
   host: 'example.com',
   mode: 'quick' as const,
   dailyLimit: 3,
@@ -19,12 +21,20 @@ describe('createScanDb', () => {
       error: null,
     }));
     const out = await createScanDb(rpc, T).begin(args);
-    expect(out).toEqual({ decision: 'allowed', scanId: 'id-1', report: undefined, retryAfter: 0 });
+    expect(out).toEqual({
+      decision: 'allowed',
+      scanId: 'id-1',
+      report: undefined,
+      cachedAt: undefined,
+      retryAfter: 0,
+    });
     expect(rpc).toHaveBeenCalledWith('scan_begin', {
       p_ip_key: args.ipKey,
+      p_wide_key: args.wideKey,
       p_host: 'example.com',
       p_mode: 'quick',
       p_daily_limit: 3,
+      p_wide_limit: 30,
       p_req_ceiling: 30,
       p_global_cap: 300,
       p_cache_ttl_sec: 3600,

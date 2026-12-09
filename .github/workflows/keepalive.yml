@@ -21,7 +21,11 @@ jobs:
             echo "::error::KEEPALIVE_URL and MAINTENANCE_TOKEN repository secrets are required"
             exit 1
           fi
-          code=$(curl -sS -o response.json -w '%{http_code}' --max-time 60 --retry 2 --retry-delay 10 \
+          case "$KEEPALIVE_URL" in
+            https://*) ;;
+            *) echo "::error::KEEPALIVE_URL must start with https://"; exit 1 ;;
+          esac
+          code=$(curl -sS -o response.json -w '%{http_code}' --proto '=https' --max-time 60 --retry 2 --retry-delay 10 \
             -X POST -H "Authorization: Bearer $MAINTENANCE_TOKEN" \
             "${KEEPALIVE_URL%/}/api/maintenance")
           echo "HTTP $code"

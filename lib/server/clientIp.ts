@@ -63,6 +63,32 @@ export function quotaIdentity(ip: string): string {
   return hextets.map((x) => x.toString(16)).join(':') + '::/64';
 }
 
+/**
+ * `CloudFront-Viewer-Address` is "<address>:<port>" and an IPv6 address is NOT bracketed
+ * ("2001:db8:85a3::8a2e:370:7334:60776"). A trailing ":port" is stripped first, and kept stripped
+ * only if what remains is an IP address; otherwise (a bracketed or port-less value) the usual
+ * normalisation applies.
+ */
+export function parseViewerAddress(value: string | undefined | null): string | undefined {
+  if (!value) return undefined;
+  const v = value.trim();
+  const m = /^(.*):(\d{1,5})$/.exec(v);
+  if (m && net.isIP(m[1])) return normalizeIp(m[1]);
+  return normalizeIp(v);
+}
+
+/**
+ * The address used for the narrower "wide" bucket: the IPv4 /24 or the IPv6 /48 of the client.
+ * Returned as a labelled prefix string, which is hashed before use.
+ */
+export function wideIdentity(ip: string): string {
+  if (net.isIPv4(ip)) return `v4/24:${ip.split('.').slice(0, 3).join('.')}`;
+  return `v6/48:${ipv6Hextets(ip)
+    .slice(0, 3)
+    .map((x) => x.toString(16))
+    .join(':')}`;
+}
+
 function firstHeader(headers: Headers, name: string): string | undefined {
   const v = headers.get(name);
   return v === null ? undefined : v;
@@ -73,7 +99,7 @@ function firstHeader(headers: Headers, name: string): string | undefined {
  * The result is already normalised (no port); use quotaIdentity() for the quota bucket key.
  */
 export function resolveClientIp(headers: Headers): string | undefined {
-  const viewer = normalizeIp(firstHeader(headers, 'cloudfront-viewer-address'));
+  const viewer = parseViewerAddress(firstHeader(headers, 'cloudfront-viewer-address'));
   if (viewer) return viewer;
 
   const xff = firstHeader(headers, 'x-forwarded-for');
@@ -83,8 +109,8 @@ export function resolveClientIp(headers: Headers): string | undefined {
   return normalizeIp(hops[hops.length - XFF_FROM_END]);
 }
 
-/** Quota bucket key for a request: the /64-reduced client address, or 'unknown' when none resolves. */
-export function clientQuotaKey(headers: Headers): string {
+/** Quota bucket identity for a request, or undefined when no client address can be resolved. */
+export function clientQuotaKey(headers: Headers): string | undefined {
   const ip = resolveClientIp(headers);
-  return ip ? quotaIdentity(ip) : 'unknown';
+  return ip ? quotaIdentity(ip) : undefined;
 }

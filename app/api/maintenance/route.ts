@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { getScannerEnv } from '../../../lib/server/env';
+import { getMaintenanceToken } from '../../../lib/server/env';
 import { DbUnavailableError, getScanDb } from '../../../lib/server/db';
 
 export const runtime = 'nodejs';
@@ -26,15 +26,7 @@ function unauthorized(): Response {
  * Bearer MAINTENANCE_TOKEN; any other request is a 401. Never cached.
  */
 export async function POST(request: Request): Promise<Response> {
-  let token: string | undefined;
-  try {
-    token = getScannerEnv().MAINTENANCE_TOKEN;
-  } catch {
-    return Response.json(
-      { success: false, error: 'Misconfigured.' },
-      { status: 500, headers: NO_STORE },
-    );
-  }
+  const token = getMaintenanceToken();
   const header = request.headers.get('authorization') ?? '';
   const match = /^Bearer (.+)$/.exec(header);
   // With no token configured the endpoint is closed: always 401.

@@ -9,7 +9,8 @@ import {
   validateScanTarget,
 } from '../../../lib/scanner/ssrf';
 import { getScannerEnv } from '../../../lib/server/env';
-import { quotaKeyForRequest } from '../../../lib/server/quotaKey';
+import { quotaKeysForRequest } from '../../../lib/server/quotaKey';
+import { refusedSeconds, rememberRefusal } from '../../../lib/server/refusal';
 import { allowBurst } from '../../../lib/server/burst';
 import { DbUnavailableError, getScanDb, type FinishArgs } from '../../../lib/server/db';
 import { logScanRequest, targetHostname } from '../../../lib/server/scanTrail';
@@ -28,6 +29,7 @@ const BUSY_RETRY_AFTER_SECONDS = '5';
 let inFlight = 0;
 
 const QUOTA_MESSAGE = 'Free scan limit reached. Try again tomorrow.';
+const BURST_MESSAGE = 'Too many requests. Wait a few seconds and try again.';
 const BUSY_MESSAGE = 'The scanner is busy right now. Please try again later.';
 
 /** Stable JSON error for the scan route: never includes stack traces or internal context. */
@@ -151,6 +153,14 @@ function isCacheable(target: URL): boolean {
   );
 }
 
+/** A cached report always names the canonical home page, whatever URL it was asked for. */
+function canonicalReport(report: unknown, target: URL): unknown {
+  if (!report || typeof report !== 'object') return report;
+  const r = report as { meta?: Record<string, unknown> };
+  if (!r.meta || typeof r.meta !== 'object') return report;
+  return { ...r, meta: { ...r.meta, targetUrl: `https://${target.hostname.toLowerCase()}/` } };
+}
+
 async function handle(
   request: Request,
   timing: Timing,
@@ -188,10 +198,26 @@ async function handle(
     });
   }
 
-  // 3. Burst limiter in front of the database (per instance, in memory).
-  const ipKey = quotaKeyForRequest(env.QUOTA_HMAC_KEY, request.headers);
+  // 3. Who is asking. With no usable client address the request is refused: sharing one bucket
+  //    would let a single user exhaust it for everybody.
+  const keys = quotaKeysForRequest(env.QUOTA_HMAC_KEY, request.headers);
+  if (!keys) {
+    console.warn(JSON.stringify({ event: 'scan_no_client_address' }));
+    return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', {
+      'Retry-After': BUSY_RETRY_AFTER_SECONDS,
+    });
+  }
+  const { ipKey, wideKey } = keys;
+
+  // 3b. A key the database already refused for the day stays refused without a database call.
+  const stillRefused = refusedSeconds(ipKey);
+  if (stillRefused > 0) {
+    return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': String(stillRefused) });
+  }
+
+  // 3c. Burst limiter in front of the database (per instance, in memory).
   if (!allowBurst(ipKey, env.SCAN_BURST_MAX, env.SCAN_BURST_WINDOW_SEC)) {
-    return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', {
+    return scanError(429, BURST_MESSAGE, 'RATE_LIMITED_BURST', {
       'Retry-After': String(env.SCAN_BURST_WINDOW_SEC),
     });
   }
@@ -219,6 +245,8 @@ async function handle(
     try {
       begin = await getScanDb().begin({
         ipKey,
+        wideKey,
+        wideLimit: env.SCAN_DAILY_LIMIT_WIDE,
         host: target.hostname.toLowerCase(),
         mode: 'quick',
         dailyLimit: env.SCAN_DAILY_LIMIT,
@@ -238,6 +266,7 @@ async function handle(
     switch (begin.decision) {
       case 'request_ceiling':
       case 'daily_limit':
+        rememberRefusal(ipKey, begin.retryAfter);
         return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': retryAfter });
       case 'global_cap':
         return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', { 'Retry-After': retryAfter });
@@ -245,7 +274,12 @@ async function handle(
         return {
           status: 200,
           code: 'CACHE_HIT',
-          response: Response.json({ success: true, report: begin.report }),
+          response: Response.json({
+            success: true,
+            report: canonicalReport(begin.report, target),
+            cached: true,
+            cachedAt: begin.cachedAt,
+          }),
         };
       case 'allowed':
         return await scanTarget(url, begin.scanId as string, cacheable, env, timing);

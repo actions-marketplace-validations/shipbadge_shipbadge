@@ -116,7 +116,7 @@ describe('scanner identity and robots.txt cache', () => {
 });
 
 describe('SCANNER_DENYLIST', () => {
-  const base = { NODE_ENV: 'test', QUOTA_HMAC_KEY: 'k'.repeat(40) };
+  const base = { NODE_ENV: 'test', QUOTA_HMAC_KEY: 'k'.repeat(48) };
 
   it('parses hostnames and suffixes, normalising case, wildcards, dots, scheme, port and trailing slash', () => {
     expect(

@@ -115,3 +115,16 @@ Measured 2026-12-09 on the `deploylens` preview, Postgres quota through the Data
 The 0.26 BCU-hours before M3 came from the M1 and M2 deploys, which start the backend each time.
 The database sleeps after 5 idle minutes, so scattered calls cost a short wake each; the daily
 keep-alive call is one such wake per day.
+
+## Ops note: check BCU-hours daily
+
+The backend pauses when its monthly BCU-hours run out, and nothing resumes it by itself
+(`backend resume` is refused until the month resets). Until an alarm exists, run this once a day:
+
+```bash
+aws amplifygen3 app get --app deploylens --profile amplify-ops --region us-east-1 | grep -A2 "Database usage"
+```
+
+Read `BCU-hours this month` (it lags use by about an hour). If it passes about 70 percent of the
+plan's allowance, tighten the limits (`SCAN_GLOBAL_DAILY_CAP`) and look for abuse in the
+`scan_request` counts. No AWS alarm is created by this repository.

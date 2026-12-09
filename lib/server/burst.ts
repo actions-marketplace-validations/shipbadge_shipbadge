@@ -3,7 +3,7 @@ import 'server-only';
 /**
  * Small in-memory burst limiter, one per server instance, in front of the database: a flood from one
  * key is stopped here without a database call. It is not the quota (that lives in Postgres and is
- * shared); it only keeps junk away from the database. The table is capped, so it cannot grow.
+ * shared); it only keeps junk away from the database. The table is capped and evicts its oldest key when full.
  */
 const MAX_KEYS = 10_000;
 
@@ -15,9 +15,9 @@ export function allowBurst(key: string, max: number, windowSec: number, now = Da
   const list = hits.get(key);
   if (!list) {
     if (hits.size >= MAX_KEYS) {
-      // Drop keys with nothing recent before refusing to track a new one.
-      for (const [k, v] of hits) if (v[v.length - 1] <= cutoff) hits.delete(k);
-      if (hits.size >= MAX_KEYS) return false;
+      // Full: evict the oldest key (Maps keep insertion order) so a new one is always tracked.
+      const oldest = hits.keys().next().value;
+      if (oldest !== undefined) hits.delete(oldest);
     }
     hits.set(key, [now]);
     return true;

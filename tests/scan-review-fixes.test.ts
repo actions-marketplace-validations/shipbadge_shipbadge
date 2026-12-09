@@ -4,7 +4,7 @@ import { validateScannerEnv } from '../lib/server/env';
 import { probeSupabaseRls } from '../lib/scanner/rules/backends';
 import { SCANNER_USER_AGENT } from '../lib/scanner/identity';
 
-const KEYED = { QUOTA_HMAC_KEY: 'k'.repeat(40) };
+const KEYED = { QUOTA_HMAC_KEY: 'k'.repeat(48) };
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -20,6 +20,8 @@ describe('scanner env', () => {
       SCAN_DEADLINE_MS: 18000,
       SCAN_HARD_TIMEOUT_MS: 45000,
       SCAN_MAX_INFLIGHT: 8,
+      SCAN_DAILY_LIMIT_WIDE: 30,
+      SCAN_CACHE_TTL_SEC: 600,
     });
   });
 
@@ -63,7 +65,6 @@ describe('scanner env', () => {
     expect(Object.keys(scannerEnvSchema.shape).sort()).toEqual([
       'DB_CALL_TIMEOUT_MS',
       'DB_FIRST_CALL_TIMEOUT_MS',
-      'MAINTENANCE_TOKEN',
       'NODE_ENV',
       'QUOTA_HMAC_KEY',
       'SCANNER_DENYLIST',
@@ -71,6 +72,7 @@ describe('scanner env', () => {
       'SCAN_BURST_WINDOW_SEC',
       'SCAN_CACHE_TTL_SEC',
       'SCAN_DAILY_LIMIT',
+      'SCAN_DAILY_LIMIT_WIDE',
       'SCAN_DAILY_REQUEST_CEILING',
       'SCAN_DEADLINE_MS',
       'SCAN_GLOBAL_DAILY_CAP',
