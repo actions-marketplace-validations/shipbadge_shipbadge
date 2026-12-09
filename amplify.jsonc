@@ -2,22 +2,22 @@
   "name": "deploylens",
   "env": {
     "production": {},
-    "preview": {},
+    "preview": {}
   },
   // Prebuilt deploys: run `npx @aws-amplifygen3/adapter-nextjs` locally, then
   // `aws amplifygen3 deploy --prebuilt`. No git auto-build is connected.
   "deploy": {
     "install": "npm ci",
     "build": "npx @aws-amplifygen3/adapter-nextjs",
-    "output_directory": ".amplify",
+    "output_directory": ".amplify"
   },
   "backend": {
     "auth": {
       "appName": "Deploylens",
       "emailAndPassword": {
         "enabled": true,
-        "disableSignUp": true,
-      },
-    },
-  },
+        "disableSignUp": true
+      }
+    }
+  }
 }
