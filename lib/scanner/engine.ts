@@ -554,14 +554,16 @@ export async function runExposureScan(
   }
 
   // Deep mode only: note a published security.txt. Quick mode never requests it (0 extra GETs).
-  if (mode === 'deep' && pagesFetched - jsMapsFetched < maxPages) {
+  // One GET on top of the page budget (like the AI probes), so busy pages still get it.
+  let securityTxtProbes = 0;
+  if (mode === 'deep') {
     try {
       const res = await budgetedFetch(new URL(SECURITY_TXT_PATH, probeOrigin).toString(), {
         maxBytes: 16_000,
         maxRedirects: 1,
       });
       if (res) {
-        pagesFetched += 1;
+        securityTxtProbes = 1;
         const note = evaluateSecurityTxt(res.status, res.bodyText, res.url, res.contentType);
         if (note) findings.push(note);
       }
@@ -615,7 +617,7 @@ export async function runExposureScan(
       startedAt: new Date(started).toISOString(),
       completedAt,
       pagesFetched,
-      probesFetched: ai.probes,
+      probesFetched: ai.probes + securityTxtProbes,
       durationMs: Date.now() - started,
     },
     summary: {

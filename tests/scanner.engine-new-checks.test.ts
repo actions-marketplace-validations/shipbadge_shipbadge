@@ -184,3 +184,14 @@ describe('engine: new passive checks', () => {
     expect(badgeBlockers(r)).not.toContain('severity');
   });
 });
+
+describe('engine: security.txt budget', () => {
+  it('is still requested in deep mode when the page budget is used up', async () => {
+    h.routes.set(`${ORIGIN}/.well-known/security.txt`, {
+      status: 200,
+      body: 'Contact: https://shop.example.com/report\n',
+    });
+    const r = await scan({ mode: 'deep', maxPages: 2 });
+    expect(r.findings.some((f) => f.ruleId === 'info.security_txt_present')).toBe(true);
+  });
+});
