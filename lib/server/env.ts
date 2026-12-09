@@ -30,8 +30,22 @@ export const scannerEnvSchema = z.object({
   /** Scans one IP may run per day, and requests (including refused ones) per IP per day. */
   SCAN_DAILY_LIMIT: intFromEnv(3),
   SCAN_DAILY_REQUEST_CEILING: intFromEnv(30),
+  /** Scans per day for a whole IPv4 /24 or IPv6 /48 (several clients behind one network). */
+  SCAN_DAILY_LIMIT_WIDE: intFromEnv(30),
   /** Scans the whole service runs per UTC day. */
   SCAN_GLOBAL_DAILY_CAP: intFromEnv(300),
+
+  /** Secret that keys the HMAC of the client address. The address itself is never stored. */
+  QUOTA_HMAC_KEY: z.string().min(48, 'must be at least 48 characters'),
+
+  /** Database call limits. The first call after idle may wake the database, so it gets longer. */
+  DB_FIRST_CALL_TIMEOUT_MS: intFromEnv(10_000, 1_000, 30_000),
+  DB_CALL_TIMEOUT_MS: intFromEnv(5_000, 500, 30_000),
+  /** How long a scan report of a site is served again without spending a scan. */
+  SCAN_CACHE_TTL_SEC: intFromEnv(600, 1, 86_400),
+  /** Per-instance burst limiter in front of the database: at most MAX requests per WINDOW seconds per key. */
+  SCAN_BURST_MAX: intFromEnv(6, 1, 1000),
+  SCAN_BURST_WINDOW_SEC: intFromEnv(10, 1, 3600),
 
   /** Scans one server instance runs at the same time; beyond it a request gets 503 SCANNER_BUSY. */
   SCAN_MAX_INFLIGHT: intFromEnv(8, 1, 1_000),
@@ -64,4 +78,13 @@ export function validateScannerEnv(env: NodeJS.ProcessEnv = process.env): Scanne
 /** Typed scanner settings, re-validated on every call (cheap; keeps tests that change process.env honest). */
 export function getScannerEnv(): ScannerEnv {
   return validateScannerEnv();
+}
+
+/**
+ * The bearer token for POST /api/maintenance, validated here and nowhere else: a missing or weak
+ * token closes that endpoint only and never affects scans. Returns undefined when it is not usable.
+ */
+export function getMaintenanceToken(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const token = env.MAINTENANCE_TOKEN;
+  return typeof token === 'string' && token.length >= 48 ? token : undefined;
 }

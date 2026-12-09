@@ -5,11 +5,14 @@ import {
   DNS_NOT_FOUND_MESSAGE,
   DnsNotFoundError,
   TargetDenylistedError,
+  assertPublicHttpUrl,
   validateScanTarget,
 } from '../../../lib/scanner/ssrf';
 import { getScannerEnv } from '../../../lib/server/env';
-import { clientQuotaKey } from '../../../lib/server/clientIp';
-import { beginScan, refundScan, type QuotaTicket } from '../../../lib/server/quota';
+import { quotaKeysForRequest } from '../../../lib/server/quotaKey';
+import { refusedSeconds, rememberRefusal } from '../../../lib/server/refusal';
+import { allowBurst } from '../../../lib/server/burst';
+import { DbUnavailableError, getScanDb, type FinishArgs } from '../../../lib/server/db';
 import { logScanRequest, targetHostname } from '../../../lib/server/scanTrail';
 
 export const runtime = 'nodejs';
@@ -26,6 +29,7 @@ const BUSY_RETRY_AFTER_SECONDS = '5';
 let inFlight = 0;
 
 const QUOTA_MESSAGE = 'Free scan limit reached. Try again tomorrow.';
+const BURST_MESSAGE = 'Too many requests. Wait a few seconds and try again.';
 const BUSY_MESSAGE = 'The scanner is busy right now. Please try again later.';
 
 /** Stable JSON error for the scan route: never includes stack traces or internal context. */
@@ -76,7 +80,7 @@ export async function POST(request: Request): Promise<Response> {
   let outcome: { status: number; code: string; response: Response };
 
   try {
-    outcome = await handle(request, (h) => {
+    outcome = await handle(request, { started, cpuStart }, (h) => {
       host = h;
     });
   } catch (error) {
@@ -127,10 +131,41 @@ async function readCappedBody(request: Request, maxBytes: number): Promise<strin
   return Buffer.concat(chunks).toString('utf8');
 }
 
+interface Timing {
+  started: number;
+  cpuStart: NodeJS.CpuUsage;
+}
+
+type Outcome = { status: number; code: string; response: Response };
+
+const cpuMsSince = (cpuStart: NodeJS.CpuUsage) => {
+  const cpu = process.cpuUsage(cpuStart);
+  return Math.round((cpu.user + cpu.system) / 1000);
+};
+
+/** The scan's report may be served again for the same site only when it is the plain home page. */
+function isCacheable(target: URL): boolean {
+  return (
+    target.protocol === 'https:' &&
+    target.port === '' &&
+    target.pathname === '/' &&
+    target.search === ''
+  );
+}
+
+/** A cached report always names the canonical home page, whatever URL it was asked for. */
+function canonicalReport(report: unknown, target: URL): unknown {
+  if (!report || typeof report !== 'object') return report;
+  const r = report as { meta?: Record<string, unknown> };
+  if (!r.meta || typeof r.meta !== 'object') return report;
+  return { ...r, meta: { ...r.meta, targetUrl: `https://${target.hostname.toLowerCase()}/` } };
+}
+
 async function handle(
   request: Request,
+  timing: Timing,
   setHost: (host: string) => void,
-): Promise<{ status: number; code: string; response: Response }> {
+): Promise<Outcome> {
   const env = getScannerEnv();
 
   // 0. Cheap guards before anything is parsed or any quota is spent.
@@ -155,75 +190,188 @@ async function handle(
   setHost(targetHostname(rawUrl));
   const parsed = scanRequestBodySchema.safeParse(body ?? {});
 
-  // 2. Capacity, then quota. A busy instance answers before any quota is spent.
+  // 2. Capacity of this instance. A busy instance answers before any database call.
   if (inFlight >= env.SCAN_MAX_INFLIGHT) {
     console.warn(JSON.stringify({ event: 'scan_busy', inFlight, max: env.SCAN_MAX_INFLIGHT }));
     return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', {
       'Retry-After': BUSY_RETRY_AFTER_SECONDS,
     });
   }
-  const decision = beginScan(clientQuotaKey(request.headers), {
-    dailyLimit: env.SCAN_DAILY_LIMIT,
-    requestCeiling: env.SCAN_DAILY_REQUEST_CEILING,
-    globalCap: env.SCAN_GLOBAL_DAILY_CAP,
-  });
-  if (!decision.ok) {
-    const retryAfter = String(decision.retryAfterSeconds);
-    if (decision.reason === 'GLOBAL_CAP' || decision.reason === 'TABLE_FULL') {
-      return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', { 'Retry-After': retryAfter });
-    }
-    return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': retryAfter });
-  }
-  const ticket: QuotaTicket = decision.ticket;
 
-  if (!parsed.success) {
-    refundScan(ticket);
-    return scanError(400, SCAN_URL_HINT, 'INVALID_URL');
+  // 3. Who is asking. With no usable client address the request is refused: sharing one bucket
+  //    would let a single user exhaust it for everybody.
+  const keys = quotaKeysForRequest(env.QUOTA_HMAC_KEY, request.headers);
+  if (!keys) {
+    console.warn(JSON.stringify({ event: 'scan_no_client_address' }));
+    return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', {
+      'Retry-After': BUSY_RETRY_AFTER_SECONDS,
+    });
   }
+  const { ipKey, wideKey } = keys;
+
+  // 3b. A key the database already refused for the day stays refused without a database call.
+  const stillRefused = refusedSeconds(ipKey);
+  if (stillRefused > 0) {
+    return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': String(stillRefused) });
+  }
+
+  // 3c. Burst limiter in front of the database (per instance, in memory).
+  if (!allowBurst(ipKey, env.SCAN_BURST_MAX, env.SCAN_BURST_WINDOW_SEC)) {
+    return scanError(429, BURST_MESSAGE, 'RATE_LIMITED_BURST', {
+      'Retry-After': String(env.SCAN_BURST_WINDOW_SEC),
+    });
+  }
+
+  // 4. Requests that cannot be a scan target never reach the database: a malformed body, and a
+  //    URL the SSRF guard refuses on its face (blocked host or IP literal, bad scheme, denylist).
+  //    The burst limiter above is what bounds these.
+  if (!parsed.success) return scanError(400, SCAN_URL_HINT, 'INVALID_URL');
   const { url } = parsed.data;
   setHost(targetHostname(url));
+  let target: URL;
+  try {
+    target = assertPublicHttpUrl(url);
+  } catch (error) {
+    const rejection = targetRejection(error);
+    if (rejection) return rejection;
+    throw error;
+  }
 
   inFlight += 1;
   try {
-    return await scanTarget(url, ticket, env);
+    // 5. Quota, in Postgres. Any database failure fails closed.
+    const cacheable = isCacheable(target);
+    let begin;
+    try {
+      begin = await getScanDb().begin({
+        ipKey,
+        wideKey,
+        wideLimit: env.SCAN_DAILY_LIMIT_WIDE,
+        host: target.hostname.toLowerCase(),
+        mode: 'quick',
+        dailyLimit: env.SCAN_DAILY_LIMIT,
+        requestCeiling: env.SCAN_DAILY_REQUEST_CEILING,
+        globalCap: env.SCAN_GLOBAL_DAILY_CAP,
+        cacheTtlSec: cacheable ? env.SCAN_CACHE_TTL_SEC : 0,
+      });
+    } catch (error) {
+      if (!(error instanceof DbUnavailableError)) throw error;
+      console.error('[scan] quota database unavailable:', error.message);
+      return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', {
+        'Retry-After': BUSY_RETRY_AFTER_SECONDS,
+      });
+    }
+
+    const retryAfter = String(Math.max(1, begin.retryAfter));
+    switch (begin.decision) {
+      case 'request_ceiling':
+      case 'daily_limit':
+        rememberRefusal(ipKey, begin.retryAfter);
+        return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': retryAfter });
+      case 'global_cap':
+        return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', { 'Retry-After': retryAfter });
+      case 'cache_hit':
+        return {
+          status: 200,
+          code: 'CACHE_HIT',
+          response: Response.json({
+            success: true,
+            report: canonicalReport(begin.report, target),
+            cached: true,
+            cachedAt: begin.cachedAt,
+          }),
+        };
+      case 'allowed':
+        return await scanTarget(url, begin.scanId as string, cacheable, env, timing);
+    }
   } finally {
     inFlight -= 1;
   }
 }
 
+/** Record the outcome. Best effort: a failed write is logged and never changes the answer. */
+async function finishSafe(
+  args: Omit<FinishArgs, 'durationMs' | 'cpuMs'>,
+  timing: Timing,
+): Promise<void> {
+  try {
+    await getScanDb().finish({
+      ...args,
+      durationMs: Date.now() - timing.started,
+      cpuMs: cpuMsSince(timing.cpuStart),
+    });
+  } catch (error) {
+    console.error(
+      '[scan] could not record the scan outcome:',
+      error instanceof Error ? error.message : 'unknown',
+    );
+  }
+}
+
 async function scanTarget(
   url: string,
-  ticket: QuotaTicket,
+  scanId: string,
+  cacheable: boolean,
   env: ReturnType<typeof getScannerEnv>,
-): Promise<{ status: number; code: string; response: Response }> {
-  // 3. Validate the target. Rejected before any fetch: the quota slot is refunded.
+  timing: Timing,
+): Promise<Outcome> {
+  const none = { score: null, aiScore: null, report: null } as const;
+
+  // Validate the target (DNS included). Rejected before any fetch: the scan is refunded.
   try {
     await validateScanTarget(url);
   } catch (error) {
     const rejection = targetRejection(error);
     if (rejection) {
-      refundScan(ticket);
+      await finishSafe(
+        { scanId, status: rejection.status, code: rejection.code, refund: true, ...none },
+        timing,
+      );
       return rejection;
     }
+    await finishSafe({ scanId, status: 500, code: 'SCAN_FAILED', refund: true, ...none }, timing);
     throw error;
   }
 
-  // 4. Scan, bounded by the engine's deadline and a hard timeout.
+  // Scan, bounded by the engine's deadline and a hard timeout.
   const hard = hardTimeout(env.SCAN_HARD_TIMEOUT_MS);
   try {
     const report = await Promise.race([
       runExposureScan(url, { mode: 'quick', deadlineMs: env.SCAN_DEADLINE_MS }),
       hard.promise,
     ]);
+    await finishSafe(
+      {
+        scanId,
+        status: 200,
+        code: 'OK',
+        refund: false,
+        score: report.summary.score,
+        aiScore: null,
+        report: cacheable ? report : null,
+      },
+      timing,
+    );
     return { status: 200, code: 'OK', response: Response.json({ success: true, report }) };
   } catch (error) {
     // DNS_NOT_FOUND / SSRF_BLOCKED (a redirect to a private address, or robots.txt) first. The
-    // scanner already sent requests by now, so these do not refund the slot.
+    // scanner already sent requests by now, so these do not refund the scan.
     const rejection = targetRejection(error);
-    if (rejection) return rejection;
+    if (rejection) {
+      await finishSafe(
+        { scanId, status: rejection.status, code: rejection.code, refund: false, ...none },
+        timing,
+      );
+      return rejection;
+    }
     if (error instanceof ScanFetchError) {
+      await finishSafe(
+        { scanId, status: error.statusCode, code: error.code, refund: false, ...none },
+        timing,
+      );
       return scanError(error.statusCode, error.message, error.code);
     }
+    await finishSafe({ scanId, status: 500, code: 'SCAN_FAILED', refund: false, ...none }, timing);
     throw error;
   } finally {
     hard.cancel();

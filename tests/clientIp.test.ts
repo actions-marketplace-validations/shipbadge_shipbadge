@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   clientQuotaKey,
+  parseViewerAddress,
+  wideIdentity,
   normalizeIp,
   quotaIdentity,
   resolveClientIp,
@@ -99,10 +101,50 @@ describe('resolveClientIp', () => {
 });
 
 describe('clientQuotaKey', () => {
-  it('is the /64 for IPv6 viewers and "unknown" when nothing resolves', () => {
+  it('is the /64 for IPv6 viewers and undefined when nothing resolves', () => {
     expect(clientQuotaKey(h({ 'cloudfront-viewer-address': '[2001:db8:1:2:3:4:5:6]:443' }))).toBe(
       '2001:db8:1:2::/64',
     );
-    expect(clientQuotaKey(h({}))).toBe('unknown');
+    expect(clientQuotaKey(h({}))).toBeUndefined();
+  });
+});
+
+describe('parseViewerAddress (the real CloudFront-Viewer-Address format)', () => {
+  it.each([
+    ['203.0.113.7:51234', '203.0.113.7'],
+    ['2001:db8:85a3::8a2e:370:7334:60776', '2001:db8:85a3::8a2e:370:7334'],
+    ['2001:db8::a:b:c:d:4443', '2001:db8::a:b:c:d'],
+    ['2001:db8::1:443', '2001:db8::1'],
+    ['[2001:db8::1]:443', '2001:db8::1'],
+    ['2001:db8::1', '2001:db8::1'],
+    ['::ffff:203.0.113.7:5555', '203.0.113.7'],
+  ])('%s -> %s', (input, expected) => {
+    expect(parseViewerAddress(input)).toBe(expected);
+  });
+
+  it.each(['', 'garbage', ':60776', null, undefined])('rejects %j', (input) => {
+    expect(parseViewerAddress(input as string | null | undefined)).toBeUndefined();
+  });
+
+  it('puts an unbracketed IPv6 viewer into the right /64', () => {
+    const a = resolveClientIp(
+      h({ 'cloudfront-viewer-address': '2001:db8:85a3:1:aaaa:bbbb:cccc:dddd:60776' }),
+    );
+    const b = resolveClientIp(
+      h({ 'cloudfront-viewer-address': '2001:db8:85a3:1:1111:2222:3333:4444:4443' }),
+    );
+    const c = resolveClientIp(
+      h({ 'cloudfront-viewer-address': '2001:db8:85a3:2:1111:2222:3333:4444:4443' }),
+    );
+    expect(quotaIdentity(a as string)).toBe('2001:db8:85a3:1::/64');
+    expect(quotaIdentity(b as string)).toBe('2001:db8:85a3:1::/64');
+    expect(quotaIdentity(c as string)).toBe('2001:db8:85a3:2::/64');
+  });
+});
+
+describe('wideIdentity', () => {
+  it('is the IPv4 /24 or the IPv6 /48', () => {
+    expect(wideIdentity('203.0.113.7')).toBe('v4/24:203.0.113');
+    expect(wideIdentity('2001:db8:85a3:1:2:3:4:5')).toBe('v6/48:2001:db8:85a3');
   });
 });

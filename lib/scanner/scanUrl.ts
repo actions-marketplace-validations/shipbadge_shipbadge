@@ -60,6 +60,8 @@ export function normalizeScanUrl(input: unknown): string | null {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
   if (!parsed.hostname || parsed.hostname.length > 254 || !HOSTNAME_RE.test(parsed.hostname))
     return null;
+  // A fragment is never sent to a server and must not make two scans of one page look different.
+  parsed.hash = '';
   return parsed.href.length > MAX_SCAN_URL_LENGTH ? null : parsed.href;
 }
 

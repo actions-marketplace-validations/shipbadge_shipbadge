@@ -95,3 +95,36 @@ were not measured.
 ### Deploy time for the M2 bundle
 
 Prebuilt deploy of the M2 scanner: 18 to 34 s service-side, 26 s CLI wall time for the fastest run.
+
+## M3: database wake latency and BCU
+
+Measured 2026-12-09 on the `deploylens` preview, Postgres quota through the Data API
+(`scan_begin` / `scan_finish`, SigV4 as `service_role`, no pool).
+
+| Measure                                                                                           | Value                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Latency of a request that needs the database after about 10 minutes idle (database asleep)        | 3.2 s (includes a cold compute instance and the first SigV4 credential lookup, which cost about 340 ms CPU)                           |
+| The same request when warm (next three)                                                           | 281, 157, 190 ms (a cache hit: one `scan_begin` call)                                                                                 |
+| Refused requests (429 or 503 from the database decision)                                          | 23 to 70 ms, 3 to 8 ms CPU                                                                                                            |
+| First scan after a deploy (wake plus scan of example.com)                                         | 4.3 s total, 342 ms CPU                                                                                                               |
+| Time allowed for the first database call / later calls                                            | 10 s / 5 s (`DB_FIRST_CALL_TIMEOUT_MS`, `DB_CALL_TIMEOUT_MS`)                                                                         |
+| Backend BCU-hours this month, before M3 work (before the first M3 deploy, 21:20 PST)              | 0.26                                                                                                                                  |
+| Backend BCU-hours this month, right after the M3 checks (about 60 scan/quota calls and 5 deploys) | 0.26 (sampled 21:42 PST)                                                                                                              |
+| Backend BCU-hours, later                                                                          | TODO: the service lags usage by about an hour; re-run `aws amplifygen3 app get --app deploylens` after 22:45 PST and record the delta |
+
+The 0.26 BCU-hours before M3 came from the M1 and M2 deploys, which start the backend each time.
+The database sleeps after 5 idle minutes, so scattered calls cost a short wake each; the daily
+keep-alive call is one such wake per day.
+
+## Ops note: check BCU-hours daily
+
+The backend pauses when its monthly BCU-hours run out, and nothing resumes it by itself
+(`backend resume` is refused until the month resets). Until an alarm exists, run this once a day:
+
+```bash
+aws amplifygen3 app get --app deploylens --profile amplify-ops --region us-east-1 | grep -A2 "Database usage"
+```
+
+Read `BCU-hours this month` (it lags use by about an hour). If it passes about 70 percent of the
+plan's allowance, tighten the limits (`SCAN_GLOBAL_DAILY_CAP`) and look for abuse in the
+`scan_request` counts. No AWS alarm is created by this repository.

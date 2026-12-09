@@ -1,6 +1,16 @@
-import { resetQuota } from '../../lib/server/quota';
+import { resetBurst } from '../../lib/server/burst';
+import { resetRefusals } from '../../lib/server/refusal';
+import { setScanDbForTests } from '../../lib/server/db';
+import { FakeScanDb } from './fakeScanDb';
 
 let counter = 0;
+let hostCounter = 0;
+
+/** A different site every call, so a test is not answered from the report cache. */
+export function uniqueSite(): string {
+  hostCounter += 1;
+  return `site-${hostCounter}.test`;
+}
 
 /** A fresh viewer address per call, so tests don't share a quota bucket unless they mean to. */
 export function freshIp(): string {
@@ -45,4 +55,11 @@ export async function callScan(
   return { status: res.status, body, text, headers: res.headers };
 }
 
-export { resetQuota };
+/** Fresh fake database and burst limiter for a test; returns the fake so tests can inspect or break it. */
+export function resetQuota(): FakeScanDb {
+  const db = new FakeScanDb();
+  setScanDbForTests(db);
+  resetBurst();
+  resetRefusals();
+  return db;
+}
