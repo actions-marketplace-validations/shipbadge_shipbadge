@@ -57,11 +57,11 @@ describe('SiteNav', () => {
     expect(header.textContent).not.toMatch(/\$\d|coming soon|token sale|airdrop/i);
   });
 
-  it('keeps the mobile menu to the site links', () => {
+  it('keeps the mobile menu to the site links', async () => {
     render(<SiteNav />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
-    const menu = screen.getByRole('navigation', { name: 'Site menu' });
+    const menu = await screen.findByRole('navigation', { name: 'Site menu' });
     expect(within(menu).queryByRole('radio')).not.toBeInTheDocument();
     expect(
       within(menu)

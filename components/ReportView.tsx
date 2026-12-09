@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
+import dynamic from 'next/dynamic';
 import type {
   BadgeInfo,
   PqHybridStatus,
@@ -14,12 +15,11 @@ import { gradeColor, gradeLabel, scoreToGrade } from '@/lib/ui/grade';
 import { buildAiFixPrompt } from '@/lib/ui/fixPrompt';
 import { SH, type SiteTone, TONES } from '@/lib/ui/theme/tokens';
 import { CopyButton } from '@/components/CopyButton';
-import { AiReadinessCard } from '@/components/AiReadinessCard';
+import { InfoTip } from '@/components/InfoTip';
 import { badgeBlockers } from '@/lib/badge/eligibility';
 import {
   FindingCard,
   FindingList,
-  InfoTip,
   ReportFrame,
   SampleTag,
   ScoreHeader,
@@ -28,6 +28,11 @@ import {
   SeverityCounts,
   TonePill,
 } from '@/components/reportParts';
+
+/** Loaded on demand: it carries the badge and AI-readiness code, which the rest of the report doesn't need. */
+const AiReadinessCard = dynamic(() =>
+  import('@/components/AiReadinessCard').then((m) => m.AiReadinessCard),
+);
 
 const FindingRow: React.FC<{ finding: ScanFinding }> = ({ finding }) => (
   <FindingCard kind={finding.severity} title={finding.title} fix={finding.remediation}>
