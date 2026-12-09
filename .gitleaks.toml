@@ -4,10 +4,9 @@
 [extend]
 useDefault = true
 
-[[allowlists]]
+[allowlist]
 description = "Fake credential fixtures for the scanner's secret-detection tests"
 paths = [
   '''tests/helpers/secretFixtures\.ts''',
-  '''tests/scanner\.secrets[^/]*\.test\.ts''',
-  '''tests/scanner\.tls[^/]*\.test\.ts''',
+  '''tests/scanner\.(secrets|redact|tls)[^/]*\.test\.ts''',
 ]
