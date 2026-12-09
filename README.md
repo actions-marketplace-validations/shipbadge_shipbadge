@@ -1,35 +1,339 @@
-# Deploylens
+# Deploylens: free exposure scan for AI-built apps
 
-Free passive exposure scanner for AI-built apps. Status: skeleton (milestone M1).
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/deploylens/deploylens/actions/workflows/ci.yml/badge.svg)](https://github.com/deploylens/deploylens/actions/workflows/ci.yml)
+
+Paste a URL, get a 0 to 100 exposure score and a ready-to-paste fix for every finding. Passive,
+read-only, no signup, no API key. Built on AWS Amplify Gen 3 for the AWS "Amplify Your Ideas"
+hackathon.
+
+<!-- TODO: add docs/screenshot.png (scan result page) and embed it here. -->
+
+> **Screenshot: TODO** (`docs/screenshot.png` is not committed yet).
+
+**Live:** <https://deploylens.app> (live at launch).
+Current preview deployment: TODO (link added once the production deploy is approved).
+
+Only scan sites you own or are authorized to test.
 
 ## What it does
 
-TODO
+Every check is passive: Deploylens reads what a site already serves publicly.
 
-## What it checks
+| Area             | What is checked                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Secrets          | API keys, tokens, cloud keys and private key blocks in JavaScript bundles, pages and public source maps (values redacted)      |
+| Exposed files    | `/.env` and variants, `/.git/HEAD`, `/backup.zip`, `/dump.sql`, `/config.json`                                                 |
+| Security headers | Content-Security-Policy, Strict-Transport-Security, X-Frame-Options, X-Content-Type-Options, Referrer-Policy                   |
+| CORS             | Wildcard origin, and wildcard origin combined with credentials                                                                 |
+| Health endpoints | `/health`, `/api/health`, `/debug` pages that leak internals                                                                   |
+| Backends         | Supabase REST endpoints that answer anonymous probes; public client identifiers reported as notes                              |
+| TLS              | TLS version, hybrid post-quantum key exchange (X25519MLKEM768), trust failures (expired, untrusted, hostname mismatch)         |
+| Certificates     | Expiry, lifetime against the CA/B Forum schedule, key type and size, CA chain (planned Chrome distrust of P-256 CA keys, 2027) |
+| AI-readiness     | What AI agents and crawlers can see on the site, scored separately (below)                                                     |
 
-TODO
+### Score
 
-## Privacy and passive-only promise
+The score starts at 100 and subtracts a fixed penalty per finding: critical 25, high 15, medium 8,
+low 3, info 1. Notes that say "this is fine" cost nothing. A certificate trust failure caps the
+score (expired 35, untrusted 40, not yet valid 40, hostname mismatch 45). Each finding carries
+evidence and a remediation you can paste into your AI coding tool.
 
-TODO
+### AI-readiness ("agent exposure") score
 
-## Run locally
+A second 0 to 100 score, `report.aiReadiness`, that never changes the security score. It is not an
+AI-SEO audit. Seven passive checks (weights in brackets; checks that do not apply are dropped and
+the weights renormalized):
 
-TODO
+| #   | Check                      | Weight | What it looks at                                                                              |
+| --- | -------------------------- | ------ | --------------------------------------------------------------------------------------------- |
+| 1   | AI crawler policy          | 15     | robots.txt policy for GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot |
+| 2   | `llms.txt`                 | 15     | Present, has a title and links, does not link to private paths or contain token-like strings  |
+| 3   | Content without JavaScript | 20     | Visible text in the home page HTML; empty single-page-app shells                              |
+| 4   | `sitemap.xml`              | 10     | From the `Sitemap:` line in robots.txt, else `/sitemap.xml`                                   |
+| 5   | Structured data            | 15     | JSON-LD, meta description, canonical link, Open Graph tags                                    |
+| 6   | API schema exposure        | 10     | `/openapi.json`; flags admin or internal routes and write operations with no security scheme  |
+| 7   | Agent discovery endpoints  | 15     | `/.well-known/mcp.json`; flags tool manifests that declare no authentication                  |
+
+Pass is full points, warn half, fail zero. Blocking AI bots is a valid choice and is never a
+failure.
+
+**Badge rules.** A scan response includes a signed, stateless badge token (valid 30 days) only when
+all of these hold:
+
+- AI-readiness score is 80 or more
+- security score is 80 or more
+- no critical or high finding
+- the scan was of the home page over HTTPS (plain `https://host/`, no cross-host redirect, nothing
+  skipped for time)
+
+`GET /badge/{token}.svg` returns the image (an invalid or expired token returns a neutral grey
+image); `GET /badge/{token}` is a verification page.
 
 ## Architecture
 
-TODO
+- **Next.js 16** App Router, React 19, MUI, Node 24, on **AWS Amplify Gen 3** compute.
+- **Managed Postgres** from the Amplify Gen 3 backend, reached by server code through a
+  `service_role` RPC Data API, signed with SigV4 (no password, no connection pool). Tables live in a
+  private `scan` schema behind `SECURITY DEFINER` functions; the public key cannot call them.
+- No accounts: sign-up is disabled in `amplify.jsonc`.
 
-## Deploy on Amplify Gen 3
+```text
+POST /api/scan {url}
+  |
+  v
+ quota ---------> scan_begin RPC: per-IP, per-network and global daily limits,
+  |               report cache lookup (a cache hit spends no scan)
+  v
+ validate ------> URL parse, SSRF guard, opt-out denylist, DNS resolve
+  |
+  v
+ robots-first --> fetch robots.txt, stop if DeploylensBot is disallowed
+  |
+  v
+ pinned fetch --> GET only, connection pinned to the validated IP,
+  |               size and time caps, redirects re-validated
+  v
+ rules ---------> secrets, paths, headers, backends, TLS, AI-readiness
+  |
+  v
+ score ---------> 0-100 score, redacted evidence, fix per finding, badge token
+  |
+  v
+ cache ---------> scan_finish RPC: store report (10 min), release the slot on failure
+```
 
-TODO
+| Path                 | Purpose                                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------- |
+| `app/`               | Pages (`/`, `/scan`, `/bot`, legal pages), `/badge`, and the API routes                      |
+| `app/api/`           | `scan`, `capabilities`, `health`, `maintenance` (daily purge, bearer token)                  |
+| `lib/scanner/`       | The engine: SSRF guard, fetcher, robots, TLS probe, redaction, scoring                       |
+| `lib/scanner/rules/` | One module per rule family (`secrets`, `paths`, `headers`, `backends`, `tls`, `aiReadiness`) |
+| `lib/server/`        | Env validation, Data API client, quota key hashing, burst limiter, badge tokens              |
+| `migrations/`        | Postgres schema, RPCs and grants, applied by deploy                                          |
+| `public/`            | `openapi.json`, `llms.txt`, `llms-full.txt`                                                  |
+| `docs/`              | Cost, parity, quota-check and Agent Toolkit notes                                            |
+| `tests/`, `e2e/`     | Vitest unit and integration tests; Playwright end-to-end tests                               |
 
-## Contributing
+## Safety model
 
-TODO
+- **Passive and GET-only.** No exploits, form submissions, logins or credential guessing.
+- **robots.txt first.** If the site disallows DeploylensBot (or all crawlers) for the scanned page,
+  the scan stops. The probes for commonly exposed files (`/.env`, `/.git/HEAD`) do not follow
+  per-path rules, because finding them is the point.
+- **Opt out** with a full disallow:
+
+  ```text
+  User-agent: DeploylensBot
+  Disallow: /
+  ```
+
+- **SSRF guard.** Private, loopback, link-local and cloud-metadata addresses are refused. DNS
+  results are validated and pinned for the connection, and redirects to private addresses are
+  refused.
+- **Redaction.** Reports hold redacted previews of secrets, never full values.
+- **Caps.** Size and time limits per fetch and per scan (default whole-scan budget 18 s, hard
+  request cap 45 s).
+- **Quota and privacy.** 3 free scans per day per IP. The IP is stored only as a keyed HMAC hash,
+  with the scanned hostname, for 14 days. Reports are cached up to 10 minutes and stored up to
+  2 days. No third-party trackers.
+- **Identity.** The scanner sends `DeploylensBot/1.0 (+https://deploylens.app/bot)` and only runs
+  when a person or agent asks for a specific URL. It never crawls on its own.
+
+More: [About DeploylensBot](https://deploylens.app/bot),
+[Acceptable Use](https://deploylens.app/acceptable-use), [SECURITY.md](SECURITY.md).
+
+## API
+
+Free, no key. Full description: [`/openapi.json`](https://deploylens.app/openapi.json),
+[`/llms.txt`](https://deploylens.app/llms.txt),
+[`/llms-full.txt`](https://deploylens.app/llms-full.txt).
+
+| Endpoint                | Purpose                                                                     |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `POST /api/scan`        | Body `{"url": "https://..."}`; returns `{success, report, badge?, cached?}` |
+| `GET /api/capabilities` | What is checked, safety properties, link to the spec                        |
+| `GET /api/health`       | `{"status":"ok"}`                                                           |
+
+```bash
+curl -X POST https://deploylens.app/api/scan \
+  -H "content-type: application/json" \
+  -d '{"url":"https://staging.your-app.example"}'
+```
+
+Errors are JSON, `{"success": false, "error": "...", "code": "..."}`:
+
+| Status | Code                 | Meaning                                              |
+| ------ | -------------------- | ---------------------------------------------------- |
+| 400    | `INVALID_URL`        | Not a website address                                |
+| 400    | `DNS_NOT_FOUND`      | The domain does not resolve                          |
+| 400    | `SSRF_BLOCKED`       | Private or internal address, or robots.txt disallows |
+| 403    | `TARGET_DENYLISTED`  | The site opted out of scanning                       |
+| 413    | `PAYLOAD_TOO_LARGE`  | Body over 4096 bytes                                 |
+| 429    | `RATE_LIMITED`       | Daily limit used up (`Retry-After` to UTC midnight)  |
+| 429    | `RATE_LIMITED_BURST` | Too many requests in a few seconds                   |
+| 503    | `SCANNER_BUSY`       | Service at capacity; retry after `Retry-After`       |
+| 504    | `TARGET_TIMEOUT`     | The scanned site took too long                       |
+| 500    | `SCAN_FAILED`        | Unexpected failure                                   |
+
+**Rate limits:** 3 scans per day per IP (UTC), 30 per day for a whole IPv4 /24 or IPv6 /48, a burst
+limit of 6 requests per 10 seconds, and a global daily cap (300 by default). A cached report of the
+same home page is returned without using a scan.
+
+## Run locally
+
+Prerequisites:
+
+- Node 24 (`.nvmrc`)
+- AWS CLI with the `aws amplifygen3` command group
+- Docker or Finch, only if you want the local Gen 3 backend stack (`aws amplifygen3 local run`)
+
+```bash
+npm ci
+cp /dev/null .env.local   # then add the variables below
+npm run dev               # http://localhost:3000
+```
+
+The UI, the scanner engine and the tests run without a backend. A real `POST /api/scan` needs the
+database for quota, so it needs `AMPLIFY_BACKEND_URL` (your preview backend, or the local stack from
+`aws amplifygen3 local init` / `local run`, which needs Docker or Finch) and AWS credentials the
+SDK can find.
+
+### Environment variables
+
+Names and defaults only; set secrets with `aws amplifygen3 var set NAME --secret`.
+
+| Variable                                          | Required  | Default          | Description                                                                                       |
+| ------------------------------------------------- | --------- | ---------------- | ------------------------------------------------------------------------------------------------- |
+| `QUOTA_HMAC_KEY`                                  | yes       |                  | Secret, 48+ characters; keys the HMAC of the client IP                                            |
+| `AMPLIFY_BACKEND_URL`                             | for scans |                  | Backend URL of the Data API                                                                       |
+| `MAINTENANCE_TOKEN`                               | no        |                  | Secret, 48+ characters; bearer token for `POST /api/maintenance`. Unset closes that endpoint only |
+| `BADGE_HMAC_KEY`                                  | no        |                  | Secret; signs badge tokens. Unset means no badges                                                 |
+| `SITE_INDEXABLE`                                  | no        | `false`          | `true` at build time lets search engines index the site                                           |
+| `SCANNER_DENYLIST`                                | no        |                  | Comma-separated hostnames or suffixes the scanner refuses                                         |
+| `SCAN_DEADLINE_MS`                                | no        | `18000`          | Whole-scan time budget                                                                            |
+| `SCAN_HARD_TIMEOUT_MS`                            | no        | `45000`          | Hard cap per request (must exceed `SCAN_DEADLINE_MS`)                                             |
+| `SCAN_DAILY_LIMIT`                                | no        | `3`              | Scans per IP per day                                                                              |
+| `SCAN_DAILY_REQUEST_CEILING`                      | no        | `30`             | Requests per IP per day, refused ones included                                                    |
+| `SCAN_DAILY_LIMIT_WIDE`                           | no        | `30`             | Scans per day for a whole /24 (IPv4) or /48 (IPv6)                                                |
+| `SCAN_GLOBAL_DAILY_CAP`                           | no        | `300`            | Scans per UTC day for the whole service                                                           |
+| `SCAN_CACHE_TTL_SEC`                              | no        | `600`            | How long a report is served again without spending a scan                                         |
+| `SCAN_BURST_MAX` / `SCAN_BURST_WINDOW_SEC`        | no        | `6` / `10`       | Per-instance burst limiter                                                                        |
+| `SCAN_MAX_INFLIGHT`                               | no        | `8`              | Concurrent scans per server instance                                                              |
+| `DB_FIRST_CALL_TIMEOUT_MS` / `DB_CALL_TIMEOUT_MS` | no        | `10000` / `5000` | Database call limits (the first call may wake the database)                                       |
+
+### Scripts
+
+| Command                                       | What it runs                     |
+| --------------------------------------------- | -------------------------------- |
+| `npm run dev`                                 | Next.js dev server               |
+| `npm test`                                    | Vitest                           |
+| `npm run test:e2e`                            | Playwright (desktop and mobile)  |
+| `npm run build`                               | Production build                 |
+| `npm run lint` / `typecheck` / `format:check` | ESLint, `tsc --noEmit`, Prettier |
+
+## Deploy your own
+
+Deploys are prebuilt: build the adapter output locally (or in CI), then upload it.
+
+```bash
+npx @aws-amplifygen3/adapter-nextjs
+aws amplifygen3 deploy --prebuilt
+```
+
+Why prebuilt: the build then runs on your machine instead of the service, which saves free-plan
+build compute (measured 1.2 s service-side "Built" step prebuilt vs 21 s for a source build on the
+skeleton app; the gap grows with app size; see [`docs/COST.md`](docs/COST.md)). `deploy` settings
+are in [`amplify.jsonc`](amplify.jsonc); no git auto-build is connected. Build the prebuilt on
+Linux x64 if you add native dependencies.
+
+1. **Create the app:** `aws amplifygen3 create --name <your-app>`.
+2. **Set secrets** before the first deploy (values go on stdin, never in the repo; they take effect
+   on the next deployment):
+
+   ```bash
+   openssl rand -base64 48 | aws amplifygen3 var set QUOTA_HMAC_KEY --secret -e preview
+   openssl rand -base64 48 | aws amplifygen3 var set MAINTENANCE_TOKEN --secret -e preview
+   openssl rand -base64 48 | aws amplifygen3 var set BADGE_HMAC_KEY --secret -e preview
+   ```
+
+3. **Migrations:** schema changes are new files in `migrations/`; never edit an applied one. A
+   prebuilt deploy carries `migrations/` and applies the new ones ("1 migration applied").
+4. **Daily purge:** `.github/workflows/keepalive.yml` calls `POST /api/maintenance` once a day, which
+   purges old rows and keeps the backend from pausing after 7 idle days. It needs the repository
+   secrets `KEEPALIVE_URL` and `MAINTENANCE_TOKEN`.
+
+## Built with the AWS Agent Toolkit
+
+All Amplify Gen 3 work was driven by the `aws-amplify` skill from the AWS Agent Toolkit (install
+proof, and a step-by-step table of the skill guidance and CLI commands per milestone, in
+[`docs/AGENT-TOOLKIT.md`](docs/AGENT-TOOLKIT.md)). The skill drove:
+
+- checking credentials and name collisions before the first deploy
+- `local init`, `amplify.jsonc` and invite-only sign-in config
+- prebuilt deploys and reading usage and allowance figures
+- migrations: a private schema, `SECURITY DEFINER` functions with a pinned `search_path`, and RLS
+- `service_role` access with the SDK credential chain instead of a secret key
+- secrets with `var set --secret`, and the attacker-view checks against the Data API
+- security headers through Next.js `headers()`, because `amplify.jsonc` has no headers setting
+
+Commits that used the skill are tagged `[amplify-skill]` in their subject line; 11 such commits
+are present in this history. [`AGENTS.md`](AGENTS.md) tells coding agents to load the skill for all
+Amplify work.
+
+## Running cost
+
+Measured on the `preview` environment (us-east-1, Basic plan), one machine, sequential scans; full
+tables and caveats in [`docs/COST.md`](docs/COST.md).
+
+| Measure                                      | Value                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------- |
+| CPU per scan (`process.cpuUsage`), p50 / p90 | 52 ms / 93 ms (mean 63 ms, cold first request 290 ms)                           |
+| Scan latency, p50 / p95                      | 513 ms / 4.2 s (slowest sites are badssl TLS failures)                          |
+| Scans per month inside 14,400 vCPU-seconds   | about 277,000 at p50; about 155,000 at p90; about 49,600 at the cold worst case |
+| At the 300 per day global cap                | about 840 vCPU-seconds a month, under 6% of the allowance                       |
+| Prebuilt vs source build ("Built" step)      | 1.2 s vs 21 s                                                                   |
+| Prebuilt deploy of the scanner               | 18 to 34 s service-side                                                         |
+| Database wake after about 10 idle minutes    | 3.2 s once, then 157 to 281 ms warm                                             |
+| Backend BCU-hours this month                 | 0.26 after the M1 to M3 work (the service lags use by about an hour)            |
+
+Caveats: `process.cpuUsage()` counts Node's work, not what the platform bills as compute duration;
+the billed figure, build minutes, requests and transfer are console-only. TODO: record them from
+the console. The backend pauses when its monthly BCU-hours run out, so check usage daily (see the
+ops note in `docs/COST.md`).
+
+## Testing
+
+| Suite                | Tool                                                 | Count (current)                   |
+| -------------------- | ---------------------------------------------------- | --------------------------------- |
+| Unit and integration | Vitest (the SQL runs on in-process Postgres, PGlite) | 953 passing, 1 skipped (47 files) |
+| End to end           | Playwright, desktop and mobile                       | 103 passing                       |
+
+CI (`.github/workflows/ci.yml`) runs four jobs on every push and pull request:
+
+- **check:** lint, Prettier, typecheck, Vitest, build, Playwright
+- **author-check:** every commit author, committer and trailer identity must be on the allowlist
+- **gitleaks:** full-history secret scan
+- **denylist:** grep over tracked files for patterns that must never be committed
+
+[`docs/PARITY.md`](docs/PARITY.md) compares scores with the prototype scanner on the same sites;
+[`docs/QUOTA-CHECKS.md`](docs/QUOTA-CHECKS.md) records live quota and permission checks.
+
+## Provenance
+
+The scanning rules were ported from an earlier private prototype that never launched. The codebase,
+runtime and AI-readiness feature are new, built from December 9 for this project.
+
+## Contributing and security
+
+Questions, abuse reports, opt-outs and bug reports go to the
+[issue tracker](https://github.com/deploylens/deploylens/issues). Before opening a pull request, run
+`npm run lint`, `npm run typecheck`, `npm test` and `npm run format:check`. Repo rules for coding
+agents are in [`AGENTS.md`](AGENTS.md).
+
+To report a vulnerability, follow [`SECURITY.md`](SECURITY.md): open an issue that says you have a
+security report, without technical details or secrets, and ask for a private channel.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache-2.0. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
