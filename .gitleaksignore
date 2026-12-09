@@ -1,6 +1,0 @@
-# False positives in scanner test fixtures: fake credentials built for the secret detector's tests (no real keys).
-6c1811b1f9e196f1fef0cfa3065956a3d1afb11c:tests/helpers/secretFixtures.ts:generic-api-key:33
-6c1811b1f9e196f1fef0cfa3065956a3d1afb11c:tests/helpers/secretFixtures.ts:generic-api-key:40
-6c1811b1f9e196f1fef0cfa3065956a3d1afb11c:tests/helpers/secretFixtures.ts:generic-api-key:45
-6c1811b1f9e196f1fef0cfa3065956a3d1afb11c:tests/scanner.secrets.test.ts:private-key:70
-6c1811b1f9e196f1fef0cfa3065956a3d1afb11c:tests/scanner.tls.test.ts:generic-api-key:686
