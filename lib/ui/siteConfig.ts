@@ -22,6 +22,7 @@ export interface SiteLink {
 export const SECTION_LINKS: SiteLink[] = [
   { label: 'Quantum-safe', to: 'quantum' },
   { label: 'How it works', to: 'how' },
+  { label: 'Agent exposure', to: 'agent-exposure' },
   { label: 'For agents', to: 'agents' },
   { label: 'FAQ', to: 'faq' },
 ];

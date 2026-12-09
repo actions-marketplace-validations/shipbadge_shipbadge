@@ -25,7 +25,7 @@ const linkSx = {
   '&:hover': { color: SH.text },
 } as const;
 
-const PRODUCT_SECTIONS = new Set(['how', 'agents']);
+const PRODUCT_SECTIONS = new Set(['how', 'agent-exposure', 'agents']);
 
 const Column: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <Box component="nav" aria-label={title} sx={{ display: 'grid', alignContent: 'start' }}>

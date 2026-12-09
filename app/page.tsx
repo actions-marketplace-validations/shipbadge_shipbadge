@@ -6,6 +6,7 @@ import { HeroSection } from '@/components/landing/Hero';
 import { QuantumSection } from '@/components/landing/Quantum';
 import { StepsSection } from '@/components/landing/Steps';
 import { SampleResultSection } from '@/components/landing/SampleResult';
+import { AgentExposureSection } from '@/components/landing/AgentExposure';
 import { AgentsSection } from '@/components/landing/Agents';
 import { FaqSection } from '@/components/landing/Faq';
 import { FinalCta } from '@/components/landing/FinalCta';
@@ -21,6 +22,7 @@ export default function HomePage() {
       <QuantumSection />
       <StepsSection />
       <SampleResultSection />
+      <AgentExposureSection />
       <AgentsSection />
       <FaqSection />
       <FinalCta />

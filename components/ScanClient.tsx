@@ -16,7 +16,7 @@ import {
   takeScanHandoff,
 } from '@/lib/ui/scanService';
 import { FREE_SCANS_LABEL, SCAN_FORM_NOTE } from '@/lib/ui/siteConfig';
-import type { ScanReport, ScanUiError } from '@/lib/ui/types';
+import type { BadgeInfo, ScanReport, ScanUiError } from '@/lib/ui/types';
 import { SH, TONES } from '@/lib/ui/theme/tokens';
 import { btnGhostSx, btnSmSx, eyebrowSx, wrapSx } from '@/lib/ui/theme/styles';
 
@@ -143,6 +143,7 @@ export const ScanClient: React.FC = () => {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [mock, setMock] = useState(false);
   const [cachedAgo, setCachedAgo] = useState<string | null>(null);
+  const [badge, setBadge] = useState<BadgeInfo | null>(null);
   const [uiError, setUiError] = useState<ScanUiError | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   // Set when a scan or sample load produces a result, so the initial ?demo=1 render is left alone.
@@ -153,6 +154,7 @@ export const ScanClient: React.FC = () => {
     setReport(buildMockScanReport(normalized));
     setMock(true);
     setCachedAgo(null);
+    setBadge(null);
     setUiError(null);
     revealResult.current = true;
     setPhase('done');
@@ -163,11 +165,13 @@ export const ScanClient: React.FC = () => {
     setUiError(null);
     setReport(null);
     setCachedAgo(null);
+    setBadge(null);
     setPhase('scanning');
     const result = await runFreeQuickScan(target);
     if (result.ok) {
       setReport(result.report);
       setMock(false);
+      setBadge(result.badge ?? null);
       setCachedAgo(result.cached ? formatCachedAgo(result.cachedAt, Date.now()) : null);
       revealResult.current = true;
       setPhase('done');
@@ -342,7 +346,7 @@ export const ScanClient: React.FC = () => {
 
           {phase === 'done' && report && (
             <Box ref={resultRef} sx={{ mt: '32px' }}>
-              <ReportView report={report} mock={mock} cachedAgo={cachedAgo} />
+              <ReportView report={report} mock={mock} cachedAgo={cachedAgo} badge={badge} />
             </Box>
           )}
         </Box>

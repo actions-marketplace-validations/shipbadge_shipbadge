@@ -1,4 +1,4 @@
-import type { ScanApiResponse, ScanHandoff, ScanReport, ScanUiError } from './types';
+import type { BadgeInfo, ScanApiResponse, ScanHandoff, ScanReport, ScanUiError } from './types';
 
 /** Same-origin scan endpoint. */
 export const SCAN_ENDPOINT = '/api/scan';
@@ -134,8 +134,16 @@ export function mapHttpErrorToUi(
 }
 
 export type ScanRunResult =
-  | { ok: true; report: ScanReport; cached: boolean; cachedAt?: string }
+  | { ok: true; report: ScanReport; cached: boolean; cachedAt?: string; badge?: BadgeInfo }
   | { ok: false; error: ScanUiError };
+
+/** The badge from the API, only when it has the shape the result page needs. */
+function validBadge(value: unknown): BadgeInfo | undefined {
+  const b = value as Partial<BadgeInfo> | null | undefined;
+  return b && typeof b.token === 'string' && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(b.token)
+    ? { token: b.token, expiresAt: typeof b.expiresAt === 'string' ? b.expiresAt : '' }
+    : undefined;
+}
 
 /** Run one free quick scan through the same-origin API. Never throws. */
 export async function runFreeQuickScan(url: string): Promise<ScanRunResult> {
@@ -169,6 +177,7 @@ export async function runFreeQuickScan(url: string): Promise<ScanRunResult> {
       report: body.report,
       cached: body.cached === true,
       cachedAt: typeof body.cachedAt === 'string' ? body.cachedAt : undefined,
+      badge: validBadge(body.badge),
     };
   }
 

@@ -69,6 +69,30 @@ export interface TlsSummary {
   error?: string;
 }
 
+export type AiBotPolicy = 'allowed' | 'blocked' | 'unspecified';
+export type AiCheckStatus = 'pass' | 'warn' | 'fail' | 'n/a';
+
+export interface AiReadinessCheck {
+  id: string;
+  label: string;
+  status: AiCheckStatus;
+  detail: string;
+  evidence?: string;
+}
+
+/** "Agent exposure": a separate 0-100 score; it never changes the security score. */
+export interface AiReadiness {
+  score: number;
+  checks: AiReadinessCheck[];
+  bots: Record<string, AiBotPolicy>;
+}
+
+/** Signed, stateless badge token issued when both scores are at least 80. */
+export interface BadgeInfo {
+  token: string;
+  expiresAt: string;
+}
+
 export interface ScanReport {
   meta: ScanMeta;
   summary: {
@@ -82,11 +106,14 @@ export interface ScanReport {
   findings: ScanFinding[];
   disclaimers: string[];
   tls?: TlsSummary;
+  aiReadiness?: AiReadiness;
 }
 
 export interface ScanSuccessResponse {
   success: true;
   report: ScanReport;
+  /** Present only when the site earned the badge (AI-ready and security both at least 80). */
+  badge?: BadgeInfo;
   /** True when the report was served from the short result cache (no scan was spent). */
   cached?: boolean;
   /** ISO time the cached report was produced. */

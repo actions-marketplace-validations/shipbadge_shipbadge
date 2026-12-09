@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
 import type {
+  BadgeInfo,
   PqHybridStatus,
   ScanFinding,
   ScanReport,
@@ -13,6 +14,7 @@ import { gradeColor, gradeLabel, scoreToGrade } from '@/lib/ui/grade';
 import { buildAiFixPrompt } from '@/lib/ui/fixPrompt';
 import { SH, type SiteTone, TONES } from '@/lib/ui/theme/tokens';
 import { CopyButton } from '@/components/CopyButton';
+import { AiReadinessCard } from '@/components/AiReadinessCard';
 import {
   FindingCard,
   FindingList,
@@ -287,6 +289,8 @@ export interface ReportViewProps {
   mock?: boolean;
   /** When the report came from the short result cache: how long ago it was made, e.g. "3 minutes ago". */
   cachedAgo?: string | null;
+  /** Badge token from the scan response; present only when both scores are at least 80. */
+  badge?: BadgeInfo | null;
 }
 
 const liveTagSx = {
@@ -302,7 +306,7 @@ const liveTagSx = {
   borderRadius: '6px',
 } as const;
 
-export const ReportView: React.FC<ReportViewProps> = ({ report, mock, cachedAgo }) => {
+export const ReportView: React.FC<ReportViewProps> = ({ report, mock, cachedAgo, badge }) => {
   const grade = scoreToGrade(report.summary.score);
   const color = gradeColor(grade);
   const sorted = useMemo(() => {
@@ -412,6 +416,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ report, mock, cachedAgo 
           </Box>{' '}
           {meta.partial.message}
         </Box>
+      )}
+
+      {report.aiReadiness && (
+        <AiReadinessCard ai={report.aiReadiness} securityScore={summary.score} badge={badge} />
       )}
 
       {report.tls && <TlsReadinessCard tls={report.tls} />}
