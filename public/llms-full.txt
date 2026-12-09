@@ -1,0 +1,122 @@
+# Deploylens: full documentation
+
+> Free exposure scan for AI-built apps. Deploylens passively checks a public website for exposed
+> secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS, and gives
+> a fix for each finding. No signup, no account, no API key, free.
+
+- Site: https://deploylens.app
+- Short summary: https://deploylens.app/llms.txt
+- OpenAPI 3.1 spec: https://deploylens.app/openapi.json
+- Contact, abuse reports and opt-outs: https://github.com/deploylens/deploylens/issues
+
+Only scan sites you own or are authorized to test.
+
+## What Deploylens checks
+
+Every check is passive: it reads what the site already serves publicly.
+
+- Secrets in JavaScript bundles and pages: API keys and tokens, cloud and payment keys, private key blocks; values are redacted in the report.
+- Public client identifiers (for example a Supabase anon key or Firebase web key) are reported as notes, with a warning when they may expose data.
+- Supabase REST endpoints that answer anonymous probes or may expose rows without row level security.
+- Exposed files: /.env, /.env.local, /.env.production, /.git/HEAD, /backup.zip, /dump.sql, /config.json.
+- Health and debug pages that leak internals: /health, /api/health, /debug.
+- Public source maps that reveal original source code.
+- Security headers: Content-Security-Policy, Strict-Transport-Security, X-Frame-Options, X-Content-Type-Options, Referrer-Policy.
+- CORS: a wildcard origin, and a wildcard origin combined with credentials.
+- HTTPS: whether the site is served over HTTPS, and whether http:// redirects to https://.
+- TLS version (TLS 1.3 expected) and hybrid post-quantum key exchange (X25519MLKEM768).
+- Certificate expiry, lifetime against the CA/B Forum schedule, key type and size.
+- Certificate trust: expired, untrusted, not yet valid, or hostname mismatch.
+- CA chain: Chrome's planned distrust of P-256 CA keys from March 15, 2027.
+
+## How scoring works
+
+The score runs from 0 to 100 (100 is best). It starts at 100 and subtracts a fixed penalty per finding: critical 25, high 15, medium 8, low 3, info 1. Notes that say "this is fine" cost nothing (an http:// address that upgrades to https, a public client identifier that is not a secret). A certificate trust failure caps the score: expired 35, untrusted 40, not yet valid 40, hostname mismatch 45, rejected 45; the lowest cap that applies wins. The report also gives counts per severity and a grade.
+
+## API
+
+One endpoint runs a scan. It is free and needs no key.
+
+    POST https://deploylens.app/api/scan
+    Content-Type: application/json
+
+    {"url": "https://staging.your-app.example"}
+
+Example:
+
+    curl -X POST https://deploylens.app/api/scan \
+      -H "content-type: application/json" \
+      -d '{"url":"https://staging.your-app.example"}'
+
+Successful response (HTTP 200):
+
+    {
+      "success": true,
+      "report": {
+        "meta": { "targetUrl": "...", "scannedUrl": "...", "mode": "quick", "pagesFetched": 3, "durationMs": 4210 },
+        "summary": { "score": 69, "critical": 0, "high": 0, "medium": 2, "low": 1, "info": 0 },
+        "findings": [
+          { "id": "...", "severity": "medium", "category": "headers", "title": "Missing content-security-policy header",
+            "evidence": "...", "remediation": "..." }
+        ],
+        "disclaimers": ["..."],
+        "tls": { "...": "..." }
+      },
+      "cached": true,
+      "cachedAt": "2026-12-09T12:00:00.000Z"
+    }
+
+`cached` and `cachedAt` appear only when a recent report of the same site's home page was returned without using one of your scans.
+
+Other endpoints: `GET /api/capabilities` (what is checked, safety properties, link to the spec) and `GET /api/health` (`{"status":"ok"}`). The full machine-readable description is https://deploylens.app/openapi.json.
+
+### Errors
+
+Errors are JSON: `{"success": false, "error": "...", "code": "..."}`.
+
+- 400 `INVALID_URL`: not a website address.
+- 400 `DNS_NOT_FOUND`: the domain does not resolve.
+- 400 `SSRF_BLOCKED`: the address is private, internal or otherwise not scannable (or robots.txt disallows the scan).
+- 403 `TARGET_DENYLISTED`: the site opted out of scanning.
+- 403 with an HTML body (not JSON): the managed firewall in front of the API blocked a request body that looks like an attack, for example a URL containing an IP address or a cloud metadata host. Treat it as "this address can't be scanned".
+- 413 `PAYLOAD_TOO_LARGE`: the body is a tiny JSON object; more than 4096 bytes is refused.
+- 429 `RATE_LIMITED`: the daily limit is used up; try again tomorrow (see `Retry-After`).
+- 429 `RATE_LIMITED_BURST`: too many requests in a few seconds; wait a few seconds.
+- 503 `SCANNER_BUSY`: the scanner is at capacity; retry after `Retry-After` seconds.
+- 504 `TARGET_TIMEOUT`: the scanned site took too long to respond.
+- 500 `SCAN_FAILED`: unexpected failure.
+
+### Rate limits
+
+- 3 scans per day per IP address (UTC day).
+- A burst limit of 6 requests per 10 seconds per client.
+- A report of a site's home page is cached for up to 10 minutes; asking again in that window returns it with `cached: true` and does not use a scan.
+- The whole service has a daily capacity; when it is reached you get 503 `SCANNER_BUSY`.
+
+## Safety model
+
+- Passive and read-only: GET requests only. No exploits, no form submissions, no logins, no guessing of credentials.
+- robots.txt is read first. If the site disallows DeploylensBot (or all crawlers) for the page being scanned, the scan stops. If robots.txt cannot be fetched within a few seconds the scan proceeds.
+- The checks for commonly exposed files (/.env, /.git/HEAD and similar) do not follow per-path robots rules, because finding those files is the point of a security scan.
+- SSRF guards: private, loopback, link-local and cloud-metadata addresses are refused, DNS results are validated and pinned for the connection, and redirects to private addresses are refused.
+- The scanner identifies itself as `DeploylensBot/1.0 (+https://deploylens.app/bot)` and only runs when a person or agent asks for a specific URL. It never crawls on its own.
+- Opt out entirely with a full Disallow in robots.txt:
+
+      User-agent: DeploylensBot
+      Disallow: /
+
+  A `User-agent: [removed]` group (the old name) is honoured too.
+- Reports contain redacted previews of secrets, never full values.
+
+## Privacy in one paragraph
+
+No accounts and no payment data. A pseudonymous keyed hash of your IP address is stored with the scanned hostname for 14 days. Reports are cached up to 10 minutes and stored up to 2 days. No Google Analytics or third-party trackers. Details: https://deploylens.app/privacy
+
+## Pages
+
+- Scanner: https://deploylens.app/scan
+- About DeploylensBot: https://deploylens.app/bot
+- Acceptable Use: https://deploylens.app/acceptable-use
+- Terms: https://deploylens.app/terms
+- Privacy: https://deploylens.app/privacy
+- Disclaimer: https://deploylens.app/disclaimer

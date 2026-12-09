@@ -1,0 +1,4 @@
+Contact: https://github.com/deploylens/deploylens/issues
+Expires: 2027-12-09T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://deploylens.app/.well-known/security.txt

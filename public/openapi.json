@@ -1,0 +1,461 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Deploylens API",
+    "version": "0.1.0",
+    "summary": "Free passive exposure scan for AI-built apps.",
+    "description": "Deploylens passively checks a public website for exposed secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS. Free, no account, no API key. Scans are read-only (GET only), read robots.txt first and stop if the page is disallowed. Only scan sites you own or are authorized to test.",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://deploylens.app"
+    }
+  ],
+  "security": [],
+  "x-rate-limit": {
+    "scansPerDayPerIp": 3,
+    "burst": "6 requests per 10 seconds per client",
+    "note": "A recent report of the same site's home page may be served again without using a scan (cached: true)."
+  },
+  "paths": {
+    "/api/scan": {
+      "post": {
+        "operationId": "scan",
+        "summary": "Run a free quick scan of a public website",
+        "security": [],
+        "x-rate-limit": {
+          "scansPerDayPerIp": 3,
+          "burst": "6 requests per 10 seconds per client"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanRequest"
+              },
+              "example": {
+                "url": "https://staging.your-app.example"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Scan finished (or a cached report was returned).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid URL, unresolvable domain or blocked address (codes INVALID_URL, DNS_NOT_FOUND, SSRF_BLOCKED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "Invalid URL, unresolvable domain or blocked address (codes INVALID_URL, DNS_NOT_FOUND, SSRF_BLOCKED).",
+                  "code": "INVALID_URL"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Either TARGET_DENYLISTED (JSON: the site opted out), or an HTML page (not JSON) from the managed firewall, which blocks request bodies that look like an attack such as a URL with an IP address or a cloud metadata host. Treat a non-JSON 403 as 'this address cannot be scanned'.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "This site has opted out of scanning.",
+                  "code": "TARGET_DENYLISTED"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body too large (PAYLOAD_TOO_LARGE). The body is a tiny JSON object; limit 4096 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "Request body too large (PAYLOAD_TOO_LARGE). The body is a tiny JSON object; limit 4096 bytes.",
+                  "code": "PAYLOAD_TOO_LARGE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED (daily limit of 3 scans per IP; try again tomorrow) or RATE_LIMITED_BURST (wait a few seconds).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "RATE_LIMITED (daily limit of 3 scans per IP; try again tomorrow) or RATE_LIMITED_BURST (wait a few seconds).",
+                  "code": "RATE_LIMITED"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The scan failed unexpectedly (SCAN_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "The scan failed unexpectedly (SCAN_FAILED).",
+                  "code": "SCAN_FAILED"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SCANNER_BUSY: the scanner is at capacity. Retry after the Retry-After seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "SCANNER_BUSY: the scanner is at capacity. Retry after the Retry-After seconds.",
+                  "code": "SCANNER_BUSY"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "TARGET_TIMEOUT: the scanned site took too long to respond.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "TARGET_TIMEOUT: the scanned site took too long to respond.",
+                  "code": "TARGET_TIMEOUT"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/capabilities": {
+      "get": {
+        "operationId": "capabilities",
+        "summary": "What the scanner checks and its safety properties",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Capabilities document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "openapi": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Liveness check",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The service is up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "ok"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ScanRequest": {
+        "type": "object",
+        "required": ["url"],
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "A public http(s) URL or host name, for example https://your-app.example."
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["success", "error"],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": false
+          },
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "INVALID_URL",
+              "DNS_NOT_FOUND",
+              "SSRF_BLOCKED",
+              "TARGET_DENYLISTED",
+              "PAYLOAD_TOO_LARGE",
+              "RATE_LIMITED",
+              "RATE_LIMITED_BURST",
+              "SCANNER_BUSY",
+              "TARGET_TIMEOUT",
+              "SCAN_FAILED"
+            ]
+          }
+        }
+      },
+      "ScanResponse": {
+        "type": "object",
+        "required": ["success", "report"],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "report": {
+            "$ref": "#/components/schemas/Report"
+          },
+          "cached": {
+            "type": "boolean",
+            "description": "True when a recent report of the same site's home page was returned without using a scan."
+          },
+          "cachedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the cached report was produced."
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "required": ["meta", "summary", "findings"],
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "scanId": {
+                "type": "string"
+              },
+              "targetUrl": {
+                "type": "string"
+              },
+              "scannedUrl": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["quick"]
+              },
+              "startedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "completedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "pagesFetched": {
+                "type": "integer"
+              },
+              "durationMs": {
+                "type": "integer"
+              },
+              "partial": {
+                "type": "object",
+                "description": "Present when some checks could not run.",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "skippedChecks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "summary": {
+            "type": "object",
+            "required": ["score"],
+            "properties": {
+              "score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Exposure score, 100 is best."
+              },
+              "critical": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "high": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "medium": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "low": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "info": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            }
+          },
+          "disclaimers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tls": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "TLS and post-quantum readiness summary (https targets only)."
+          }
+        }
+      },
+      "Finding": {
+        "type": "object",
+        "required": ["id", "severity", "category", "title", "remediation"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["critical", "high", "medium", "low", "info"]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "secret",
+              "exposed_path",
+              "misconfig",
+              "headers",
+              "tls",
+              "cors",
+              "info_disclosure"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string",
+            "description": "Redacted; secret values are never returned in full."
+          },
+          "location": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

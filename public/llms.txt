@@ -1,0 +1,63 @@
+# Deploylens
+
+> Free exposure scan for AI-built apps. Deploylens passively checks a public website for exposed
+> secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS, and gives
+> a fix for each finding. No signup, no account, free.
+
+Site: https://deploylens.app
+Full documentation: https://deploylens.app/llms-full.txt
+OpenAPI 3.1 spec: https://deploylens.app/openapi.json
+
+## Free scan API
+
+- Endpoint: `POST https://deploylens.app/api/scan`
+- Body: JSON `{"url": "https://your-app.example"}`
+- Limit: 3 scans per day per IP address. A recent result for the same site's home page may be
+  returned again without using a scan (`"cached": true`).
+- Response: JSON with `success` and a `report` containing a 0-100 score, severity counts and a list
+  of findings, each with a remediation.
+- Errors: HTTP 429 with code `RATE_LIMITED` (daily limit) or `RATE_LIMITED_BURST` (wait a few
+  seconds), 503 `SCANNER_BUSY`, 400 `INVALID_URL`, `SSRF_BLOCKED` or `DNS_NOT_FOUND`, 504
+  `TARGET_TIMEOUT`.
+
+Example:
+
+    curl -X POST https://deploylens.app/api/scan \
+      -H "content-type: application/json" \
+      -d '{"url":"https://staging.your-app.example"}'
+
+- Spec: [openapi.json](https://deploylens.app/openapi.json), full docs: [llms-full.txt](https://deploylens.app/llms-full.txt)
+
+## What it checks
+
+- Secrets exposed in JavaScript bundles and source maps (values are redacted in reports)
+- Commonly exposed files such as /.env, /.git/HEAD and /health
+- Security headers (CSP, HSTS and others) and CORS
+- TLS: post-quantum hybrid key exchange, certificate expiry and lifetime, key type
+
+Scans are passive and read-only: GET requests only, no exploits, no form submissions, no logins.
+Only scan sites you own or are authorized to test.
+
+## Opt-out and the bot
+
+The scanner identifies itself as `DeploylensBot/1.0 (+https://deploylens.app/bot)`. It reads
+robots.txt first and stops if the page is disallowed. The checks for commonly exposed files do not
+follow per-path rules. To opt out entirely add this to your robots.txt:
+
+    User-agent: DeploylensBot
+    Disallow: /
+
+A `User-agent: [removed]` group (the old name) is honoured too.
+
+## Pages
+
+- [Scanner](https://deploylens.app/scan)
+- [About DeploylensBot](https://deploylens.app/bot)
+- [Acceptable Use](https://deploylens.app/acceptable-use)
+- [Terms](https://deploylens.app/terms)
+- [Privacy](https://deploylens.app/privacy)
+- [Disclaimer](https://deploylens.app/disclaimer)
+
+## Contact
+
+Questions, abuse reports and opt-outs: https://github.com/deploylens/deploylens/issues

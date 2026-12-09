@@ -13,6 +13,7 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "incremental": true,
+    "paths": { "@/*": ["./*"] },
     "plugins": [
       {
         "name": "next"
@@ -26,5 +27,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", ".amplify"]
+  "exclude": ["node_modules", ".amplify", "e2e", "playwright.config.ts"]
 }

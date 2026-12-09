@@ -9,4 +9,6 @@ description = "Fake credential fixtures for the scanner's secret-detection tests
 paths = [
   '''tests/helpers/secretFixtures\.ts''',
   '''tests/scanner\.(secrets|redact|tls)[^/]*\.test\.ts''',
+  # Names the TLS group X25519MLKEM768, which the generic-api-key rule mistakes for a key.
+  '''tests/ui/ReportView\.test\.tsx''',
 ]

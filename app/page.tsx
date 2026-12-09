@@ -1,15 +1,29 @@
-import Container from '@mui/material/Container';
-import Typography from '@mui/material/Typography';
+import { pageMetadata } from '@/lib/seo';
+import { LANDING_META_DESCRIPTION } from '@/lib/ui/content';
+import { faqJsonLd, webApplicationJsonLd } from '@/lib/ui/jsonld';
+import { JsonLd } from '@/components/JsonLd';
+import { HeroSection } from '@/components/landing/Hero';
+import { QuantumSection } from '@/components/landing/Quantum';
+import { StepsSection } from '@/components/landing/Steps';
+import { SampleResultSection } from '@/components/landing/SampleResult';
+import { AgentsSection } from '@/components/landing/Agents';
+import { FaqSection } from '@/components/landing/Faq';
+import { FinalCta } from '@/components/landing/FinalCta';
+
+export const metadata = pageMetadata({ description: LANDING_META_DESCRIPTION, path: '/' });
 
 export default function HomePage() {
   return (
-    <Container maxWidth="md" component="main" sx={{ py: 12 }}>
-      <Typography variant="h3" component="h1" gutterBottom>
-        Deploylens
-      </Typography>
-      <Typography variant="h6" component="p" color="text.secondary">
-        Deploylens — free exposure scan for AI-built apps (coming soon)
-      </Typography>
-    </Container>
+    <>
+      <JsonLd data={webApplicationJsonLd()} />
+      <JsonLd data={faqJsonLd()} />
+      <HeroSection />
+      <QuantumSection />
+      <StepsSection />
+      <SampleResultSection />
+      <AgentsSection />
+      <FaqSection />
+      <FinalCta />
+    </>
   );
 }
