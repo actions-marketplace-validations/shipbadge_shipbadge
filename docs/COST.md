@@ -50,3 +50,48 @@ Caveat found: `.amplify/compute/default/node_modules/@img/sharp-darwin-arm64` (a
 binary) and `sharp-libvips-darwin-arm64` are bundled into the prebuilt, because Next.js lists `sharp`
 as an optional dependency. They never load with `images.unoptimized`, so the app runs. Do not add any
 native dependency without building the prebuilt on Linux x64 (for example in GitHub Actions) first.
+
+## M2: scanner CPU and latency on the preview
+
+Measured 2026-12-09 on the `deploylens` preview (prebuilt deploy of the M2 scanner), from one
+machine, scans one after another. `cpu_ms` is `process.cpuUsage()` (user plus system) around each
+request, from the `scan_request` log line (`aws amplifygen3 logs get --filter scan_request`).
+For this measurement only, a throwaway deploy raised the per-IP limits so one machine could run
+many scans; the committed defaults (3 per IP per day, 300 global) were restored and redeployed
+afterwards. Not committed.
+
+| Metric                                                   | Value                                                                                |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Scans measured (HTTP 200)                                | 24 (5 parity sites, 18 timing sites, 1 earlier)                                      |
+| Latency p50 / p95 / max (client side, 18 distinct sites) | 513 ms / 4.2 s / 4.2 s                                                               |
+| Latency, server side `durationMs` p50 / p95              | 370 ms / 4.1 s                                                                       |
+| Slowest sites                                            | http.badssl.com 4.2 s, self-signed.badssl.com 2.6 to 4.3 s, expired.badssl.com 3.1 s |
+| cpu_ms p50                                               | 52                                                                                   |
+| cpu_ms p90                                               | 93                                                                                   |
+| cpu_ms p95                                               | 97                                                                                   |
+| cpu_ms mean                                              | 63                                                                                   |
+| cpu_ms max                                               | 290 (the first request after a deploy, a cold server)                                |
+
+Goal "p95 latency under 20 s": met, p95 is about 4 s.
+
+### Scans per month inside 14,400 vCPU-seconds
+
+14,400 vCPU-seconds is 14,400,000 CPU-ms.
+
+| Basis             | cpu_ms per scan | Scans per month |
+| ----------------- | --------------- | --------------- |
+| p50               | 52              | about 277,000   |
+| mean              | 63              | about 227,000   |
+| p90               | 93              | about 155,000   |
+| worst seen (cold) | 290             | about 49,600    |
+
+At the global cap of 300 scans a day (9,000 a month) the scanner would use about 9,000 x 93 ms = 840 vCPU-seconds, under 6 percent of the allowance, so CPU is not the binding limit; the database BCU allowance is (M3).
+
+Caveats: `process.cpuUsage()` is process-wide, so overlapping requests would inflate it; these runs
+were sequential. It counts Node's work, not what the platform bills as compute duration; the real
+figure is a console-only TODO (see the M1 table). Hostile or very large targets (deep mode is off)
+were not measured.
+
+### Deploy time for the M2 bundle
+
+Prebuilt deploy of the M2 scanner: 18 to 34 s service-side, 26 s CLI wall time for the fastest run.

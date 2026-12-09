@@ -1,0 +1,90 @@
+import 'server-only';
+import net from 'node:net';
+
+/**
+ * Client IP resolution for Amplify Gen 3 compute (CloudFront in front).
+ *
+ * Measured on Gen 3 (M0 spike): CloudFront overwrites a forged `CloudFront-Viewer-Address`, so it is
+ * the authoritative source. Fallback: the X-Forwarded-For entry that is 4th from the END (each hop
+ * appends the address it saw; everything further left is client-controlled). Never the leftmost
+ * XFF entry and never `True-Client-IP`.
+ */
+
+/** XFF position from the end that holds the client address when the viewer header is absent. */
+export const XFF_FROM_END = 4;
+
+/** Strip ports/brackets and IPv4-mapped IPv6 prefixes; returns undefined for anything that isn't an IP. */
+export function normalizeIp(value: string | undefined | null): string | undefined {
+  if (!value) return undefined;
+  let v = value.trim();
+  if (v.startsWith('[')) {
+    // "[2001:db8::1]:443"
+    const end = v.indexOf(']');
+    v = end > 0 ? v.slice(1, end) : v;
+  } else {
+    // "203.0.113.7:51234"
+    const colon = v.lastIndexOf(':');
+    if (colon > 0 && net.isIPv4(v.slice(0, colon))) v = v.slice(0, colon);
+  }
+  if (v.toLowerCase().startsWith('::ffff:') && net.isIPv4(v.slice(7))) v = v.slice(7);
+  return net.isIP(v) ? v : undefined;
+}
+
+/** Expand a valid IPv6 address into its 8 hextets (numbers). */
+function ipv6Hextets(ip: string): number[] {
+  // Embedded IPv4 tail (::ffff:1.2.3.4 is handled by normalizeIp; other forms are converted here).
+  let text = ip.toLowerCase();
+  const zone = text.indexOf('%');
+  if (zone >= 0) text = text.slice(0, zone);
+  const tail = text.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (tail) {
+    const o = tail[1].split('.').map(Number);
+    text =
+      text.slice(0, -tail[1].length) +
+      ((o[0] << 8) | o[1]).toString(16) +
+      ':' +
+      ((o[2] << 8) | o[3]).toString(16);
+  }
+  const [head, rest] = text.split('::');
+  const h = head ? head.split(':') : [];
+  const r = rest === undefined ? [] : rest ? rest.split(':') : [];
+  const missing = 8 - h.length - r.length;
+  const all = rest === undefined ? h : [...h, ...Array(missing).fill('0'), ...r];
+  return all.map((x) => parseInt(x || '0', 16));
+}
+
+/**
+ * The quota identity of an address: an IPv4 address as is, an IPv6 address reduced to its /64
+ * (a single subscriber normally owns a whole /64, so rotating inside it must not reset the quota).
+ */
+export function quotaIdentity(ip: string): string {
+  if (net.isIPv4(ip)) return ip;
+  const hextets = ipv6Hextets(ip).slice(0, 4);
+  return hextets.map((x) => x.toString(16)).join(':') + '::/64';
+}
+
+function firstHeader(headers: Headers, name: string): string | undefined {
+  const v = headers.get(name);
+  return v === null ? undefined : v;
+}
+
+/**
+ * Resolve the client address for a request. Returns undefined when nothing trustworthy is there.
+ * The result is already normalised (no port); use quotaIdentity() for the quota bucket key.
+ */
+export function resolveClientIp(headers: Headers): string | undefined {
+  const viewer = normalizeIp(firstHeader(headers, 'cloudfront-viewer-address'));
+  if (viewer) return viewer;
+
+  const xff = firstHeader(headers, 'x-forwarded-for');
+  if (!xff) return undefined;
+  const hops = xff.split(',');
+  if (hops.length < XFF_FROM_END) return undefined;
+  return normalizeIp(hops[hops.length - XFF_FROM_END]);
+}
+
+/** Quota bucket key for a request: the /64-reduced client address, or 'unknown' when none resolves. */
+export function clientQuotaKey(headers: Headers): string {
+  const ip = resolveClientIp(headers);
+  return ip ? quotaIdentity(ip) : 'unknown';
+}

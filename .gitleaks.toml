@@ -1,0 +1,12 @@
+# Default gitleaks ruleset plus a path allowlist for scanner test fixtures.
+# These files hold FAKE credentials (assembled at runtime or placeholder PEM headers) that the
+# secret detector's own tests need. Path-based, so it holds across squash and merge commits.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake credential fixtures for the scanner's secret-detection tests"
+paths = [
+  '''tests/helpers/secretFixtures\.ts''',
+  '''tests/scanner\.(secrets|redact|tls)[^/]*\.test\.ts''',
+]
