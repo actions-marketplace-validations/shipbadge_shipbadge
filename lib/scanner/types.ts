@@ -27,6 +27,8 @@ export interface ScanMeta {
   startedAt: string;
   completedAt: string;
   pagesFetched: number;
+  /** Extra GETs the AI-readiness checks sent (llms.txt, sitemap, schema, manifest); not counted in pagesFetched. */
+  probesFetched?: number;
   durationMs: number;
   /** Present when some checks could not run (e.g. the page could not be loaded over HTTPS). */
   partial?: ScanPartial;

@@ -38,7 +38,7 @@ import {
 import { SCANNER_USER_AGENT } from './identity';
 import { countBySeverity, scoreFromFindings } from './scoring';
 
-const SCRIPT_SRC_RE = /<script[^>]+src=["']([^"']+)["']/gi;
+const SCRIPT_SRC_RE = /<script[^>]{1,2000}?src=["']([^"']{1,2000})["']/gi;
 
 /** Deep mode only: most source maps a scan will fetch beyond the normal page budget. */
 export const MAX_JS_LINKED_SOURCE_MAPS = 4;
@@ -576,6 +576,7 @@ export async function runExposureScan(
       startedAt: new Date(started).toISOString(),
       completedAt,
       pagesFetched,
+      probesFetched: ai.probes,
       durationMs: Date.now() - started,
     },
     summary: {

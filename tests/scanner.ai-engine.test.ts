@@ -141,7 +141,7 @@ describe('engine: AI-readiness block', () => {
     expect(bySev).toEqual({
       'ai.llms_txt_exposes_private': 'medium',
       'ai.api_schema_internal_routes': 'medium',
-      'ai.agent_manifest_no_auth': 'high',
+      'ai.agent_manifest_no_auth': 'medium',
     });
     expect(report.summary.score).toBeLessThan(100);
   });
@@ -205,5 +205,13 @@ describe('robots.txt gate comes before every AI-readiness fetch', () => {
       /Disallowed by robots\.txt/,
     );
     expect(hits).toEqual(['/robots.txt']);
+  });
+});
+
+describe('meta.probesFetched', () => {
+  it('counts the AI probes separately from pagesFetched', async () => {
+    const report = await runExposureScan(`${ORIGIN}/`, { mode: 'quick' });
+    expect(report.meta.probesFetched).toBe(4);
+    expect(report.meta.pagesFetched).toBe(4); // page + 3 exposed-file probes
   });
 });

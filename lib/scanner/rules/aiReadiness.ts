@@ -238,9 +238,11 @@ function checkCrawlerPolicy(robotsText: string | null | undefined): {
       check: check(
         'crawler_policy',
         'warn',
-        robotsText
-          ? 'robots.txt does not name any AI crawler, so every AI bot is unspecified. Say what you allow or block.'
-          : 'No robots.txt was found, so every AI bot is unspecified. Add one that says what you allow or block.',
+        robotsText === undefined
+          ? 'robots.txt could not be fetched in time, so every AI bot shows as unspecified. Try again.'
+          : robotsText
+            ? 'robots.txt does not name any AI crawler, so every AI bot is unspecified. Say what you allow or block.'
+            : 'No robots.txt was found, so every AI bot is unspecified. Add one that says what you allow or block.',
         summary,
       ),
     };
@@ -274,22 +276,29 @@ function checkCrawlerPolicy(robotsText: string | null | undefined): {
 // ---------------------------------------------------------------------------------------------
 // Check 2: llms.txt
 
-/** Paths an llms.txt should never advertise to agents. */
-const PRIVATE_PATH_RE =
-  /(?:^|\/)(?:admin|administrator|api\/internal|internal|private|dashboard|console|backoffice|debug|backups?|secrets?|phpmyadmin|\.env[\w.]*|\.git)(?:\/|$|\?|#)/i;
+/**
+ * Obviously private areas, at the ROOT of the scanned site only: /admin, /internal, /dashboard,
+ * /.env, /.git, /api/internal and the like. Nested docs paths (/docs/api/admin/) and links to other
+ * hosts (github.com/acme/sdk/tree/main/internal/, vercel.com/dashboard) do not count.
+ */
+const PRIVATE_ROOT_PATH_RE =
+  /^\/(?:admin|administrator|api\/internal|internal|private|dashboard|console|backoffice|debug|backups?|secrets?|phpmyadmin|\.env[\w.]*|\.git)(?:\/|$)/i;
 
-const URL_IN_TEXT_RE = /https?:\/\/[^\s<>()\[\]"'`]+|\]\((\/[^)\s]*)\)/g;
+// Bounded quantifiers keep these linear on hostile text ("](/](/](/..." and the like).
+const URL_IN_TEXT_RE = /https?:\/\/[^\s<>()\[\]"'`]{1,500}|\]\((\/[^)\s]{0,500})\)/g;
 
-/** Private-looking paths linked from an llms.txt (paths only, deduped, never query strings). */
+/** Same-origin private root paths linked from an llms.txt (paths only, deduped, no query strings). */
 export function privatePathsInLlms(body: string, origin: string): string[] {
   const found = new Set<string>();
-  URL_IN_TEXT_RE.lastIndex = 0;
+  const text = body.slice(0, LLMS_MAX_BYTES);
+  const re = new RegExp(URL_IN_TEXT_RE.source, 'g');
   let m: RegExpExecArray | null;
-  while ((m = URL_IN_TEXT_RE.exec(body.slice(0, LLMS_MAX_BYTES))) !== null) {
+  while ((m = re.exec(text)) !== null) {
     const raw = m[1] ?? m[0];
     try {
       const u = new URL(raw, origin);
-      if (PRIVATE_PATH_RE.test(u.pathname)) found.add(u.pathname);
+      if (u.origin !== new URL(origin).origin) continue;
+      if (PRIVATE_ROOT_PATH_RE.test(u.pathname)) found.add(u.pathname);
     } catch {
       /* not a URL */
     }
@@ -324,10 +333,14 @@ function checkLlmsTxt(
 
   // Security first: a private path or a token-like string in any llms file is a medium finding.
   const leaks: { url: string; paths: string[]; tokens: number }[] = [];
+  // Secrets keep their own severity (critical/high for a live key); the evidence is already redacted.
+  const secrets: ScanFinding[] = [];
   for (const r of [real, ...extras]) {
     if (!r) continue;
     const paths = privatePathsInLlms(r.bodyText, origin);
-    const tokens = tokenLikeStrings(r.bodyText, r.url).length;
+    const secretFindings = tokenLikeStrings(r.bodyText, r.url);
+    const tokens = secretFindings.length;
+    secrets.push(...secretFindings);
     if (paths.length > 0 || tokens > 0) leaks.push({ url: r.url, paths, tokens });
   }
   if (leaks.length > 0) {
@@ -354,7 +367,7 @@ function checkLlmsTxt(
         'Remove private paths and tokens from llms.txt and llms-full.txt. List only public pages and docs, and rotate any token that was published.',
     };
     return {
-      findings: [finding],
+      findings: [finding, ...secrets],
       check: check(
         'llms_txt',
         'fail',
@@ -377,7 +390,8 @@ function checkLlmsTxt(
   }
   const body = real.bodyText;
   const hasH1 = /^#\s+\S/m.test(body);
-  const hasLinks = /\[[^\]]+\]\([^)\s]+\)/.test(body) || /https?:\/\/\S+/.test(body);
+  const hasLinks =
+    /\[[^\]]{1,200}\]\([^)\s]{1,500}\)/.test(body) || /https?:\/\/\S{1,500}/.test(body);
   const ct = real.contentType?.split(';')[0].trim() || 'unknown type';
   if (hasH1 && hasLinks) {
     return {
@@ -404,20 +418,84 @@ function checkLlmsTxt(
 // ---------------------------------------------------------------------------------------------
 // Check 3: content visible without JavaScript
 
-const EMPTY_ROOT_RE =
-  /<div\b[^>]*\bid\s*=\s*["'](?:root|app|__next|__nuxt|___gatsby)["'][^>]*>\s*(?:<!--[\s\S]*?-->\s*)*<\/div>/i;
+/** Most HTML the rule looks at; a hostile page cannot make its regexes and scans run long. */
+export const AI_HTML_CAP = 256 * 1024;
+const EMPTY_ROOT_SCAN_CAP = 200 * 1024;
 
-/** Visible text of an HTML document: scripts, styles, noscript, templates, svg and comments removed. */
-export function visibleText(html: string): string {
-  let t = html;
-  t = t.replace(/<!--[\s\S]*?-->/g, ' ');
-  for (const tag of ['script', 'style', 'noscript', 'template', 'svg', 'head']) {
-    t = t.replace(new RegExp(`<${tag}\\b[\\s\\S]*?<\\/${tag}\\s*>`, 'gi'), ' ');
-    // A body cut off by the size cap can leave an unclosed block.
-    t = t.replace(new RegExp(`<${tag}\\b[\\s\\S]*$`, 'i'), ' ');
+/** Remove `<!-- ... -->` with an indexOf loop (linear; an unclosed comment drops the rest). */
+export function stripHtmlComments(html: string): string {
+  if (!html.includes('<!--')) return html;
+  const out: string[] = [];
+  let i = 0;
+  while (i < html.length) {
+    const start = html.indexOf('<!--', i);
+    if (start < 0) {
+      out.push(html.slice(i));
+      break;
+    }
+    out.push(html.slice(i, start));
+    const end = html.indexOf('-->', start + 4);
+    if (end < 0) break;
+    i = end + 3;
   }
-  t = t.replace(/<[^>]*>/g, ' ');
-  t = t
+  return out.join('');
+}
+
+// Non-nested and bounded: after comments are stripped, an empty root is `<div id="root"></div>`.
+const EMPTY_ROOT_RE =
+  /<div\b[^>]{0,300}?\bid\s*=\s*["'](?:root|app|__next|__nuxt|___gatsby)["'][^>]{0,300}>\s{0,200}<\/div>/i;
+
+export function hasEmptyAppRoot(html: string): boolean {
+  return EMPTY_ROOT_RE.test(stripHtmlComments(html.slice(0, EMPTY_ROOT_SCAN_CAP)));
+}
+
+/** Elements whose content is never visible text. */
+const RAW_ELEMENTS = new Set(['script', 'style', 'noscript', 'template', 'svg', 'head']);
+
+/**
+ * Visible text of an HTML document: scripts, styles, noscript, templates, svg, head and comments
+ * removed. One linear pass (indexOf jumps, no backtracking regexes), so hostile markup cannot
+ * make it slow.
+ */
+export function visibleText(input: string): string {
+  const html = input.slice(0, AI_HTML_CAP);
+  const lower = html.toLowerCase();
+  const n = html.length;
+  const out: string[] = [];
+  let i = 0;
+  while (i < n) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) {
+      out.push(html.slice(i));
+      break;
+    }
+    out.push(html.slice(i, lt));
+    if (html.startsWith('<!--', lt)) {
+      const end = html.indexOf('-->', lt + 4);
+      out.push(' ');
+      i = end < 0 ? n : end + 3;
+      continue;
+    }
+    const m = /^<(\/?)([a-z][a-z0-9-]{0,30})/.exec(lower.slice(lt, lt + 40));
+    if (!m) {
+      out.push('<');
+      i = lt + 1;
+      continue;
+    }
+    const gt = html.indexOf('>', lt);
+    if (gt < 0) break;
+    out.push(' ');
+    i = gt + 1;
+    const selfClosing = html[gt - 1] === '/';
+    if (!m[1] && !selfClosing && RAW_ELEMENTS.has(m[2])) {
+      const close = lower.indexOf(`</${m[2]}`, i);
+      if (close < 0) break;
+      const closeGt = html.indexOf('>', close);
+      i = closeGt < 0 ? n : closeGt + 1;
+    }
+  }
+  const t = out
+    .join('')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;|&gt;|&quot;|&#39;/gi, ' ');
@@ -430,7 +508,7 @@ export function countWords(text: string): number {
 
 function checkContentWithoutJs(pageHtml: string): AiReadinessCheck {
   const words = countWords(visibleText(pageHtml));
-  const emptyRoot = EMPTY_ROOT_RE.test(pageHtml);
+  const emptyRoot = hasEmptyAppRoot(pageHtml);
   const evidence = `${words} visible words${emptyRoot ? '; empty app root element' : ''}`;
   if (words >= 200 || (words >= 50 && !emptyRoot)) {
     return check(
@@ -506,11 +584,67 @@ function checkSitemap(p: Probe, fromRobots: boolean): AiReadinessCheck {
 // ---------------------------------------------------------------------------------------------
 // Check 5: structured data and description
 
+const MAX_TAG_LENGTH = 2048;
+
 function attrs(tag: string): Record<string, string> {
   const out: Record<string, string> = {};
-  const re = /([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
+  if (tag.length > MAX_TAG_LENGTH) return out;
+  const re =
+    /([a-zA-Z_:][\w:.-]{0,60})\s{0,20}=\s{0,20}(?:"([^"]{0,2000})"|'([^']{0,2000})'|([^\s"'>]{1,2000}))/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(tag)) !== null) out[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? '';
+  return out;
+}
+
+/**
+ * Start-tag text (`<meta ...>`) of every `<name` in `html`, found with indexOf only. Tags longer
+ * than MAX_TAG_LENGTH or with no closing `>` are skipped; the next `>` is remembered so many
+ * unclosed tags cost one scan, not one each.
+ */
+function startTags(html: string, lower: string, name: string, limit = 400): string[] {
+  const out: string[] = [];
+  const needle = `<${name}`;
+  let from = 0;
+  let gt = -1;
+  while (out.length < limit) {
+    const start = lower.indexOf(needle, from);
+    if (start < 0) break;
+    from = start + needle.length;
+    const after = lower.charCodeAt(from);
+    // `<meta` must be followed by whitespace, `/` or `>`; not `<metadata`.
+    if (!(
+      after === 32 ||
+      after === 9 ||
+      after === 10 ||
+      after === 13 ||
+      after === 47 ||
+      after === 62
+    ))
+      continue;
+    if (gt < start) {
+      gt = html.indexOf('>', start);
+      if (gt < 0) break;
+    }
+    if (gt - start <= MAX_TAG_LENGTH) out.push(html.slice(start, gt + 1));
+  }
+  return out;
+}
+
+/** Bodies of `<script type="application/ld+json">` blocks (at most 20, each at most 128 KB). */
+function jsonLdScripts(html: string, lower: string): string[] {
+  const out: string[] = [];
+  let from = 0;
+  while (out.length < 20) {
+    const start = lower.indexOf('<script', from);
+    if (start < 0) break;
+    const gt = html.indexOf('>', start);
+    if (gt < 0) break;
+    const close = lower.indexOf('</script', gt);
+    from = close < 0 ? gt + 1 : close + 8;
+    if (gt - start > MAX_TAG_LENGTH) continue;
+    if (!/^application\/ld\+json$/i.test(attrs(html.slice(start, gt + 1)).type ?? '')) continue;
+    out.push(html.slice(gt + 1, close < 0 ? html.length : close).slice(0, 128 * 1024));
+  }
   return out;
 }
 
@@ -537,16 +671,15 @@ export interface PageMeta {
   ogDescription: boolean;
 }
 
-export function readPageMeta(html: string): PageMeta {
+export function readPageMeta(input: string): PageMeta {
+  const html = input.slice(0, AI_HTML_CAP);
+  const lower = html.toLowerCase();
   const types = new Set<string>();
   const errors: string[] = [];
   let blocks = 0;
-  const ld = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = ld.exec(html)) !== null) {
-    if (!/^application\/ld\+json$/i.test(attrs(m[1]).type ?? '')) continue;
+  for (const body of jsonLdScripts(html, lower)) {
     blocks += 1;
-    const parsed = tryJson(m[2]);
+    const parsed = tryJson(body);
     if (parsed.ok) collectTypes(parsed.value, types);
     else errors.push(parsed.error);
   }
@@ -554,7 +687,7 @@ export function readPageMeta(html: string): PageMeta {
   let description = false;
   let ogTitle = false;
   let ogDescription = false;
-  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+  for (const tag of startTags(html, lower, 'meta')) {
     const a = attrs(tag);
     const key = (a.name ?? a.property ?? '').toLowerCase();
     const filled = (a.content ?? '').trim().length > 0;
@@ -563,7 +696,7 @@ export function readPageMeta(html: string): PageMeta {
     if (key === 'og:description' && filled) ogDescription = true;
   }
   let canonical = false;
-  for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
+  for (const tag of startTags(html, lower, 'link')) {
     const a = attrs(tag);
     if (/\bcanonical\b/i.test(a.rel ?? '') && (a.href ?? '').trim()) canonical = true;
   }
@@ -770,7 +903,11 @@ const AUTH_KEYS = [
   'auth',
   'authentication',
   'authorization',
+  'authorization_servers',
   'oauth',
+  'oauth2',
+  'requiresAuth',
+  'auth_required',
   'security',
   'securitySchemes',
   'authSchemes',
@@ -860,12 +997,12 @@ function checkAgentDiscovery(probes: { path: string; probe: Probe }[]): {
     if (f.analysis && f.analysis.toolCount > 0 && !f.analysis.authDeclared) {
       findings.push({
         id: randomUUID(),
-        severity: 'high',
+        severity: 'medium',
         category: 'misconfig',
         ruleId: 'ai.agent_manifest_no_auth',
         title: 'Agent manifest advertises tools with no authentication',
         description:
-          'A public agent or MCP manifest lists tools and declares no authentication, so any AI agent that finds it can try to call them.',
+          'A public agent or MCP manifest lists tools and declares no authentication, so any AI agent that finds it may try to call them. Deploylens does not check whether the endpoint actually serves the tools, so this is medium, not high.',
         evidence: clip(
           `${f.url}: ${f.analysis.toolCount} tool${f.analysis.toolCount === 1 ? '' : 's'} listed, no auth declared`,
           280,
@@ -882,7 +1019,7 @@ function checkAgentDiscovery(probes: { path: string; probe: Probe }[]): {
       findings,
       check: check(
         'agent_discovery',
-        'fail',
+        'warn',
         'An agent manifest lists tools without declaring authentication (also a security finding).',
         paths,
       ),
@@ -916,7 +1053,8 @@ function checkAgentDiscovery(probes: { path: string; probe: Probe }[]): {
  * runs every path. Robots.txt and the home page HTML come from the engine (no refetch).
  */
 export async function runAiReadiness(input: AiReadinessInput): Promise<AiReadinessResult> {
-  const { origin, mode, pageHtml, robotsText, fetchProbe } = input;
+  const { origin, mode, robotsText, fetchProbe } = input;
+  const pageHtml = input.pageHtml.slice(0, AI_HTML_CAP);
   const deep = mode === 'deep';
   let probes = 0;
 

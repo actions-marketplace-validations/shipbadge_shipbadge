@@ -4,6 +4,7 @@ import {
   analyzeAgentManifest,
   analyzeApiSchema,
   evaluateBotPolicies,
+  hasEmptyAppRoot,
   readPageMeta,
   runAiReadiness,
   scoreAiChecks,
@@ -500,13 +501,16 @@ describe('check 7: agent discovery endpoints', () => {
     expect(odd.byId('agent_discovery').status).toBe('warn');
   });
 
-  it('fail + HIGH finding: tools advertised with no auth declared', async () => {
+  it('warn + MEDIUM finding: tools advertised with no auth declared', async () => {
     const r = await run({
       '/.well-known/mcp.json': json({ name: 'x', tools: [{ name: 'a' }, { name: 'b' }] }),
     });
-    expect(r.byId('agent_discovery').status).toBe('fail');
+    expect(r.byId('agent_discovery').status).toBe('warn');
     expect(r.findings).toHaveLength(1);
-    expect(r.findings[0]).toMatchObject({ severity: 'high', ruleId: 'ai.agent_manifest_no_auth' });
+    expect(r.findings[0]).toMatchObject({
+      severity: 'medium',
+      ruleId: 'ai.agent_manifest_no_auth',
+    });
     expect(r.findings[0].evidence).toMatch(/2 tools/);
   });
 
@@ -595,5 +599,146 @@ describe('GET budget', () => {
       },
     });
     expect(r.summary.score).toBe(100);
+  });
+});
+
+describe('hostile pages stay fast (ReDoS and quadratic guards)', () => {
+  const timed = async (fn: () => unknown) => {
+    const t = performance.now();
+    await fn();
+    return performance.now() - t;
+  };
+
+  it('1,000 comments after an app root finish in under 50 ms', async () => {
+    const html = `<html><body><div id="root">${'<!---->'.repeat(1000)}</div></body></html>`;
+    expect(await timed(() => hasEmptyAppRoot(html))).toBeLessThan(50);
+    expect(hasEmptyAppRoot(html)).toBe(true);
+    const thirtyThree = `<div id="root">${'<!---->'.repeat(33)}x`;
+    expect(await timed(() => hasEmptyAppRoot(thirtyThree))).toBeLessThan(50);
+  });
+
+  it('SSR Nuxt/Vue with content is not an empty root; an empty SPA root still warns', async () => {
+    const nuxt = `<html><body><div id="__nuxt"><!--[--><main>${WORDS(120)}</main><!--]--></div></body></html>`;
+    expect(hasEmptyAppRoot(nuxt)).toBe(false);
+    expect((await run({}, { pageHtml: nuxt })).byId('content_without_js').status).toBe('pass');
+    for (const root of ['root', 'app', '__next', '__nuxt']) {
+      const empty = `<html><body><div id="${root}"><!-- app --></div><script>x</script></body></html>`;
+      expect(hasEmptyAppRoot(empty)).toBe(true);
+      expect((await run({}, { pageHtml: empty })).byId('content_without_js').status).toBe('warn');
+    }
+  });
+
+  const hostile: Record<string, string> = {
+    'huge meta attribute': `<meta ${'a'.repeat(750_000)}>`,
+    'many unclosed meta tags': '<meta aaaa '.repeat(60_000),
+    'many unclosed links': '<link rel="canonical" '.repeat(40_000),
+    'thousands of comments': '<!---->'.repeat(40_000),
+    'unclosed comment': `<div id="root"><!-- ${'x'.repeat(300_000)}`,
+    'unclosed script': `<script type="application/ld+json">{${'"a":1,'.repeat(50_000)}`,
+    'many open scripts': '<script type="application/ld+json">'.repeat(30_000),
+    'unclosed tags': '<div <div <div '.repeat(40_000),
+    'deep lt noise': '<'.repeat(300_000),
+    'long attribute values': `<meta name="description" content="${'x'.repeat(500_000)}`,
+    'nested brackets': '<div id="root"'.repeat(30_000),
+  };
+
+  it.each(Object.entries(hostile))('runAiReadiness on %s is fast', async (_name, html) => {
+    const ms = await timed(() => run({}, { pageHtml: html }));
+    expect(ms).toBeLessThan(1500);
+  });
+
+  it('a 750 KB <meta aaaa...> page is processed in under 200 ms', async () => {
+    const html = `<meta ${'a'.repeat(750_000)}>`;
+    expect(await timed(() => readPageMeta(html))).toBeLessThan(200);
+    expect(await timed(() => visibleText(html))).toBeLessThan(200);
+  });
+
+  it('llms.txt regexes are bounded on hostile text', async () => {
+    const body = `# T\n${'](/'.repeat(30_000)}\n${'[x'.repeat(30_000)}`;
+    const ms = await timed(() => run({ '/llms.txt': body }));
+    expect(ms).toBeLessThan(1500);
+  });
+
+  it('caps the HTML it reads: text past 256 KB is ignored', () => {
+    const html = `<p>${'x '.repeat(200_000)}</p><p>${WORDS(500)}</p>`;
+    expect(countWords(visibleText(html))).toBeLessThan(140_000);
+  });
+});
+
+describe('llms.txt: same-origin root private paths only (S3)', () => {
+  const llms = (links: string) => `# App\n\n${links}\n`;
+  it.each([
+    ['other host, nested internal', '- [SDK](https://github.com/acme/sdk/tree/main/internal/)'],
+    ['other host, /dashboard', '- [Vercel](https://vercel.com/dashboard)'],
+    ['other host, nested dashboard', '- [Guides](https://docs.acme.test/guides/dashboard/)'],
+    ['same origin, nested admin docs', '- [API](/docs/api/admin/)'],
+    ['same origin absolute, nested', '- [API](https://app.test/docs/admin/guide)'],
+  ])('%s is not a leak', async (_n, links) => {
+    const r = await run({ '/llms.txt': llms(links) });
+    expect(r.byId('llms_txt').status).toBe('pass');
+    expect(r.findings).toEqual([]);
+  });
+
+  it.each([
+    '/admin',
+    '/admin/users',
+    '/internal/',
+    '/dashboard',
+    '/.env',
+    '/.git/config',
+    '/api/internal/keys',
+  ])('same-origin root %s is a leak', async (path) => {
+    const r = await run({ '/llms.txt': llms(`- [x](${path})\n- [y](https://app.test${path})`) });
+    expect(r.byId('llms_txt').status).toBe('fail');
+    expect(r.findings[0].ruleId).toBe('ai.llms_txt_exposes_private');
+  });
+});
+
+describe('secrets in llms.txt (S2)', () => {
+  it('a live-format key yields its own critical/high finding next to the medium one', async () => {
+    const key = ['sk', '_live_', 'Ab3dE5gH7jK9mN1pQ3sT5vXy'].join('');
+    const r = await run({ '/llms.txt': `# App\n[docs](https://app.test/docs)\nkey: ${key}\n` });
+    expect(r.byId('llms_txt').status).toBe('fail');
+    const sevs = r.findings.map((f) => f.severity);
+    expect(sevs).toContain('medium');
+    expect(sevs.some((s) => s === 'critical' || s === 'high')).toBe(true);
+    expect(JSON.stringify(r)).not.toContain(key);
+    const secret = r.findings.find((f) => f.category === 'secret')!;
+    expect(secret.location).toBe('https://app.test/llms.txt');
+  });
+});
+
+describe('check 7 auth detection (S6)', () => {
+  it.each([
+    ['authorization_servers', { authorization_servers: ['https://auth.test'] }],
+    ['oauth2', { oauth2: { flows: {}, scopes: ['a'] } }],
+    ['oauth', { oauth: { client_id: 'x' } }],
+    ['requiresAuth', { requiresAuth: true }],
+    ['auth_required', { auth_required: true }],
+    ['securitySchemes', { securitySchemes: { k: { type: 'apiKey' } } }],
+    ['authorization object', { authorization: { type: 'bearer' } }],
+  ])('%s counts as declared auth', (_n, extra) => {
+    expect(analyzeAgentManifest({ name: 'x', tools: [{}], ...extra })).toMatchObject({
+      authDeclared: true,
+    });
+  });
+
+  it('requiresAuth: false and an empty authorization object do not count', () => {
+    expect(analyzeAgentManifest({ name: 'x', tools: [{}], requiresAuth: false })).toMatchObject({
+      authDeclared: false,
+    });
+    expect(analyzeAgentManifest({ name: 'x', tools: [{}], authorization: {} })).toMatchObject({
+      authDeclared: false,
+    });
+  });
+});
+
+describe('robots.txt timeout wording', () => {
+  it('says it could not be fetched in time, not "no robots.txt"', async () => {
+    const timedOut = await run({}, { robotsText: undefined });
+    expect(timedOut.byId('crawler_policy').detail).toMatch(/could not be fetched in time/);
+    expect(timedOut.byId('crawler_policy').detail).not.toMatch(/No robots\.txt was found/);
+    const none = await run({}, { robotsText: null });
+    expect(none.byId('crawler_policy').detail).toMatch(/No robots\.txt was found/);
   });
 });
