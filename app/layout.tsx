@@ -21,6 +21,10 @@ export const viewport: Viewport = { themeColor: '#070b12', colorScheme: 'dark' }
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        <link rel="alternate" type="text/plain" title="LLM-friendly summary" href="/llms.txt" />
+        <link rel="describedby" type="application/vnd.oai.openapi+json" href="/openapi.json" />
+      </head>
       <body>
         <AppRouterCacheProvider>
           <ThemeRegistry>

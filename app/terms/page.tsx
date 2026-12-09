@@ -1,13 +1,17 @@
+import { JsonLd } from '@/components/JsonLd';
+import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
 import { CONTACT_URL } from '@/lib/site';
 import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 
-export const metadata = pageMetadata({
+const PAGE = {
   title: 'Terms of Service',
   description:
     'Terms for Deploylens, the free website exposure scanner: authorization, what a scan is, no warranty, and limited liability.',
   path: '/terms',
-});
+};
+
+export const metadata = pageMetadata(PAGE);
 
 export default function TermsPage() {
   return (
@@ -17,6 +21,9 @@ export default function TermsPage() {
       headingId="dl-terms-heading"
       updated
     >
+      <JsonLd
+        data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
+      />
       <P gapTop>
         These terms cover Deploylens, the website exposure scanner: free scans in the browser and
         through the free scan API.

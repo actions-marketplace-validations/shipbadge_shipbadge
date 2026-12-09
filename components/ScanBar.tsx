@@ -215,7 +215,7 @@ export const ExampleTargetsRow: React.FC<ExampleTargetsRowProps> = ({
           flexWrap: 'wrap',
           gap: '5px',
           maxWidth: '100%',
-          minHeight: 34,
+          minHeight: 44,
           px: '11px',
           py: '5px',
           borderRadius: '999px',
@@ -240,7 +240,7 @@ export const ExampleTargetsRow: React.FC<ExampleTargetsRowProps> = ({
         <Box component="span" sx={{ fontFamily: SH.mono, fontWeight: 600 }}>
           {ex.label}
         </Box>
-        <Box component="span" sx={{ color: SH.muted, fontSize: '11.5px' }}>
+        <Box component="span" sx={{ color: SH.muted, fontSize: '12.5px' }}>
           · {ex.hint}
         </Box>
       </Box>

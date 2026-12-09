@@ -1,17 +1,24 @@
+import { JsonLd } from '@/components/JsonLd';
+import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
 import { BOT_USER_AGENT, CONTACT_URL } from '@/lib/site';
 import { A, Code, H2, L, LegalPage, P, Pre } from '@/components/legal/LegalKit';
 
-export const metadata = pageMetadata({
+const PAGE = {
   title: 'DeploylensBot',
   description:
     'DeploylensBot is the passive, read-only scanner behind Deploylens. It only scans when a user or agent asks, and it honors robots.txt.',
   path: '/bot',
-});
+};
+
+export const metadata = pageMetadata(PAGE);
 
 export default function BotPage() {
   return (
     <LegalPage eyebrow="Deploylens scanner" title="About DeploylensBot" headingId="dl-bot-heading">
+      <JsonLd
+        data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
+      />
       <P>
         DeploylensBot is the scanner behind <L to="/scan">Deploylens</L>. If you see it in your
         server logs, someone asked Deploylens to check your site. Its requests identify themselves

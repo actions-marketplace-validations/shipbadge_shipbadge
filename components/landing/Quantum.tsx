@@ -97,7 +97,7 @@ const SampleBadge: React.FC<{ ok: boolean; title: string; detail: string; tag: s
         component="span"
         sx={{
           ml: 'auto',
-          fontSize: '11px',
+          fontSize: '12px',
           fontWeight: 800,
           letterSpacing: '0.08em',
           textTransform: 'uppercase',
@@ -200,7 +200,7 @@ export const QuantumSection: React.FC = () => (
             </Box>
           ))}
         </Box>
-        <Box component="p" sx={{ fontSize: '11.5px', color: SH.faint, mt: '14px', mb: 0 }}>
+        <Box component="p" sx={{ fontSize: '12.5px', color: SH.faint, mt: '14px', mb: 0 }}>
           Sources:{' '}
           {SOURCES.map((s, i) => (
             <React.Fragment key={s.href}>
@@ -233,7 +233,7 @@ export const QuantumSection: React.FC = () => (
             tag="Fix"
           />
         </Box>
-        <Box component="p" sx={{ fontSize: '11.5px', color: SH.faint, mt: '14px', mb: 0 }}>
+        <Box component="p" sx={{ fontSize: '12.5px', color: SH.faint, mt: '14px', mb: 0 }}>
           Sample badges. The result depends on your hosting setup; turning it on is often a single
           setting at your CDN or host.
         </Box>

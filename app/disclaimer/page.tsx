@@ -1,13 +1,17 @@
+import { JsonLd } from '@/components/JsonLd';
+import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
 import { CONTACT_URL } from '@/lib/site';
 import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 
-export const metadata = pageMetadata({
+const PAGE = {
   title: 'Disclaimer',
   description:
     'Deploylens scan results are informational only: they can contain false positives and false negatives and are not security advice or a guarantee.',
   path: '/disclaimer',
-});
+};
+
+export const metadata = pageMetadata(PAGE);
 
 export default function DisclaimerPage() {
   return (
@@ -17,6 +21,9 @@ export default function DisclaimerPage() {
       headingId="dl-disclaimer-heading"
       updated
     >
+      <JsonLd
+        data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
+      />
       <P gapTop>
         Deploylens scan results are informational only. Scans can produce false positives (reporting
         a problem that is not real) and false negatives (missing a real problem).

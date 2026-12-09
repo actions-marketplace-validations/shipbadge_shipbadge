@@ -5,6 +5,8 @@
 > a fix for each finding. No signup, no account, free.
 
 Site: https://deploylens.app
+Full documentation: https://deploylens.app/llms-full.txt
+OpenAPI 3.1 spec: https://deploylens.app/openapi.json
 
 ## Free scan API
 
@@ -23,6 +25,8 @@ Example:
     curl -X POST https://deploylens.app/api/scan \
       -H "content-type: application/json" \
       -d '{"url":"https://staging.your-app.example"}'
+
+- Spec: [openapi.json](https://deploylens.app/openapi.json), full docs: [llms-full.txt](https://deploylens.app/llms-full.txt)
 
 ## What it checks
 

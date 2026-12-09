@@ -1,13 +1,17 @@
+import { JsonLd } from '@/components/JsonLd';
+import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
 import { CONTACT_URL } from '@/lib/site';
 import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 
-export const metadata = pageMetadata({
+const PAGE = {
   title: 'Privacy Policy',
   description:
     'What Deploylens stores when you run a scan: a keyed hash of your IP address with the scanned hostname for 14 days, and cached reports with redacted secrets. No accounts, no payment data.',
   path: '/privacy',
-});
+};
+
+export const metadata = pageMetadata(PAGE);
 
 export default function PrivacyPage() {
   return (
@@ -17,6 +21,9 @@ export default function PrivacyPage() {
       headingId="dl-privacy-heading"
       updated
     >
+      <JsonLd
+        data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
+      />
       <P gapTop>
         This page explains what Deploylens, the website scanner, stores when you use it. There are
         no accounts and nothing to sign up for.

@@ -83,7 +83,7 @@ export const StepsSection: React.FC = () => (
                   key={c}
                   sx={{
                     fontFamily: SH.mono,
-                    fontSize: '11.5px',
+                    fontSize: '12.5px',
                     color: SH.muted,
                     background: SH.bg2,
                     border: `1px solid ${SH.line}`,

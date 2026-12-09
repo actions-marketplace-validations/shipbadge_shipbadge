@@ -1,3 +1,5 @@
+import { SITE_URL } from '../../../lib/site';
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -5,8 +7,9 @@ export function GET() {
   return Response.json({
     name: 'Deploylens Exposure Scanner',
     version: '0.1.0-mvp',
+    openapi: `${SITE_URL}/openapi.json`,
     pricing: {
-      freeQuick: { endpoint: 'POST /api/scan', limit: 'rate limited per IP' },
+      freeQuick: { endpoint: 'POST /api/scan', limit: '3 scans per day per IP' },
     },
     safety: {
       ssrfProtection: true,

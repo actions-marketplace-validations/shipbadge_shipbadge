@@ -1,17 +1,24 @@
+import { JsonLd } from '@/components/JsonLd';
+import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
 import { CONTACT_URL } from '@/lib/site';
 import { A, Code, H2, L, LegalPage, P, Pre, UL } from '@/components/legal/LegalKit';
 
-export const metadata = pageMetadata({
+const PAGE = {
   title: 'Acceptable Use',
   description:
     'Rules for using Deploylens: scan only sites you own or are authorized to test, how site owners can opt out, and how to report abuse.',
   path: '/acceptable-use',
-});
+};
+
+export const metadata = pageMetadata(PAGE);
 
 export default function AcceptableUsePage() {
   return (
     <LegalPage eyebrow="Deploylens legal" title="Acceptable Use" headingId="dl-aup-heading" updated>
+      <JsonLd
+        data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
+      />
       <P gapTop>
         Deploylens scans websites on request. These rules keep that safe for the people who run
         those sites. They apply to everyone who uses Deploylens, in the browser or through the free

@@ -59,6 +59,7 @@ export const HeroSection: React.FC = () => {
               color: SH.muted,
               background: SH.surface,
               border: `1px solid ${SH.line2}`,
+              minHeight: 44,
               py: '6px',
               pl: '8px',
               pr: '14px',

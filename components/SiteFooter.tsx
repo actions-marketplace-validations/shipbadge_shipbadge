@@ -93,6 +93,9 @@ export const SiteFooter: React.FC = () => (
           <Box component={NextLink} href="/scan" sx={linkSx}>
             Scanner
           </Box>
+          <Box component="a" href="/openapi.json" sx={linkSx}>
+            API
+          </Box>
           <Box component={NextLink} href="/bot" sx={linkSx}>
             DeploylensBot
           </Box>

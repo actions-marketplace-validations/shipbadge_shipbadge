@@ -197,7 +197,7 @@ export const ScoreRing: React.FC<{
             component="span"
             key={line}
             sx={{
-              fontSize: '11px',
+              fontSize: '12px',
               lineHeight: 1.3,
               color: SH.muted,
               mt: i === 0 ? '4px' : 0,
