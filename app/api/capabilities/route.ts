@@ -18,6 +18,28 @@ export function GET() {
       secretsStored: 'redacted previews only',
     },
     checks: {
+      aiReadiness: {
+        modes: ['quick'],
+        reportField: 'report.aiReadiness',
+        scoreSeparateFromSecurity: true,
+        extraRequestsQuick: 4,
+        covers: [
+          'AI crawler policy in robots.txt per bot: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot and * (allowed, blocked or unspecified; blocking is never a failure)',
+          'llms.txt present and valid (a medium security finding if it links private paths or contains token-like strings)',
+          'content visible without JavaScript',
+          'sitemap.xml (first 64 KB)',
+          'structured data (JSON-LD), meta description, canonical and Open Graph tags',
+          'public API schema (/openapi.json; a medium finding for admin or internal routes or unprotected writes)',
+          'agent discovery files (/.well-known/mcp.json; a high finding for tools advertised with no authentication)',
+        ],
+        badge: {
+          rule: 'issued when AI-ready and security scores are both at least 80',
+          field: 'badge',
+          image: `${SITE_URL}/badge/{token}.svg`,
+          page: `${SITE_URL}/badge/{token}`,
+          validDays: 30,
+        },
+      },
       tls: {
         modes: ['quick'],
         reportField: 'report.tls',

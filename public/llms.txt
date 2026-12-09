@@ -14,8 +14,8 @@ OpenAPI 3.1 spec: https://deploylens.app/openapi.json
 - Body: JSON `{"url": "https://your-app.example"}`
 - Limit: 3 scans per day per IP address. A recent result for the same site's home page may be
   returned again without using a scan (`"cached": true`).
-- Response: JSON with `success` and a `report` containing a 0-100 score, severity counts and a list
-  of findings, each with a remediation.
+- Response: JSON with `success` and a `report` containing a 0-100 score, severity counts, a list
+  of findings (each with a remediation) and an `aiReadiness` block with its own 0-100 score.
 - Errors: HTTP 429 with code `RATE_LIMITED` (daily limit) or `RATE_LIMITED_BURST` (wait a few
   seconds), 503 `SCANNER_BUSY`, 400 `INVALID_URL`, `SSRF_BLOCKED` or `DNS_NOT_FOUND`, 504
   `TARGET_TIMEOUT`.
@@ -34,6 +34,16 @@ Example:
 - Commonly exposed files such as /.env, /.git/HEAD and /health
 - Security headers (CSP, HSTS and others) and CORS
 - TLS: post-quantum hybrid key exchange, certificate expiry and lifetime, key type
+- AI-readiness ("agent exposure"): robots.txt policy for AI bots, llms.txt, text without JavaScript,
+  sitemap.xml, structured data, public API schema and agent discovery files. Reported as
+  `report.aiReadiness` (a separate 0-100 score that never changes the security score).
+
+## Badge
+
+A site with both the AI-ready score and the security score at 80 or above gets `badge.token` in the
+scan response. `GET https://deploylens.app/badge/{token}.svg` is the image and
+`GET https://deploylens.app/badge/{token}` a verification page. Tokens are signed, stateless and
+valid for 30 days.
 
 Scans are passive and read-only: GET requests only, no exploits, no form submissions, no logins.
 Only scan sites you own or are authorized to test.

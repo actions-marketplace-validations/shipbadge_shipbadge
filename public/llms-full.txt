@@ -28,10 +28,34 @@ Every check is passive: it reads what the site already serves publicly.
 - Certificate expiry, lifetime against the CA/B Forum schedule, key type and size.
 - Certificate trust: expired, untrusted, not yet valid, or hostname mismatch.
 - CA chain: Chrome's planned distrust of P-256 CA keys from March 15, 2027.
+- AI-readiness ("agent exposure"), scored separately; see the section below.
 
 ## How scoring works
 
 The score runs from 0 to 100 (100 is best). It starts at 100 and subtracts a fixed penalty per finding: critical 25, high 15, medium 8, low 3, info 1. Notes that say "this is fine" cost nothing (an http:// address that upgrades to https, a public client identifier that is not a secret). A certificate trust failure caps the score: expired 35, untrusted 40, not yet valid 40, hostname mismatch 45, rejected 45; the lowest cap that applies wins. The report also gives counts per severity and a grade.
+
+## AI-readiness ("agent exposure")
+
+What AI agents and crawlers can see on the site, and what they should not. It is not an AI-SEO audit. The score runs from 0 to 100, appears as `report.aiReadiness` and never changes the security score. Seven passive checks:
+
+1. AI crawler policy: robots.txt for GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot and `*`, each reported as allowed, blocked or unspecified for `/`. Blocking is a valid choice and is never a failure; the check passes when the major AI bots have an explicit policy (or `*` blocks everyone).
+2. llms.txt: present, with a title and links. A page the app serves for every unknown path does not count. It fails, and is also a medium security finding, if it links to private paths (admin, internal, dashboard, .env) or contains token-like strings.
+3. Content visible without JavaScript: visible text in the home page HTML, and empty single-page-app shells.
+4. sitemap.xml: from the `Sitemap:` line in robots.txt, else /sitemap.xml. Only the first 64 KB is read.
+5. Structured data and description: valid JSON-LD (the @types are recorded), meta description, canonical link, Open Graph tags.
+6. API schema exposure: /openapi.json (quick scan; deep scans also /swagger.json and /v3/api-docs). A public schema is good for agents. It is a medium finding if it lists admin or internal routes, or has write operations with no security scheme. A top-level `security: []` means intentionally public.
+7. Agent discovery endpoints: /.well-known/mcp.json (quick scan; deep scans also ai-plugin.json and agent.json). A high finding if a manifest advertises tools and declares no authentication.
+
+Score weights: 15, 15, 20, 10, 15, 10, 15. Pass is full points, warn half, fail zero. Checks that do not apply (no API schema, no agent endpoints) are left out and the weights renormalized. A quick scan sends at most 4 extra GET requests for these checks (llms.txt, the sitemap, /openapi.json, /.well-known/mcp.json), inside the same time limit, with the same safety rules.
+
+`report.aiReadiness` looks like `{ "score": 82, "checks": [{ "id": "llms_txt", "label": "llms.txt", "status": "pass", "detail": "...", "evidence": "..." }], "bots": { "GPTBot": "allowed", "ClaudeBot": "blocked", "*": "unspecified" } }`. Status is `pass`, `warn`, `fail` or `n/a`.
+
+### Badge
+
+When both the AI-ready score and the security score are 80 or above, the scan response also has `badge: { "token": "...", "expiresAt": "..." }`. The badge is stateless: the token is signed and holds the host, both scores and an expiry 30 days out.
+
+- `GET https://deploylens.app/badge/{token}.svg`: the badge image. An invalid or expired token returns a neutral grey image, never an error.
+- `GET https://deploylens.app/badge/{token}`: a verification page with the host, both scores and the expiry.
 
 ## API
 
@@ -60,8 +84,10 @@ Successful response (HTTP 200):
             "evidence": "...", "remediation": "..." }
         ],
         "disclaimers": ["..."],
-        "tls": { "...": "..." }
+        "tls": { "...": "..." },
+        "aiReadiness": { "score": 82, "checks": ["..."], "bots": { "GPTBot": "allowed" } }
       },
+      "badge": { "token": "...", "expiresAt": "..." },
       "cached": true,
       "cachedAt": "2026-12-09T12:00:00.000Z"
     }
