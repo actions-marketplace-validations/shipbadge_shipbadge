@@ -4,7 +4,7 @@
     "title": "Deploylens API",
     "version": "0.1.0",
     "summary": "Free passive exposure scan for AI-built apps.",
-    "description": "Deploylens passively checks a public website for exposed secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS. Free, no account, no API key. Scans are read-only (GET only), read robots.txt first and stop if the page is disallowed. Only scan sites you own or are authorized to test. Each report also carries an AI-readiness (\"agent exposure\") score and, for a home page that scores 80 or above on both AI-readiness and security with no critical or high finding, a free signed badge.",
+    "description": "Deploylens passively checks a public website for exposed secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS. Free, no account, no API key. Scans are read-only (GET only), read robots.txt first and stop if the page is disallowed. Only scan sites you own or are authorized to test. Each report also carries an AI-readiness (\"agent exposure\") score and, for a home page that scores 80 or above on both AI-readiness and security with no critical or high finding, a free signed badge. Every check, the scoring formulas and the badge rules are documented at https://deploylens.app/methodology.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"

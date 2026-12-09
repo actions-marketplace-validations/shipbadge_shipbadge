@@ -14,6 +14,9 @@ interface PathProbe {
   maxBytes?: number;
 }
 
+/** The high-signal paths a quick scan requests; deep scans request every probe. */
+export const QUICK_PATH_PROBES: readonly string[] = ['/.env', '/.git/HEAD', '/health'];
+
 export const SENSITIVE_PATH_PROBES: PathProbe[] = [
   {
     path: '/.env',

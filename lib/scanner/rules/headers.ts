@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { ScanFinding } from '../types';
 
-const SECURITY_HEADERS: Array<{
+/** Severities of the CORS findings and the plain-http finding, read by the methodology page. */
+export const CORS_SEVERITY = { wildcard: 'low', wildcardWithCredentials: 'high' } as const;
+export const NOT_HTTPS_SEVERITY = 'high' as const;
+
+export const SECURITY_HEADERS: Array<{
   name: string;
   severity: ScanFinding['severity'];
   remediation: string;
@@ -46,7 +50,7 @@ export function analyzeSecurityHeaders(
   if (!isHttps) {
     findings.push({
       id: randomUUID(),
-      severity: 'high',
+      severity: NOT_HTTPS_SEVERITY,
       category: 'tls',
       title: 'Site not served over HTTPS',
       description: 'The scan target uses plain HTTP.',
@@ -77,7 +81,7 @@ export function analyzeSecurityHeaders(
     if (acac?.toLowerCase() === 'true') {
       findings.push({
         id: randomUUID(),
-        severity: 'high',
+        severity: CORS_SEVERITY.wildcardWithCredentials,
         category: 'cors',
         title: 'CORS wildcard with credentials',
         description: 'Access-Control-Allow-Origin: * cannot be used with credentials.',
@@ -88,7 +92,7 @@ export function analyzeSecurityHeaders(
     } else {
       findings.push({
         id: randomUUID(),
-        severity: 'low',
+        severity: CORS_SEVERITY.wildcard,
         category: 'cors',
         title: 'Permissive CORS (Access-Control-Allow-Origin: *)',
         description: 'Any origin can read this response in a browser context.',

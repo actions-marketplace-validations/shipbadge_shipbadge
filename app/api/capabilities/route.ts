@@ -14,6 +14,7 @@ export function GET() {
       name: 'Deploylens Exposure Scanner',
       version: '0.1.0-mvp',
       openapi: `${SITE_URL}/openapi.json`,
+      methodology: `${SITE_URL}/methodology`,
       pricing: {
         freeQuick: {
           endpoint: 'POST /api/scan',
@@ -28,6 +29,17 @@ export function GET() {
         secretsStored: 'redacted previews only',
       },
       checks: {
+        passiveWeb: {
+          modes: ['quick'],
+          extraRequestsQuick: 0,
+          covers: [
+            'cookie flags from Set-Cookie headers (names only): session-like cookies without Secure/HttpOnly/SameSite are medium, others low',
+            'mixed content in the page HTML: http:// script, stylesheet or iframe and form actions are medium, images and media low',
+            'Subresource Integrity on third-party scripts (low)',
+            'email and DNS hygiene from DNS lookups only: DMARC missing or p=none (low), SPF missing when the domain has MX (low), CAA missing (info, no score cost)',
+            'security.txt presence (deep scans only, info)',
+          ],
+        },
         aiReadiness: {
           modes: ['quick'],
           reportField: 'report.aiReadiness',

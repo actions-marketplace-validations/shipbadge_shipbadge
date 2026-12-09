@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
 import dynamic from 'next/dynamic';
+import NextLink from 'next/link';
 import type {
   BadgeInfo,
   PqHybridStatus,
@@ -382,6 +383,20 @@ export const ReportView: React.FC<ReportViewProps> = ({ report, mock, cachedAgo,
         >
           <CopyButton text={fixPrompt} label="Copy AI fix prompt" accent />
           <CopyButton text={reportJson} label="Copy JSON" />
+          <Box
+            component={NextLink}
+            href="/methodology"
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              minHeight: 44,
+              px: '6px',
+              fontSize: '14px',
+              color: SH.mint,
+            }}
+          >
+            How scoring works
+          </Box>
         </Box>
       </ScoreHeader>
 

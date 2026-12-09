@@ -5,7 +5,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { ScanFinding } from '../lib/scanner/types';
-import { scoreFromFindings, TLS_TRUST_RULES, TRUST_SCORE_CAPS } from '../lib/scanner/scoring';
+import {
+  NO_PENALTY_RULES,
+  scoreFromFindings,
+  TLS_TRUST_RULES,
+  TRUST_SCORE_CAPS,
+} from '../lib/scanner/scoring';
 import { classifyCertVerifyError, findingForCertFailure } from '../lib/scanner/fetchErrors';
 import { certExpiryFinding } from '../lib/scanner/rules/tls';
 
@@ -129,5 +134,25 @@ describe('scoreFromFindings: certificate trust failures cap the score', () => {
       'x.test:443',
     )!;
     expect(expired.ruleId).toBe(TLS_TRUST_RULES.expired);
+  });
+});
+
+describe('CAA missing costs nothing', () => {
+  const caa = {
+    id: 'x',
+    severity: 'info' as const,
+    category: 'misconfig' as const,
+    ruleId: 'dns.caa_missing',
+    title: 'No CAA record',
+    description: '',
+    evidence: '',
+    location: 'example.com',
+    remediation: '',
+  };
+  it('is a no-penalty rule and leaves the score unchanged', () => {
+    expect(NO_PENALTY_RULES.has('dns.caa_missing')).toBe(true);
+    expect(scoreFromFindings([caa])).toBe(100);
+    const low = { ...caa, severity: 'low' as const, ruleId: 'dns.dmarc_missing' };
+    expect(scoreFromFindings([low, caa])).toBe(scoreFromFindings([low]));
   });
 });

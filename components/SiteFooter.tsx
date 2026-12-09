@@ -93,6 +93,9 @@ export const SiteFooter: React.FC = () => (
           <Box component="a" href="/openapi.json" sx={linkSx}>
             API
           </Box>
+          <SxLink href="/methodology" sx={linkSx}>
+            How scoring works
+          </SxLink>
           <SxLink href="/bot" sx={linkSx}>
             DeploylensBot
           </SxLink>

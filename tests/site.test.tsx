@@ -94,9 +94,16 @@ describe('static files', () => {
 
   it('sitemap lists every page under the canonical base', () => {
     expect(sitemap().map((e) => e.url)).toEqual(
-      ['', '/scan', '/bot', '/acceptable-use', '/terms', '/privacy', '/disclaimer'].map(
-        (p) => `${SITE_URL}${p}`,
-      ),
+      [
+        '',
+        '/scan',
+        '/methodology',
+        '/bot',
+        '/acceptable-use',
+        '/terms',
+        '/privacy',
+        '/disclaimer',
+      ].map((p) => `${SITE_URL}${p}`),
     );
   });
 });
@@ -222,6 +229,13 @@ describe('OpenAPI spec and LLM docs', () => {
     });
     expect(body.checks.aiReadiness.badge.image).toBe(`${SITE_URL}/badge/{token}.svg`);
     expect(body.checks.tls).toBeDefined();
+  });
+
+  it('the capabilities endpoint advertises quick mode only for the passive web checks', async () => {
+    const { GET } = await import('@/app/api/capabilities/route');
+    const body = await GET().json();
+    expect(body.checks.passiveWeb.modes).toEqual(['quick']);
+    expect(body.checks.passiveWeb.extraRequestsQuick).toBe(0);
   });
 
   it('the capabilities endpoint points to the spec', async () => {
