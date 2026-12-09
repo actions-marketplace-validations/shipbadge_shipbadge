@@ -16,3 +16,7 @@ amplify.local.json
 .amplify/
 
 /amplify.local.json
+
+# Playwright output
+test-results/
+playwright-report/

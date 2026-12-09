@@ -1,0 +1,356 @@
+'use client';
+
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Box } from '@mui/material';
+import { useSearchParams } from 'next/navigation';
+import { ReportView } from '@/components/ReportView';
+import { CheckRow, ExampleTargetsRow, ScanBar } from '@/components/ScanBar';
+import { AgentsSection } from '@/components/landing/Agents';
+import { SCAN_CHECKS } from '@/lib/ui/content';
+import { buildMockScanReport } from '@/lib/ui/mockScanReport';
+import { formatRetryAfter } from '@/lib/ui/formatRetryAfter';
+import {
+  formatCachedAgo,
+  normalizeScanUrl,
+  runFreeQuickScan,
+  takeScanHandoff,
+} from '@/lib/ui/scanService';
+import { FREE_SCANS_LABEL, SCAN_FORM_NOTE } from '@/lib/ui/siteConfig';
+import type { ScanReport, ScanUiError } from '@/lib/ui/types';
+import { SH, TONES } from '@/lib/ui/theme/tokens';
+import { btnGhostSx, btnSmSx, eyebrowSx, wrapSx } from '@/lib/ui/theme/styles';
+
+type ScanPhase = 'idle' | 'scanning' | 'done' | 'error';
+
+function errorAlertSeverity(kind: ScanUiError['kind']): 'error' | 'warning' | 'info' {
+  if (kind === 'rate_limit' || kind === 'rate_limit_burst' || kind === 'timeout') return 'warning';
+  if (kind === 'backend_unavailable' || kind === 'busy') return 'info';
+  return 'error';
+}
+
+const ALERT_TONE = { error: TONES.crit, warning: TONES.high, info: TONES.low } as const;
+
+const ScanProgress: React.FC<{ url: string }> = ({ url }) => {
+  const host = (() => {
+    try {
+      return new URL(normalizeScanUrl(url) ?? '').host;
+    } catch {
+      return url;
+    }
+  })();
+  return (
+    <Box
+      role="status"
+      aria-live="polite"
+      sx={{
+        mt: '28px',
+        p: { xs: '18px', sm: '26px' },
+        borderRadius: '22px',
+        background: SH.surface,
+        border: `1px solid ${SH.line2}`,
+      }}
+    >
+      <Box component="h2" sx={{ m: 0, fontSize: '17px', fontWeight: 700, color: SH.text }}>
+        Scanning {host}…
+      </Box>
+      <Box component="p" sx={{ mt: '4px', mb: '16px', fontSize: '14px', color: SH.muted }}>
+        Fetching pages and running passive rules…
+      </Box>
+      <Box
+        sx={{
+          position: 'relative',
+          height: 6,
+          borderRadius: '99px',
+          background: SH.bg2,
+          overflow: 'hidden',
+          mb: '20px',
+        }}
+      >
+        <Box
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            width: '40%',
+            borderRadius: '99px',
+            background: SH.gradientText,
+            animation: 'shieldIndeterminate 1.4s ease-in-out infinite',
+            '@keyframes shieldIndeterminate': {
+              from: { transform: 'translateX(-100%)' },
+              to: { transform: 'translateX(250%)' },
+            },
+            '@media (prefers-reduced-motion: reduce)': {
+              animation: 'none',
+              width: '100%',
+              opacity: 0.4,
+            },
+          }}
+        />
+      </Box>
+      <Box
+        component="ul"
+        aria-label="Checks in this scan"
+        sx={{
+          display: 'grid',
+          gap: '9px',
+          fontFamily: SH.mono,
+          fontSize: '13px',
+          color: SH.muted,
+          m: 0,
+          p: 0,
+          listStyle: 'none',
+        }}
+      >
+        {SCAN_CHECKS.map((c) => (
+          <Box
+            component="li"
+            key={c}
+            sx={{
+              display: 'flex',
+              gap: '10px',
+              '&::before': { content: '"○"', width: 14, color: SH.faint },
+            }}
+          >
+            {c}
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  );
+};
+
+interface PageParams {
+  demo: boolean;
+  url: string | null;
+}
+
+/**
+ * Reads the query string. It lives in its own component inside a Suspense boundary so the rest of
+ * the page can be prerendered; it renders nothing and reports the values from an effect.
+ */
+const SearchParamsReader: React.FC<{ onRead: (params: PageParams) => void }> = ({ onRead }) => {
+  const searchParams = useSearchParams();
+  const demo = searchParams.get('demo') === '1';
+  const url = searchParams.get('url');
+  useEffect(() => {
+    onRead({ demo, url });
+  }, [demo, url, onRead]);
+  return null;
+};
+
+export const ScanClient: React.FC = () => {
+  const [urlInput, setUrlInput] = useState('');
+  const [phase, setPhase] = useState<ScanPhase>('idle');
+  const [report, setReport] = useState<ScanReport | null>(null);
+  const [mock, setMock] = useState(false);
+  const [cachedAgo, setCachedAgo] = useState<string | null>(null);
+  const [uiError, setUiError] = useState<ScanUiError | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+  // Set when a scan or sample load produces a result, so the initial ?demo=1 render is left alone.
+  const revealResult = useRef(false);
+
+  const loadDemo = useCallback(() => {
+    const normalized = normalizeScanUrl(urlInput) || 'https://example.com';
+    setReport(buildMockScanReport(normalized));
+    setMock(true);
+    setCachedAgo(null);
+    setUiError(null);
+    revealResult.current = true;
+    setPhase('done');
+  }, [urlInput]);
+
+  const scan = useCallback(async (target: string) => {
+    setUrlInput(target);
+    setUiError(null);
+    setReport(null);
+    setCachedAgo(null);
+    setPhase('scanning');
+    const result = await runFreeQuickScan(target);
+    if (result.ok) {
+      setReport(result.report);
+      setMock(false);
+      setCachedAgo(result.cached ? formatCachedAgo(result.cachedAt, Date.now()) : null);
+      revealResult.current = true;
+      setPhase('done');
+      return;
+    }
+    setUiError(result.error);
+    setPhase('error');
+  }, []);
+
+  // `?demo=1` shows the made-up sample report (it never runs a scan). `?url=` only pre-fills the
+  // box: a scan from an outside link always needs a click, because a shared link must not spend
+  // the visitor's free-scan quota.
+  const onParams = useCallback((params: PageParams) => {
+    if (params.url) setUrlInput((current) => current || params.url || '');
+    if (params.demo) {
+      setReport(buildMockScanReport('https://example.com'));
+      setMock(true);
+      setPhase('done');
+    }
+  }, []);
+
+  // A URL handed over by the landing page scan box (one-shot sessionStorage entry) starts the scan
+  // once. It is removed as soon as it is read, so a reload or Back does not scan again.
+  useEffect(() => {
+    const handedOver = takeScanHandoff();
+    if (!handedOver) return;
+    // Started from a microtask: the scan sets state, and an effect should not do that synchronously.
+    void Promise.resolve().then(() => scan(handedOver));
+  }, [scan]);
+
+  // After a new result renders, bring it into view and move focus to its heading.
+  useEffect(() => {
+    if (phase !== 'done' || !report || !revealResult.current) return;
+    revealResult.current = false;
+    const node = resultRef.current;
+    if (!node) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    node.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    const heading = node.querySelector<HTMLElement>('#dl-report-heading');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }, [phase, report]);
+
+  const severity = uiError ? errorAlertSeverity(uiError.kind) : 'info';
+  const tone = ALERT_TONE[severity];
+
+  return (
+    <>
+      <Suspense fallback={null}>
+        <SearchParamsReader onRead={onParams} />
+      </Suspense>
+      <Box
+        component="section"
+        aria-labelledby="dl-scan-heading"
+        sx={{ pt: { xs: '44px', sm: '64px' } }}
+      >
+        <Box sx={{ ...wrapSx, maxWidth: 900 }}>
+          <Box sx={{ textAlign: 'center' }}>
+            <Box sx={eyebrowSx}>Deploylens scanner</Box>
+            <Box
+              component="h1"
+              id="dl-scan-heading"
+              sx={{
+                fontSize: 'clamp(32px, 5vw, 52px)',
+                lineHeight: 1.05,
+                letterSpacing: '-0.045em',
+                fontWeight: 800,
+                m: 0,
+                mb: '16px',
+                color: SH.text,
+              }}
+            >
+              Scan your AI-built app for leaks
+            </Box>
+            <Box
+              component="p"
+              sx={{
+                fontSize: { xs: '16px', sm: '17px' },
+                color: SH.muted,
+                maxWidth: '58ch',
+                mx: 'auto',
+                mt: 0,
+                mb: '30px',
+              }}
+            >
+              Passive exposure checks for apps shipped from Lovable, Bolt, Cursor and Claude Code:
+              secrets in bundles, .env probes, security headers, verbose /health pages and TLS
+              quantum readiness. Not a pentest; no exploits.
+            </Box>
+          </Box>
+
+          <ScanBar
+            value={urlInput}
+            onChange={setUrlInput}
+            onSubmit={() => void scan(urlInput)}
+            buttonLabel="Run free quick scan"
+            busy={phase === 'scanning'}
+            placeholder="https://your-app.vercel.app"
+          />
+          <CheckRow items={[FREE_SCANS_LABEL, 'No signup', 'Read-only, passive checks']} />
+          <ExampleTargetsRow
+            disabled={phase === 'scanning'}
+            onSelect={(exampleUrl) => {
+              setUrlInput(exampleUrl);
+              void scan(exampleUrl);
+            }}
+          />
+          <Box
+            component="p"
+            sx={{
+              textAlign: 'center',
+              fontSize: '12px',
+              color: SH.faint,
+              mt: '14px',
+              mb: 0,
+              wordBreak: 'break-all',
+            }}
+          >
+            {SCAN_FORM_NOTE}
+            {mock && ' · sample report'}
+          </Box>
+
+          {phase === 'scanning' && <ScanProgress url={urlInput} />}
+
+          {phase === 'error' && uiError && (
+            <Alert
+              severity={severity}
+              variant="outlined"
+              sx={{
+                mt: '28px',
+                borderRadius: '14px',
+                color: SH.text,
+                background: tone.bg,
+                borderColor: tone.fg,
+                fontFamily: SH.font,
+                '& .MuiAlert-icon': { color: tone.fg },
+              }}
+              action={
+                uiError.kind === 'backend_unavailable' ? (
+                  <Box
+                    component="button"
+                    type="button"
+                    onClick={loadDemo}
+                    sx={{ ...btnGhostSx, ...btnSmSx }}
+                  >
+                    View sample
+                  </Box>
+                ) : uiError.kind === 'timeout' || uiError.kind === 'rate_limit_burst' ? (
+                  <Box
+                    component="button"
+                    type="button"
+                    onClick={() => void scan(urlInput)}
+                    sx={{ ...btnGhostSx, ...btnSmSx }}
+                  >
+                    Try again
+                  </Box>
+                ) : undefined
+              }
+            >
+              {uiError.message}
+              {uiError.retryAfterSeconds != null &&
+                uiError.retryAfterSeconds > 0 &&
+                (uiError.kind === 'rate_limit' ? (
+                  <> Your limit resets in {formatRetryAfter(uiError.retryAfterSeconds)}.</>
+                ) : (
+                  <> Retry in {formatRetryAfter(uiError.retryAfterSeconds)}.</>
+                ))}
+            </Alert>
+          )}
+
+          {phase === 'done' && report && (
+            <Box ref={resultRef} sx={{ mt: '32px' }}>
+              <ReportView report={report} mock={mock} cachedAgo={cachedAgo} />
+            </Box>
+          )}
+        </Box>
+      </Box>
+
+      <AgentsSection />
+    </>
+  );
+};
+
+export default ScanClient;

@@ -1,0 +1,84 @@
+import { pageMetadata } from '@/lib/seo';
+import { CONTACT_URL } from '@/lib/site';
+import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
+
+export const metadata = pageMetadata({
+  title: 'Privacy Policy',
+  description:
+    'What Deploylens stores when you run a scan: a keyed hash of your IP address with the scanned hostname for 14 days, and cached reports with redacted secrets. No accounts, no payment data.',
+  path: '/privacy',
+});
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage
+      eyebrow="Deploylens legal"
+      title="Privacy Policy"
+      headingId="dl-privacy-heading"
+      updated
+    >
+      <P gapTop>
+        This page explains what Deploylens, the website scanner, stores when you use it. There are
+        no accounts and nothing to sign up for.
+      </P>
+
+      <H2>Scan logs</H2>
+      <P>
+        For each scan request we keep a record that pairs a pseudonymous keyed hash of your IP
+        address with the hostname that was scanned (no path and no query string), together with the
+        scan mode, the result code and how long the scan took. The hash is an HMAC made with a
+        secret key; your IP address itself is never stored or logged by the scanner. These records
+        are kept for 14 days and then deleted.
+      </P>
+
+      <H2>Rate-limit counters</H2>
+      <P>
+        To enforce the free-scan limit we keep request counters per client (the same keyed hash) and
+        per network (an IPv4 /24 or an IPv6 /48, also hashed). They are kept for the current and the
+        previous UTC day.
+      </P>
+
+      <H2>Cached reports</H2>
+      <P>
+        A finished report of a site&apos;s home page is cached for up to 10 minutes. During that
+        time anyone who scans the same site&apos;s home page is shown that report again instead of
+        triggering a new scan. Cached reports are stored for up to 2 days and then purged. Reports
+        contain only redacted previews of any secrets found, never the full values. We never store
+        plaintext secrets found on a scanned site.
+      </P>
+
+      <H2>Application and hosting logs</H2>
+      <P>
+        The application writes one log line per scan request with the hostname, the result code and
+        timings. It does not include your IP address, the URL path or the query string. Our hosting
+        provider, AWS, also operates the network and CDN in front of the site and may keep its own
+        standard access logs (for example IP address, requested path, user agent and time) under its
+        own retention.
+      </P>
+
+      <H2>Aggregate statistics</H2>
+      <P>
+        We may publish aggregate, anonymous statistics about how Deploylens is used, such as the
+        number of scans or common finding types. They are never tied to a person or to your address.
+      </P>
+
+      <H2>Your browser</H2>
+      <P>
+        The Deploylens application sets no cookies. When you start a scan from the home page, the
+        address you typed is kept briefly in your browser&apos;s session storage to pass it to the
+        scan page, and is removed as soon as it has been read. We do not use Google Analytics or any
+        other third-party analytics or tracking scripts.
+      </P>
+
+      <H2>No accounts or payments</H2>
+      <P>Deploylens needs no signup, and we collect no payment data. It is free to use.</P>
+
+      <H2>Contact</H2>
+      <P>
+        For privacy questions, open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A>. Please do
+        not post private details in a public issue. See also our <L to="/terms">Terms</L> and{' '}
+        <L to="/acceptable-use">Acceptable Use</L> policy.
+      </P>
+    </LegalPage>
+  );
+}
