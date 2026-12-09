@@ -1,46 +1,15 @@
-'use client';
-
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Box } from '@mui/material';
-import { usePathname } from 'next/navigation';
 import { SH } from '@/lib/ui/theme/tokens';
 import { focusRingSx } from '@/lib/ui/theme/styles';
 import { SiteNav } from '@/components/SiteNav';
 import { SiteFooter } from '@/components/SiteFooter';
+import { ScrollOnNavigate } from '@/components/ScrollOnNavigate';
 
 const MAIN_ID = 'dl-main';
 
-/** Element id from a URL hash. Malformed escapes like `#50%off` fall back to the raw text. */
-function hashTargetId(hash: string): string {
-  const raw = hash.slice(1);
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
-
-/**
- * Client-side navigations keep the old scroll position and ignore #hash targets. Scroll to the named
- * section when there is a hash, otherwise start at the top. `window` and `document` are only touched
- * inside the effect, never during render.
- */
-function useScrollOnNavigate() {
-  const pathname = usePathname();
-  useEffect(() => {
-    const hash = window.location.hash;
-    const target = hash ? document.getElementById(hashTargetId(hash)) : null;
-    if (target) {
-      target.scrollIntoView?.({ block: 'start' });
-    } else if (!hash) {
-      window.scrollTo(0, 0);
-    }
-  }, [pathname]);
-}
-
 /** Page shell for the site pages: background, sticky nav, footer, skip link. */
 export const SiteLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  useScrollOnNavigate();
   return (
     <Box
       data-testid="dl-site"
@@ -83,6 +52,7 @@ export const SiteLayout: React.FC<{ children: React.ReactNode }> = ({ children }
       >
         Skip to content
       </Box>
+      <ScrollOnNavigate />
       <SiteNav />
       <Box component="main" id={MAIN_ID} tabIndex={-1} sx={{ outline: 'none' }}>
         {children}

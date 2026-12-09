@@ -2,9 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Box } from '@mui/material';
-import CheckIcon from '@mui/icons-material/Check';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
+import { Icon } from '@/components/Icon';
 import { SH } from '@/lib/ui/theme/tokens';
 
 export interface CopyButtonProps {
@@ -76,11 +74,11 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
 
   const icon =
     state === 'copied' ? (
-      <CheckIcon aria-hidden="true" sx={{ fontSize: compact ? 14 : 15, color: SH.mint }} />
+      <Icon name="check" size={compact ? 14 : 15} color={SH.mint} />
     ) : state === 'failed' ? (
-      <ErrorOutlineIcon aria-hidden="true" sx={{ fontSize: compact ? 14 : 15, color: SH.crit }} />
+      <Icon name="error" size={compact ? 14 : 15} color={SH.crit} />
     ) : (
-      <ContentCopyIcon aria-hidden="true" sx={{ fontSize: compact ? 14 : 15 }} />
+      <Icon name="copy" size={compact ? 14 : 15} />
     );
 
   const borderColor =

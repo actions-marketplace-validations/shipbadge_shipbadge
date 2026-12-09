@@ -117,10 +117,10 @@ describe('AiReadinessCard', () => {
 });
 
 describe('report view and fix prompt', () => {
-  it('the demo report shows the AI card; a report without aiReadiness does not', () => {
+  it('the demo report shows the AI card; a report without aiReadiness does not', async () => {
     const report = buildMockScanReport('https://example.com/');
     const { rerender } = render(<ReportView report={report} mock />);
-    expect(screen.getByTestId('ai-readiness-card')).toBeInTheDocument();
+    expect(await screen.findByTestId('ai-readiness-card')).toBeInTheDocument();
     rerender(<ReportView report={{ ...report, aiReadiness: undefined }} mock />);
     expect(screen.queryByTestId('ai-readiness-card')).toBeNull();
   });

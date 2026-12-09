@@ -106,7 +106,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMITED (daily limit of 3 scans per IP; try again tomorrow) or RATE_LIMITED_BURST (wait a few seconds).",
+            "description": "RATE_LIMITED (daily limit, 3 scans per IP by default and the live value is in /api/capabilities; try again tomorrow) or RATE_LIMITED_BURST (wait a few seconds).",
             "content": {
               "application/json": {
                 "schema": {
@@ -114,7 +114,7 @@
                 },
                 "example": {
                   "success": false,
-                  "error": "RATE_LIMITED (daily limit of 3 scans per IP; try again tomorrow) or RATE_LIMITED_BURST (wait a few seconds).",
+                  "error": "RATE_LIMITED (daily limit, 3 scans per IP by default and the live value is in /api/capabilities; try again tomorrow) or RATE_LIMITED_BURST (wait a few seconds).",
                   "code": "RATE_LIMITED"
                 }
               }

@@ -1,8 +1,15 @@
 /** Site switches and copy that product may want to change without touching components. */
 import { CONTACT_URL } from '@/lib/site';
+import { freeScansLabel } from '@/lib/limits';
 
-/** Free-scan limit copy. Matches the scanner's per-IP daily limit (SCAN_DAILY_LIMIT, default 3). */
-export const FREE_SCANS_LABEL = '3 free scans a day';
+/**
+ * Free-scan limit copy for the first paint: the default per-IP daily limit (lib/limits.ts). The
+ * client swaps in the live SCAN_DAILY_LIMIT from /api/capabilities (see useFreeScansLabel).
+ */
+export const FREE_SCANS_LABEL = freeScansLabel();
+
+/** Link to a landing-page section from any page. */
+export const sectionHref = (id: string) => `/#${id}`;
 
 /** Shown under the scan form. */
 export const SCAN_FORM_NOTE = 'Free quick scan · read-only';
