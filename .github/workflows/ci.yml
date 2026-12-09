@@ -52,3 +52,42 @@ jobs:
             fi
           done
           exit $status
+
+  author-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: commit identities are allowlisted
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          # Allowlist, not denylist: every author and committer must be the project identity or
+          # GitHub itself, and every email a GitHub noreply address.
+          if [ "$EVENT" = "pull_request" ]; then
+            range="origin/main..$PR_HEAD"
+          elif [ -n "$PUSH_BEFORE" ] && ! echo "$PUSH_BEFORE" | grep -Eq '^0+$'; then
+            range="$PUSH_BEFORE..$PUSH_AFTER"
+          else
+            range="origin/main..$PUSH_AFTER"
+          fi
+          echo "checking commits in $range"
+          status=0
+          while IFS='|' read -r sha an ae cn ce; do
+            for name in "$an" "$cn"; do
+              case "$name" in
+                deploylens|GitHub) ;;
+                *) echo "::error::commit $sha has a name that is not allowlisted"; status=1 ;;
+              esac
+            done
+            for mail in "$ae" "$ce"; do
+              if ! echo "$mail" | grep -Eq '^([0-9]+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com$|^noreply@github\.com$'; then
+                echo "::error::commit $sha has an email that is not a GitHub noreply address"; status=1
+              fi
+            done
+          done < <(git log --format='%h|%an|%ae|%cn|%ce' "$range")
+          exit $status
