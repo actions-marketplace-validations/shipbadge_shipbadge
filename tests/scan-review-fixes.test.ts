@@ -17,6 +17,7 @@ describe('scanner env', () => {
       SCAN_GLOBAL_DAILY_CAP: 300,
       SCAN_DEADLINE_MS: 18000,
       SCAN_HARD_TIMEOUT_MS: 45000,
+      SCAN_MAX_INFLIGHT: 8,
     });
   });
 
@@ -38,6 +39,15 @@ describe('scanner env', () => {
     );
   });
 
+  it('requires the hard timeout to be longer than the engine deadline', () => {
+    expect(() =>
+      validateScannerEnv({ SCAN_HARD_TIMEOUT_MS: '10000', SCAN_DEADLINE_MS: '18000' } as never),
+    ).toThrow(/SCAN_HARD_TIMEOUT_MS: must be greater than SCAN_DEADLINE_MS/);
+    expect(() =>
+      validateScannerEnv({ SCAN_HARD_TIMEOUT_MS: '18000', SCAN_DEADLINE_MS: '18000' } as never),
+    ).toThrow();
+  });
+
   it('knows nothing about payments or wallets', async () => {
     const { scannerEnvSchema } = await import('../lib/server/env');
     expect(Object.keys(scannerEnvSchema.shape).sort()).toEqual([
@@ -48,6 +58,7 @@ describe('scanner env', () => {
       'SCAN_DEADLINE_MS',
       'SCAN_GLOBAL_DAILY_CAP',
       'SCAN_HARD_TIMEOUT_MS',
+      'SCAN_MAX_INFLIGHT',
     ]);
   });
 });

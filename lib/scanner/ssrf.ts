@@ -34,14 +34,61 @@ export function isBlockedIp(ip: string): boolean {
   }
 
   // IPv6
-  const lower = ip.toLowerCase();
-  if (lower === '::' || lower === '::1') return true;
-  if (lower.startsWith('fe80:')) return true; // link-local
-  if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // unique local
-  if (lower.startsWith('::ffff:')) {
-    const mapped = lower.replace('::ffff:', '');
-    if (net.isIPv4(mapped)) return isBlockedIp(mapped);
+  const groups = ipv6Groups(ip);
+  if (!groups) return true; // unparseable: refuse
+  return isBlockedIpv6(groups);
+}
+
+/** The 8 16-bit groups of a valid IPv6 address (any notation), or null. */
+export function ipv6Groups(ip: string): number[] | null {
+  if (net.isIP(ip) !== 6) return null;
+  let text = ip.toLowerCase();
+  const zone = text.indexOf('%');
+  if (zone >= 0) text = text.slice(0, zone);
+  const dotted = text.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (dotted) {
+    const o = dotted.slice(1, 5).map(Number);
+    text =
+      text.slice(0, dotted.index) +
+      ((o[0] << 8) | o[1]).toString(16) +
+      ':' +
+      ((o[2] << 8) | o[3]).toString(16);
   }
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const fill = 8 - head.length - tail.length;
+  if ((halves.length === 1 && fill !== 0) || fill < 0) return null;
+  const all = halves.length === 1 ? head : [...head, ...Array<string>(fill).fill('0'), ...tail];
+  const groups = all.map((h) => parseInt(h, 16));
+  return groups.length === 8 && groups.every((g) => Number.isInteger(g) && g >= 0 && g <= 0xffff)
+    ? groups
+    : null;
+}
+
+/** Prefix matching on the 8 groups: does `g` fall inside `prefix`/`bits`? */
+function inPrefix(g: number[], prefix: number[], bits: number): boolean {
+  for (let i = 0; i < 8 && bits > 0; i++, bits -= 16) {
+    const take = Math.min(16, bits);
+    const mask = (0xffff << (16 - take)) & 0xffff;
+    if ((g[i] & mask) !== (prefix[i] & mask)) return false;
+  }
+  return true;
+}
+
+function isBlockedIpv6(g: number[]): boolean {
+  // ::/96: unspecified, loopback and the deprecated IPv4-compatible form (::a.b.c.d)
+  if (inPrefix(g, [0, 0, 0, 0, 0, 0, 0, 0], 96)) return true;
+  // ::ffff:0:0/96 IPv4-mapped (dotted or hex form): judge the embedded IPv4 address
+  if (inPrefix(g, [0, 0, 0, 0, 0, 0xffff, 0, 0], 96)) {
+    return isBlockedIp(`${g[6] >> 8}.${g[6] & 0xff}.${g[7] >> 8}.${g[7] & 0xff}`);
+  }
+  if (inPrefix(g, [0x64, 0xff9b, 0, 0, 0, 0, 0, 0], 96)) return true; // NAT64 64:ff9b::/96
+  if (inPrefix(g, [0xfe80, 0, 0, 0, 0, 0, 0, 0], 10)) return true; // link-local fe80::/10
+  if (inPrefix(g, [0xfec0, 0, 0, 0, 0, 0, 0, 0], 10)) return true; // site-local fec0::/10 (deprecated)
+  if (inPrefix(g, [0xfc00, 0, 0, 0, 0, 0, 0, 0], 7)) return true; // unique local fc00::/7
+  if (inPrefix(g, [0xff00, 0, 0, 0, 0, 0, 0, 0], 8)) return true; // multicast ff00::/8
   return false;
 }
 

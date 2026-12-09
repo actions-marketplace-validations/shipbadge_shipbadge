@@ -235,14 +235,20 @@ function productToken(ua: string): string {
 }
 
 /**
+ * Earlier name of this scanner. Sites that opted out under it stay opted out, so groups addressed
+ * to it apply as well as groups addressed to the current product token.
+ */
+const LEGACY_PRODUCT_TOKENS = ['[removed]'];
+
+/**
  * Parse robots.txt per RFC 9309 and return the Allow/Disallow rules that apply to `ua`.
  * - Consecutive User-agent lines form ONE group (they all share the rules that follow).
- * - Groups naming our product token (case-insensitive) win over the `*` groups; if several groups
+ * - Groups naming our product token or the legacy [removed] token (case-insensitive) win over the `*` groups; if several groups
  *   name us their rules are combined; `*` is only used when no group names us.
  * - Empty Allow/Disallow values are ignored (an empty Disallow allows everything).
  */
 export function parseRobotsRules(robotsTxt: string, ua: string): RobotsRule[] {
-  const token = productToken(ua);
+  const tokens = new Set([productToken(ua), ...LEGACY_PRODUCT_TOKENS]);
   const groups: { agents: string[]; rules: RobotsRule[] }[] = [];
   let current: { agents: string[]; rules: RobotsRule[] } | null = null;
   let collectingAgents = false;
@@ -267,7 +273,7 @@ export function parseRobotsRules(robotsTxt: string, ua: string): RobotsRule[] {
     }
   }
 
-  const named = groups.filter((g) => g.agents.includes(token));
+  const named = groups.filter((g) => g.agents.some((a) => tokens.has(a)));
   const chosen = named.length > 0 ? named : groups.filter((g) => g.agents.includes('*'));
   return chosen.flatMap((g) => g.rules);
 }

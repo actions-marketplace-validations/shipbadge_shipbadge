@@ -57,4 +57,33 @@ describe('robots.txt cache and product token', () => {
     vi.unstubAllGlobals();
     vi.doUnmock('../lib/scanner/ssrf');
   });
+
+  it('groups addressed to the old name [removed] still apply (sites that opted out stay opted out)', async () => {
+    vi.resetModules();
+    vi.doMock('../lib/scanner/ssrf', () => ({
+      SsrfBlockedError: class extends Error {},
+      assertPublicHttpUrl: (raw: string) => new URL(raw),
+      resolvePublicAddresses: async () => [{ address: '93.184.216.34', family: 4 }],
+    }));
+    const { isAllowedByRobots, clearRobotsCache, parseRobotsRules, robotsAllows } =
+      await import('../lib/scanner/fetcher');
+    clearRobotsCache();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('User-agent: [removed]\nDisallow: /\n', { status: 200 })),
+    );
+    expect(await isAllowedByRobots(new URL('https://legacy.test/'), SCANNER_USER_AGENT, 1000)).toBe(
+      false,
+    );
+    vi.unstubAllGlobals();
+    vi.doUnmock('../lib/scanner/ssrf');
+
+    // Both names combine; a group for either wins over `*`.
+    const txt =
+      'User-agent: *\nAllow: /\n\nUser-agent: [removed]\nDisallow: /old\n\nUser-agent: DeploylensBot\nDisallow: /new\n';
+    const rules = parseRobotsRules(txt, SCANNER_USER_AGENT);
+    expect(robotsAllows(rules, '/old/x')).toBe(false);
+    expect(robotsAllows(rules, '/new/x')).toBe(false);
+    expect(robotsAllows(rules, '/other')).toBe(true);
+  });
 });

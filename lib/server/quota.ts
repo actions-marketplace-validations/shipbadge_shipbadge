@@ -9,7 +9,7 @@ export type QuotaDecision =
   | { ok: true; ticket: QuotaTicket }
   | {
       ok: false;
-      reason: 'REQUEST_CEILING' | 'DAILY_LIMIT' | 'GLOBAL_CAP';
+      reason: 'REQUEST_CEILING' | 'DAILY_LIMIT' | 'GLOBAL_CAP' | 'TABLE_FULL';
       retryAfterSeconds: number;
     };
 
@@ -29,8 +29,12 @@ interface IpDay {
   requests: number;
 }
 
+/** Hard cap on tracked keys. Beyond it a new key is refused (503) instead of growing the map. */
+export const MAX_QUOTA_KEYS = 50_000;
+
 const perIp = new Map<string, IpDay>();
-const globalScans = new Map<string, number>();
+let globalToday = 0;
+let currentDay = '';
 
 /** UTC calendar day, e.g. "2026-12-09". */
 export function utcDay(now = Date.now()): string {
@@ -44,46 +48,68 @@ export function secondsUntilUtcMidnight(now = Date.now()): number {
   return Math.max(1, Math.ceil((next - now) / 1000));
 }
 
-function prune(today: string): void {
-  for (const k of perIp.keys()) if (!k.endsWith(`|${today}`)) perIp.delete(k);
-  for (const d of globalScans.keys()) if (d !== today) globalScans.delete(d);
+/** Drop every row, but only when the UTC day has changed (a cheap string compare otherwise). */
+function rollDay(day: string): void {
+  if (day === currentDay) return;
+  perIp.clear();
+  globalToday = 0;
+  currentDay = day;
 }
 
 /**
  * Count one request and, when allowed, reserve one scan. Synchronous, so two concurrent requests
- * from one IP cannot both pass the last slot.
+ * from one IP cannot both pass the last slot. A refused request leaves no new row behind: only a
+ * key that is already tracked has its request count raised.
  */
 export function beginScan(key: string, limits: QuotaLimits, now = Date.now()): QuotaDecision {
   const day = utcDay(now);
-  prune(day);
-  const rowKey = `${key}|${day}`;
-  const row = perIp.get(rowKey) ?? { scans: 0, requests: 0 };
-  perIp.set(rowKey, row);
+  rollDay(day);
   const retryAfterSeconds = secondsUntilUtcMidnight(now);
 
-  row.requests += 1;
-  if (row.requests > limits.requestCeiling)
-    return { ok: false, reason: 'REQUEST_CEILING', retryAfterSeconds };
-  if (row.scans >= limits.dailyLimit)
-    return { ok: false, reason: 'DAILY_LIMIT', retryAfterSeconds };
-  const global = globalScans.get(day) ?? 0;
-  if (global >= limits.globalCap) return { ok: false, reason: 'GLOBAL_CAP', retryAfterSeconds };
+  const existing = perIp.get(key);
+  if (!existing && perIp.size >= MAX_QUOTA_KEYS) {
+    return { ok: false, reason: 'TABLE_FULL', retryAfterSeconds: 60 };
+  }
+  const requests = (existing?.requests ?? 0) + 1;
+  const scans = existing?.scans ?? 0;
 
-  row.scans += 1;
-  globalScans.set(day, global + 1);
+  if (requests > limits.requestCeiling) {
+    if (existing) existing.requests = requests;
+    return { ok: false, reason: 'REQUEST_CEILING', retryAfterSeconds };
+  }
+  if (scans >= limits.dailyLimit) {
+    if (existing) existing.requests = requests;
+    return { ok: false, reason: 'DAILY_LIMIT', retryAfterSeconds };
+  }
+  if (globalToday >= limits.globalCap) {
+    // Refused for a service-wide reason: the caller did not use anything, so no row is created.
+    return { ok: false, reason: 'GLOBAL_CAP', retryAfterSeconds };
+  }
+
+  const row = existing ?? { scans: 0, requests: 0 };
+  row.requests = requests;
+  row.scans = scans + 1;
+  perIp.set(key, row);
+  globalToday += 1;
   return { ok: true, ticket: { key, day } };
 }
 
 /** Give a scan slot back: the target was rejected before any request was sent to it. */
 export function refundScan(ticket: QuotaTicket): void {
-  const row = perIp.get(`${ticket.key}|${ticket.day}`);
+  if (ticket.day !== currentDay) return; // the day rolled over; yesterday's rows are gone
+  const row = perIp.get(ticket.key);
   if (row && row.scans > 0) row.scans -= 1;
-  const global = globalScans.get(ticket.day);
-  if (global && global > 0) globalScans.set(ticket.day, global - 1);
+  if (globalToday > 0) globalToday -= 1;
+}
+
+/** Number of tracked keys (tests). */
+export function trackedKeys(): number {
+  return perIp.size;
 }
 
 /** Test hook. */
 export function resetQuota(): void {
   perIp.clear();
-  globalScans.clear();
+  globalToday = 0;
+  currentDay = '';
 }

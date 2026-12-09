@@ -20,7 +20,11 @@ export const scannerEnvSchema = z.object({
 
   /** Whole-scan time budget for the engine. */
   SCAN_DEADLINE_MS: intFromEnv(18_000, 1_000, 40_000),
-  /** Hard cap on one scan request, enforced by an AbortController in the route. */
+  /**
+   * Hard cap on one scan request: when it passes, the route stops waiting and answers 504
+   * TARGET_TIMEOUT. It does not cancel fetches already in flight; the engine's own
+   * SCAN_DEADLINE_MS (which must be shorter) is what bounds that work.
+   */
   SCAN_HARD_TIMEOUT_MS: intFromEnv(45_000, 1_000, 58_000),
 
   /** Scans one IP may run per day, and requests (including refused ones) per IP per day. */
@@ -28,6 +32,9 @@ export const scannerEnvSchema = z.object({
   SCAN_DAILY_REQUEST_CEILING: intFromEnv(30),
   /** Scans the whole service runs per UTC day. */
   SCAN_GLOBAL_DAILY_CAP: intFromEnv(300),
+
+  /** Scans one server instance runs at the same time; beyond it a request gets 503 SCANNER_BUSY. */
+  SCAN_MAX_INFLIGHT: intFromEnv(8, 1, 1_000),
 });
 
 export type ScannerEnv = z.infer<typeof scannerEnvSchema>;
@@ -43,6 +50,11 @@ export function validateScannerEnv(env: NodeJS.ProcessEnv = process.env): Scanne
       .map((i) => `  - ${i.path.join('.')}: ${i.message}`)
       .join('\n');
     throw new Error(`Scanner environment validation failed:\n${errors}`);
+  }
+  if (result.data.SCAN_HARD_TIMEOUT_MS <= result.data.SCAN_DEADLINE_MS) {
+    throw new Error(
+      'Scanner environment validation failed:\n  - SCAN_HARD_TIMEOUT_MS: must be greater than SCAN_DEADLINE_MS',
+    );
   }
   // Never fatal: invalid denylist entries are dropped with a warning.
   if (env === process.env) loadScannerDenylist();

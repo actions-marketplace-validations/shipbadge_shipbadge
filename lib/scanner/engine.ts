@@ -42,8 +42,8 @@ const SCRIPT_SRC_RE = /<script[^>]+src=["']([^"']+)["']/gi;
 export const MAX_JS_LINKED_SOURCE_MAPS = 4;
 
 /**
- * Whole-scan time budget. The scanner Lambda times out at 120 s (production) and a paid scan also verifies and
- * settles a payment around the scan, so a scan must end (report or clean error) well before that.
+ * Whole-scan time budget. The scan route allows 60 s per request (`maxDuration`), so a scan must end
+ * (report or clean error) well before that.
  */
 export const SCAN_DEADLINE_MS = 18_000;
 /** robots.txt is a politeness check, not a security control: short budget, fail open. */

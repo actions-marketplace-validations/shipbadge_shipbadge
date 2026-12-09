@@ -1,7 +1,7 @@
 # Scanner parity (M2)
 
 The ported scanner (`lib/scanner/`) running on the Gen 3 preview compared with the old test Lambda
-(`/scan/free/quick`), same run, 2026-12-09. Preview: `https://preview-lxay--deploylens.amplify.app/api/scan`.
+(`/scan/free/quick`), same run, 2026-12-09. Preview: `https://<preview-url>/api/scan`.
 
 ## Scores
 
@@ -56,3 +56,15 @@ by the firewall", not as a parse error.
 | Forged headers                       | Scans 1 to 3 were sent with different forged `X-Forwarded-For`, `True-Client-IP` and `CloudFront-Viewer-Address` values each time. They still shared one bucket, and a 5th request with new forged values got 429. CloudFront overwrote the viewer header.                                                        |
 | DNS rebinding                        | `tests/fetcher-pinning.test.ts`: the request connects to the validated address for a hostname that has no DNS record, with the original Host header.                                                                                                                                                              |
 | Runtime                              | Gen 3 compute runs a long-lived Next.js server (Node), so the in-memory quota survives between requests on one instance. Instances do not share it (M3 moves it to Postgres).                                                                                                                                     |
+
+## Follow-ups (not done in M2)
+
+- **Connection reuse:** `safeFetch` creates a fresh pinned undici `Agent` per hop and closes it, so
+  nothing is reused between the page, robots.txt and path probes. A shared per-scan agent keyed by
+  validated address would cut handshakes; left out on purpose to keep the pinning simple.
+- **Deep-mode Supabase probe:** `probeSupabaseRls` still uses the global `fetch`. Route it through
+  the pinned path before deep mode ships (see the TODO in `lib/scanner/rules/backends.ts`).
+- **IPv6 viewers:** the format of `CloudFront-Viewer-Address` for an IPv6 client is not yet verified
+  on Gen 3 (the parser handles `[addr]:port`); check with an IPv6 client.
+- **In-flight cap:** when the hard timeout fires the route stops waiting and frees its slot, but the
+  engine's fetches finish on their own (bounded by `SCAN_DEADLINE_MS`).

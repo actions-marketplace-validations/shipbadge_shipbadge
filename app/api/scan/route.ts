@@ -16,6 +16,15 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+/** A scan request is a tiny JSON object; anything bigger is refused before it is parsed. */
+export const MAX_BODY_BYTES = 4096;
+/** Longest URL string accepted (matches the normaliser's limit). */
+export const MAX_URL_LENGTH = 2048;
+const BUSY_RETRY_AFTER_SECONDS = '5';
+
+/** Scans running on this server instance right now. */
+let inFlight = 0;
+
 const QUOTA_MESSAGE = 'Free scan limit reached. Try again tomorrow.';
 const BUSY_MESSAGE = 'The scanner is busy right now. Please try again later.';
 
@@ -38,42 +47,41 @@ function targetRejection(error: unknown) {
   return null;
 }
 
-function hardTimeout(ms: number): {
-  promise: Promise<never>;
-  cancel: () => void;
-  signal: AbortSignal;
-} {
-  const controller = new AbortController();
+/**
+ * A timer that rejects with TARGET_TIMEOUT after `ms`. It only stops the route from waiting; it does
+ * not cancel fetches already in flight (the engine's own deadline bounds those).
+ */
+function hardTimeout(ms: number): { promise: Promise<never>; cancel: () => void } {
   let timer: ReturnType<typeof setTimeout>;
   const promise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      const err = new ScanFetchError(
-        504,
-        'TARGET_TIMEOUT',
-        'The site took too long to respond. Try again later.',
+      reject(
+        new ScanFetchError(
+          504,
+          'TARGET_TIMEOUT',
+          'The site took too long to respond. Try again later.',
+        ),
       );
-      controller.abort(err);
-      reject(err);
     }, ms);
   });
   promise.catch(() => undefined);
-  return { promise, cancel: () => clearTimeout(timer), signal: controller.signal };
+  return { promise, cancel: () => clearTimeout(timer) };
 }
 
 export async function POST(request: Request): Promise<Response> {
   const started = Date.now();
   const cpuStart = process.cpuUsage();
-  const env = getScannerEnv();
 
   let host = 'none';
   let outcome: { status: number; code: string; response: Response };
 
   try {
-    outcome = await handle(request, env, (h) => {
+    outcome = await handle(request, (h) => {
       host = h;
     });
   } catch (error) {
-    // Detail stays in the server log; the caller only sees a generic message.
+    // Detail stays in the server log; the caller only sees a generic message. This also covers a
+    // configuration error from getScannerEnv().
     console.error(
       '[scan] unexpected scan failure:',
       error instanceof Error ? error.message : 'unknown',
@@ -93,23 +101,67 @@ export async function POST(request: Request): Promise<Response> {
   return outcome.response;
 }
 
+/**
+ * Read the request body as text, refusing more than `maxBytes`. The stream is cancelled at the cap,
+ * so a missing or false Content-Length cannot make us buffer a large body. Returns null when over.
+ */
+async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return '';
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 async function handle(
   request: Request,
-  env: ReturnType<typeof getScannerEnv>,
   setHost: (host: string) => void,
 ): Promise<{ status: number; code: string; response: Response }> {
-  // 1. zod validation. A bad body is refused before anything else is spent.
+  const env = getScannerEnv();
+
+  // 0. Cheap guards before anything is parsed or any quota is spent.
+  const declared = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    return scanError(413, 'Request body too large.', 'PAYLOAD_TOO_LARGE');
+  }
+  const text = await readCappedBody(request, MAX_BODY_BYTES);
+  if (text === null) return scanError(413, 'Request body too large.', 'PAYLOAD_TOO_LARGE');
+
+  // 1. zod validation. A bad body is refused before the target is touched.
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(text);
   } catch {
     body = {};
   }
   const rawUrl = (body as { url?: unknown } | null)?.url;
+  if (typeof rawUrl === 'string' && rawUrl.length > MAX_URL_LENGTH) {
+    return scanError(400, SCAN_URL_HINT, 'INVALID_URL');
+  }
   setHost(targetHostname(rawUrl));
   const parsed = scanRequestBodySchema.safeParse(body ?? {});
 
-  // 2. Quota. Every request counts toward the per-IP ceiling, even a malformed one.
+  // 2. Capacity, then quota. A busy instance answers before any quota is spent.
+  if (inFlight >= env.SCAN_MAX_INFLIGHT) {
+    console.warn(JSON.stringify({ event: 'scan_busy', inFlight, max: env.SCAN_MAX_INFLIGHT }));
+    return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', {
+      'Retry-After': BUSY_RETRY_AFTER_SECONDS,
+    });
+  }
   const decision = beginScan(clientQuotaKey(request.headers), {
     dailyLimit: env.SCAN_DAILY_LIMIT,
     requestCeiling: env.SCAN_DAILY_REQUEST_CEILING,
@@ -117,11 +169,10 @@ async function handle(
   });
   if (!decision.ok) {
     const retryAfter = String(decision.retryAfterSeconds);
-    if (decision.reason === 'GLOBAL_CAP') {
+    if (decision.reason === 'GLOBAL_CAP' || decision.reason === 'TABLE_FULL') {
       return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', { 'Retry-After': retryAfter });
     }
-    const out = scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': retryAfter });
-    return out;
+    return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': retryAfter });
   }
   const ticket: QuotaTicket = decision.ticket;
 
@@ -132,6 +183,19 @@ async function handle(
   const { url } = parsed.data;
   setHost(targetHostname(url));
 
+  inFlight += 1;
+  try {
+    return await scanTarget(url, ticket, env);
+  } finally {
+    inFlight -= 1;
+  }
+}
+
+async function scanTarget(
+  url: string,
+  ticket: QuotaTicket,
+  env: ReturnType<typeof getScannerEnv>,
+): Promise<{ status: number; code: string; response: Response }> {
   // 3. Validate the target. Rejected before any fetch: the quota slot is refunded.
   try {
     await validateScanTarget(url);

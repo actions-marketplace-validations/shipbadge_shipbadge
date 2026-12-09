@@ -81,6 +81,10 @@ export function findingsFromBackendSignals(signals: BackendSignals, source: stri
 /**
  * Safe read-only probe: OPTIONS/HEAD on rest root + count-only style check without pulling row data.
  * Uses Prefer: count=exact and Range: 0-0 when supported.
+ *
+ * TODO(deep mode): the engine calls this with the plain global `fetch`, not the pinned-IP path in
+ * fetcher.ts, so it resolves DNS again and is open to DNS rebinding. It only runs in deep mode,
+ * which is not enabled. Route it through the pinned fetcher before deep mode ships.
  */
 export async function probeSupabaseRls(
   supabaseUrl: string,

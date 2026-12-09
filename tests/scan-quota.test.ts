@@ -1,7 +1,14 @@
 /** The scan route's in-memory quota: 3 scans per IP per day, a request ceiling, a global cap, forged headers. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { callScan, resetQuota } from './helpers/scanRoute';
-import { beginScan, refundScan, secondsUntilUtcMidnight, utcDay } from '../lib/server/quota';
+import {
+  MAX_QUOTA_KEYS,
+  beginScan,
+  refundScan,
+  secondsUntilUtcMidnight,
+  trackedKeys,
+  utcDay,
+} from '../lib/server/quota';
 
 const m = vi.hoisted(() => ({ runScan: vi.fn(), validate: vi.fn() }));
 vi.mock('../lib/scanner/engine', async (importOriginal) => {
@@ -87,6 +94,18 @@ describe('per-IP daily quota', () => {
   });
 });
 
+describe('table full over HTTP', () => {
+  it('answers 503 SCANNER_BUSY with Retry-After', async () => {
+    const wide = { dailyLimit: 3, requestCeiling: 30, globalCap: MAX_QUOTA_KEYS * 2 };
+    for (let i = 0; i < MAX_QUOTA_KEYS; i++) beginScan(`ip-${i}`, wide);
+    const res = await callScan(body, { viewer: '203.0.113.200:1' });
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('SCANNER_BUSY');
+    expect(res.headers.get('retry-after')).toBeTruthy();
+    expect(m.runScan).not.toHaveBeenCalled();
+  });
+});
+
 describe('quota unit', () => {
   const limits = { dailyLimit: 3, requestCeiling: 30, globalCap: 300 };
   it('refund gives the slot back and the day rolls over at UTC midnight', () => {
@@ -99,6 +118,46 @@ describe('quota unit', () => {
     expect(beginScan('k', limits, t + 24 * 3600_000).ok).toBe(true);
     expect(utcDay(t)).toBe('2026-12-09');
     expect(secondsUntilUtcMidnight(t)).toBe(12 * 3600);
+  });
+});
+
+describe('quota table hygiene', () => {
+  const limits = { dailyLimit: 3, requestCeiling: 5, globalCap: 300 };
+  const t = Date.UTC(2026, 11, 9, 12, 0, 0);
+
+  it('prunes only when the UTC day changes, not on every request', () => {
+    beginScan('a', limits, t);
+    beginScan('b', limits, t + 1000);
+    beginScan('c', limits, t + 3600_000);
+    expect(trackedKeys()).toBe(3); // same day: nothing dropped
+    beginScan('d', limits, t + 12 * 3600_000 + 1000); // next UTC day
+    expect(trackedKeys()).toBe(1);
+  });
+
+  it('a refused request stores no row for a new key (global cap)', () => {
+    const tight = { ...limits, globalCap: 1 };
+    expect(beginScan('first', tight, t).ok).toBe(true);
+    expect(beginScan('second', tight, t).ok).toBe(false);
+    expect(trackedKeys()).toBe(1);
+  });
+
+  it('a refused request from a known key only raises its request count', () => {
+    for (let i = 0; i < 3; i++) beginScan('k', limits, t);
+    expect(beginScan('k', limits, t)).toMatchObject({ ok: false, reason: 'DAILY_LIMIT' });
+    expect(beginScan('k', limits, t)).toMatchObject({ ok: false, reason: 'DAILY_LIMIT' });
+    expect(beginScan('k', limits, t)).toMatchObject({ ok: false, reason: 'REQUEST_CEILING' }); // 6th > 5
+    expect(trackedKeys()).toBe(1);
+  });
+
+  it('caps the table: a new key beyond the limit is refused, known keys keep working', () => {
+    const wide = { dailyLimit: 3, requestCeiling: 30, globalCap: MAX_QUOTA_KEYS * 2 };
+    for (let i = 0; i < MAX_QUOTA_KEYS; i++) beginScan(`ip-${i}`, wide, t);
+    expect(trackedKeys()).toBe(MAX_QUOTA_KEYS);
+    expect(beginScan('new-ip', wide, t)).toMatchObject({ ok: false, reason: 'TABLE_FULL' });
+    expect(trackedKeys()).toBe(MAX_QUOTA_KEYS);
+    expect(beginScan('ip-0', wide, t).ok).toBe(true);
+    // the next UTC day starts empty again
+    expect(beginScan('new-ip', wide, t + 24 * 3600_000).ok).toBe(true);
   });
 });
 
