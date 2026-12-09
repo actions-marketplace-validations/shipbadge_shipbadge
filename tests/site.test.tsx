@@ -302,8 +302,7 @@ describe('hygiene of shipped sources', () => {
 
   it('keeps the owner and the contact route in one place (lib/site.ts)', () => {
     const hits = files.filter(
-      (f) =>
-        !f.endsWith('lib/site.ts') && /github\.com\/deploylens/.test(readFileSync(f, 'utf8')),
+      (f) => !f.endsWith('lib/site.ts') && /github\.com\/deploylens/.test(readFileSync(f, 'utf8')),
     );
     // Static text files cannot import a constant; test/site.test.tsx pins them to CONTACT_URL.
     expect(hits.map((f) => f.replace(root + '/', '')).sort()).toEqual([

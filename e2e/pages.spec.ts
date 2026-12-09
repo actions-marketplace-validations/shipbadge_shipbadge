@@ -113,9 +113,7 @@ test.describe('headers, metadata and static files', () => {
     expect(await llms.text()).toContain('POST https://deploylens.app/api/scan');
     const sec = await request.get('/.well-known/security.txt');
     expect(sec.status()).toBe(200);
-    expect(await sec.text()).toContain(
-      'Contact: https://github.com/deploylens/deploylens/issues',
-    );
+    expect(await sec.text()).toContain('Contact: https://github.com/deploylens/deploylens/issues');
     const robots = await request.get('/robots.txt');
     expect(await robots.text()).toMatch(/User-Agent: \*\s+Allow: \//i);
     const map = await request.get('/sitemap.xml');
