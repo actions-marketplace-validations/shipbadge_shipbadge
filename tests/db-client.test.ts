@@ -15,6 +15,19 @@ const args = {
 const T = { firstMs: 200, callMs: 50 };
 
 describe('createScanDb', () => {
+  it('turns the Postgres timestamp of a cache hit into plain ISO 8601', async () => {
+    const rpc = vi.fn(async () => ({
+      data: {
+        decision: 'cache_hit',
+        report: {},
+        cached_at: '2026-12-09T06:01:00.672016+00:00',
+        retry_after: 0,
+      },
+      error: null,
+    }));
+    expect((await createScanDb(rpc, T).begin(args)).cachedAt).toBe('2026-12-09T06:01:00.672Z');
+  });
+
   it('maps the arguments and the decision of scan_begin', async () => {
     const rpc = vi.fn(async () => ({
       data: { decision: 'allowed', scan_id: 'id-1', retry_after: 0 },

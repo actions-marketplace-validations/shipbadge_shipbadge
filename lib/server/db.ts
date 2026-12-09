@@ -60,6 +60,13 @@ export class DbUnavailableError extends Error {
   }
 }
 
+/** Postgres renders timestamptz as "2026-12-09T06:01:00.672016+00:00"; the API promises plain ISO 8601 (UTC, ms). */
+function toIso(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const t = new Date(value);
+  return Number.isNaN(t.getTime()) ? undefined : t.toISOString();
+}
+
 const DECISIONS = new Set<string>([
   'allowed',
   'cache_hit',
@@ -131,7 +138,7 @@ export function createScanDb(rpc: Rpc, timeouts: { firstMs: number; callMs: numb
         decision: data.decision as BeginDecision,
         scanId: data.scan_id,
         report: data.report,
-        cachedAt: typeof data.cached_at === 'string' ? data.cached_at : undefined,
+        cachedAt: toIso(data.cached_at),
         retryAfter: typeof data.retry_after === 'number' ? data.retry_after : 0,
       };
     },
