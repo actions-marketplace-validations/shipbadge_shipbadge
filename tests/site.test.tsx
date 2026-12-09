@@ -112,11 +112,13 @@ describe('OpenAPI spec and LLM docs', () => {
     expect(JSON.stringify(spec['x-rate-limit'])).toMatch(/6 requests per 10 seconds/);
   });
 
-  it('lists the three paths with the scan request, response and every error status', () => {
+  it('lists the paths with the scan request, response and every error status', () => {
     expect(Object.keys(spec.paths).sort()).toEqual([
       '/api/capabilities',
       '/api/health',
       '/api/scan',
+      '/badge/{token}',
+      '/badge/{token}.svg',
     ]);
     const scan = spec.paths['/api/scan'].post;
     expect(Object.keys(scan.responses).sort()).toEqual([
@@ -132,7 +134,7 @@ describe('OpenAPI spec and LLM docs', () => {
     expect(scan.responses['403'].content['text/html']).toBeDefined();
     expect(spec.components.schemas.ScanRequest.required).toEqual(['url']);
     const ok = spec.components.schemas.ScanResponse.properties;
-    expect(Object.keys(ok)).toEqual(['success', 'report', 'cached', 'cachedAt']);
+    expect(Object.keys(ok)).toEqual(['success', 'report', 'cached', 'cachedAt', 'badge']);
     const codes = spec.components.schemas.Error.properties.code.enum;
     for (const c of [
       'RATE_LIMITED',
@@ -182,6 +184,44 @@ describe('OpenAPI spec and LLM docs', () => {
       expect(full).toContain(needle);
     }
     expect(full).not.toMatch(/x40[2]|[removed]|\$\d|wallet/i);
+  });
+
+  it('documents the AI-readiness block and the badge endpoints', () => {
+    const report = spec.components.schemas.Report.properties;
+    expect(report.aiReadiness).toEqual({ $ref: '#/components/schemas/AiReadiness' });
+    const ai = spec.components.schemas.AiReadiness;
+    expect(ai.required).toEqual(['score', 'checks', 'bots']);
+    expect(ai.properties.bots.additionalProperties.enum).toEqual([
+      'allowed',
+      'blocked',
+      'unspecified',
+    ]);
+    const check = spec.components.schemas.AiReadinessCheck;
+    expect(check.properties.id.enum).toHaveLength(7);
+    expect(check.properties.status.enum).toEqual(['pass', 'warn', 'fail', 'n/a']);
+    const svg = spec.paths['/badge/{token}.svg'].get;
+    expect(svg.responses['200'].content['image/svg+xml']).toBeDefined();
+    expect(spec.paths['/badge/{token}'].get.responses['200'].content['text/html']).toBeDefined();
+    expect(svg.security).toEqual([]);
+  });
+
+  it('llms.txt, llms-full.txt and the capabilities endpoint mention AI-readiness and the badge', async () => {
+    for (const file of ['public/llms.txt', 'public/llms-full.txt']) {
+      const t = read(file);
+      expect(t).toMatch(/AI-readiness/);
+      expect(t).toContain(`${SITE_URL}/badge/{token}.svg`);
+      expect(t).toMatch(/aiReadiness/);
+    }
+    expect(read('public/llms-full.txt')).toMatch(/at most 4 extra GET requests/);
+    const { GET } = await import('@/app/api/capabilities/route');
+    const body = await GET().json();
+    expect(body.checks.aiReadiness).toMatchObject({
+      reportField: 'report.aiReadiness',
+      scoreSeparateFromSecurity: true,
+      extraRequestsQuick: 4,
+    });
+    expect(body.checks.aiReadiness.badge.image).toBe(`${SITE_URL}/badge/{token}.svg`);
+    expect(body.checks.tls).toBeDefined();
   });
 
   it('the capabilities endpoint points to the spec', async () => {

@@ -77,6 +77,16 @@ export function sampleSeverityCounts(): Partial<Record<Severity, number>> {
 }
 
 /** What the scanner looks at (mirrors the finding categories the API returns). */
+export const AI_READY_CHECKS = [
+  'AI crawler policy (robots.txt)',
+  'llms.txt',
+  'Content visible without JavaScript',
+  'sitemap.xml',
+  'Structured data and description',
+  'API schema exposure',
+  'Agent discovery endpoints',
+] as const;
+
 export const SCAN_CHECKS = [
   'Fetching pages and scripts',
   'Looking for exposed secrets',
@@ -184,6 +194,11 @@ export const FAQ_ITEMS: FaqEntry[] = [
   {
     question: P256_FAQ.question,
     answer: P256_FAQ.answer,
+  },
+  {
+    question: 'What is the AI-ready score?',
+    answer:
+      'A separate 0 to 100 score for what AI agents and crawlers can see on your site. It runs seven passive checks: your robots.txt policy for AI bots (GPTBot, ClaudeBot and others), llms.txt, whether your home page has text without JavaScript, sitemap.xml, structured data, a public API schema, and agent discovery files. Blocking AI bots is a valid choice and never counts against you. It never changes your security score. A home page with both scores at 80 or above and no critical or high finding can show a free agent-ready badge, valid for 30 days.',
   },
   {
     question: 'How is this different from other scanners?',

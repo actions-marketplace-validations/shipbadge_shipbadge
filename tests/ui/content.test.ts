@@ -46,6 +46,16 @@ describe('WebApplication JSON-LD', () => {
   });
 });
 
+describe('Agent exposure on the landing page', () => {
+  it('has the FAQ entry and the section is on the home page and in the nav anchors', () => {
+    expect(FAQ_ITEMS.map((f) => f.question)).toContain('What is the AI-ready score?');
+    const page = readFileSync(resolve(process.cwd(), 'app/page.tsx'), 'utf8');
+    expect(page).toContain('<AgentExposureSection />');
+    const cfg = readFileSync(resolve(process.cwd(), 'lib/ui/siteConfig.ts'), 'utf8');
+    expect(cfg).toContain("to: 'agent-exposure'");
+  });
+});
+
 describe('copy hygiene', () => {
   it('has no pricing, crypto or other-brand wording in the FAQ or meta text', () => {
     const text = [

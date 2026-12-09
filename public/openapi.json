@@ -4,7 +4,7 @@
     "title": "Deploylens API",
     "version": "0.1.0",
     "summary": "Free passive exposure scan for AI-built apps.",
-    "description": "Deploylens passively checks a public website for exposed secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS. Free, no account, no API key. Scans are read-only (GET only), read robots.txt first and stop if the page is disallowed. Only scan sites you own or are authorized to test.",
+    "description": "Deploylens passively checks a public website for exposed secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS. Free, no account, no API key. Scans are read-only (GET only), read robots.txt first and stop if the page is disallowed. Only scan sites you own or are authorized to test. Each report also carries an AI-readiness (\"agent exposure\") score and, for a home page that scores 80 or above on both AI-readiness and security with no critical or high finding, a free signed badge.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -241,6 +241,70 @@
           }
         }
       }
+    },
+    "/badge/{token}.svg": {
+      "get": {
+        "operationId": "badgeImage",
+        "summary": "Agent-ready badge image",
+        "description": "Stateless: the token is signed and carries the host, both scores and an expiry (30 days). Nothing is read from a database. Cached for one hour.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "Badge token from the scan response (`badge.token`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Always 200: the badge SVG for a valid token, or a neutral grey 'Deploylens · scan your site' SVG for an invalid or expired one.",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/badge/{token}": {
+      "get": {
+        "operationId": "badgePage",
+        "summary": "Badge verification page",
+        "description": "A small HTML page that shows the host, both scores and the expiry from the token. noindex.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "Badge token from the scan response (`badge.token`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML verification page (also 200 for an invalid or expired token, with a message).",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -304,6 +368,21 @@
             "type": "string",
             "format": "date-time",
             "description": "When the cached report was produced."
+          },
+          "badge": {
+            "type": "object",
+            "description": "Present only when both the AI-ready and the security score are at least 80, the report has no critical or high finding, the scan was of the home page over HTTPS (no port, path or cross-host redirect), nothing was skipped for time, and badges are enabled.",
+            "required": ["token", "expiresAt"],
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Use in /badge/{token}.svg and /badge/{token}."
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
           }
         }
       },
@@ -358,6 +437,10 @@
                     }
                   }
                 }
+              },
+              "probesFetched": {
+                "type": "integer",
+                "description": "Extra GETs sent by the AI-readiness checks (llms.txt, sitemap, API schema, agent manifest). Not included in pagesFetched."
               }
             }
           },
@@ -409,6 +492,9 @@
             "type": "object",
             "additionalProperties": true,
             "description": "TLS and post-quantum readiness summary (https targets only)."
+          },
+          "aiReadiness": {
+            "$ref": "#/components/schemas/AiReadiness"
           }
         }
       },
@@ -453,6 +539,65 @@
           },
           "ruleId": {
             "type": "string"
+          }
+        }
+      },
+      "AiReadiness": {
+        "type": "object",
+        "description": "Agent exposure: what AI agents can see on the site. A separate score that never changes the security score. Absent on partial scans.",
+        "required": ["score", "checks", "bots"],
+        "properties": {
+          "score": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Weights: crawler policy 15, llms.txt 15, content without JavaScript 20, sitemap 10, structured data 15, API schema 10, agent discovery 15. Pass is full points, warn is half, fail is zero; checks that do not apply (n/a) are left out and the weights renormalized."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiReadinessCheck"
+            }
+          },
+          "bots": {
+            "type": "object",
+            "description": "robots.txt policy for `/` per AI bot: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot and `*`.",
+            "additionalProperties": {
+              "type": "string",
+              "enum": ["allowed", "blocked", "unspecified"]
+            }
+          }
+        }
+      },
+      "AiReadinessCheck": {
+        "type": "object",
+        "required": ["id", "label", "status", "detail"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "crawler_policy",
+              "llms_txt",
+              "content_without_js",
+              "sitemap",
+              "structured_data",
+              "api_schema",
+              "agent_discovery"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pass", "warn", "fail", "n/a"]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string",
+            "description": "What was observed; never a copy of a response body."
           }
         }
       }

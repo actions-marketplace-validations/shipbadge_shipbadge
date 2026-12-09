@@ -49,7 +49,7 @@ describe('SiteNav', () => {
     expect(within(header).queryByRole('radio', { hidden: true })).not.toBeInTheDocument();
     // The desktop nav is display:none below the lg breakpoint, so look it up without role queries.
     const main = header.querySelector<HTMLElement>('nav[aria-label="Main"]')!;
-    for (const label of ['Quantum-safe', 'How it works', 'For agents', 'FAQ']) {
+    for (const label of ['Quantum-safe', 'How it works', 'Agent exposure', 'For agents', 'FAQ']) {
       expect(within(main).getByRole('link', { name: label, hidden: true })).toBeInTheDocument();
     }
     expect(within(main).queryByRole('link', { name: 'Pricing', hidden: true })).toBeNull();
@@ -67,7 +67,7 @@ describe('SiteNav', () => {
       within(menu)
         .getAllByRole('link')
         .map((a) => a.textContent),
-    ).toEqual(['Quantum-safe', 'How it works', 'For agents', 'FAQ', 'Scanner']);
+    ).toEqual(['Quantum-safe', 'How it works', 'Agent exposure', 'For agents', 'FAQ', 'Scanner']);
   });
 });
 

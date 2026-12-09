@@ -141,6 +141,71 @@ export function buildMockScanReport(targetUrl: string): ScanReport {
         : []),
     ],
     tls,
+    aiReadiness: {
+      score: 70,
+      bots: {
+        GPTBot: 'blocked',
+        'OAI-SearchBot': 'unspecified',
+        ClaudeBot: 'unspecified',
+        PerplexityBot: 'unspecified',
+        'Google-Extended': 'unspecified',
+        CCBot: 'unspecified',
+        '*': 'allowed',
+      },
+      checks: [
+        {
+          id: 'crawler_policy',
+          label: 'AI crawler policy',
+          status: 'warn',
+          detail:
+            'No explicit policy for ClaudeBot, PerplexityBot, Google-Extended. Name every major AI bot so the choice is clear.',
+          evidence:
+            'GPTBot blocked, OAI-SearchBot unspecified, ClaudeBot unspecified, PerplexityBot unspecified, Google-Extended unspecified, CCBot unspecified',
+        },
+        {
+          id: 'llms_txt',
+          label: 'llms.txt',
+          status: 'warn',
+          detail:
+            'No llms.txt found. A short markdown file at /llms.txt tells AI agents what your site is and where the docs are.',
+          evidence: 'GET /llms.txt: HTTP 404',
+        },
+        {
+          id: 'content_without_js',
+          label: 'Content visible without JavaScript',
+          status: 'pass',
+          detail:
+            'The home page has readable text in its HTML, so crawlers that do not run JavaScript can read it.',
+          evidence: '412 visible words',
+        },
+        {
+          id: 'sitemap',
+          label: 'sitemap.xml',
+          status: 'pass',
+          detail: 'Valid sitemap with 18 URLs in the first 64 KB.',
+          evidence: `${targetUrl.replace(/\/$/, '')}/sitemap.xml`,
+        },
+        {
+          id: 'structured_data',
+          label: 'Structured data and description',
+          status: 'warn',
+          detail: 'Missing: JSON-LD.',
+          evidence: 'JSON-LD blocks: 0; description: yes; canonical: yes; og: og:title',
+        },
+        {
+          id: 'api_schema',
+          label: 'API schema exposure',
+          status: 'n/a',
+          detail: 'No public API schema found, so this does not apply.',
+        },
+        {
+          id: 'agent_discovery',
+          label: 'Agent discovery endpoints',
+          status: 'n/a',
+          detail: 'No agent discovery endpoints found, so this does not apply.',
+        },
+      ],
+    },
     disclaimers: [
       'Passive scan only; not a penetration test or guarantee of security.',
       'Secrets are reported with redacted previews only; plaintext secrets are not stored.',

@@ -14,6 +14,8 @@ import { refusedSeconds, rememberRefusal } from '../../../lib/server/refusal';
 import { allowBurst } from '../../../lib/server/burst';
 import { DbUnavailableError, getScanDb, type FinishArgs } from '../../../lib/server/db';
 import { logScanRequest, targetHostname } from '../../../lib/server/scanTrail';
+import { mintBadgeToken } from '../../../lib/server/badge';
+import { badgeBlockers, type BadgeReportLike } from '../../../lib/badge/eligibility';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -161,6 +163,28 @@ function canonicalReport(report: unknown, target: URL): unknown {
   return { ...r, meta: { ...r.meta, targetUrl: `https://${target.hostname.toLowerCase()}/` } };
 }
 
+/**
+ * A badge token when the report earned one (AI-ready and security both at least 80) and
+ * BADGE_HMAC_KEY is set; undefined otherwise. Never throws: badges must not affect a scan.
+ */
+function badgeFor(report: unknown): { token: string; expiresAt: string } | undefined {
+  try {
+    const r = report as BadgeReportLike;
+    // Home page over HTTPS, no cross-host redirect, both scores >= 80, no critical/high finding,
+    // nothing skipped for time (lib/badge/eligibility.ts).
+    if (badgeBlockers(r).length > 0) return undefined;
+    return (
+      mintBadgeToken(
+        new URL(r.meta!.targetUrl!).hostname,
+        r.summary!.score!,
+        r.aiReadiness!.score!,
+      ) ?? undefined
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 async function handle(
   request: Request,
   timing: Timing,
@@ -279,6 +303,7 @@ async function handle(
             report: canonicalReport(begin.report, target),
             cached: true,
             cachedAt: begin.cachedAt,
+            badge: badgeFor(canonicalReport(begin.report, target)),
           }),
         };
       case 'allowed':
@@ -347,12 +372,16 @@ async function scanTarget(
         code: 'OK',
         refund: false,
         score: report.summary.score,
-        aiScore: null,
+        aiScore: report.aiReadiness?.score ?? null,
         report: cacheable ? report : null,
       },
       timing,
     );
-    return { status: 200, code: 'OK', response: Response.json({ success: true, report }) };
+    return {
+      status: 200,
+      code: 'OK',
+      response: Response.json({ success: true, report, badge: badgeFor(report) }),
+    };
   } catch (error) {
     // DNS_NOT_FOUND / SSRF_BLOCKED (a redirect to a private address, or robots.txt) first. The
     // scanner already sent requests by now, so these do not refund the scan.
