@@ -120,6 +120,9 @@ test.describe('headers, metadata and static files', () => {
     expect(await robots.text()).toMatch(/User-Agent: \*\s+Allow: \//i);
     const map = await request.get('/sitemap.xml');
     expect(await map.text()).toContain('https://deploylens.app/scan');
+    const favicon = await request.get('/favicon.ico');
+    expect(favicon.status()).toBe(200);
+    expect(favicon.headers()['content-type']).toMatch(/image\/(x-icon|vnd\.microsoft\.icon)/);
     const og = await request.get('/og.png');
     expect(og.status()).toBe(200);
     expect(og.headers()['content-type']).toBe('image/png');
