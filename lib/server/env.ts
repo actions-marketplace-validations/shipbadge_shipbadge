@@ -1,6 +1,7 @@
 import 'server-only';
 import { z } from 'zod';
 import { loadScannerDenylist } from '../scanner/denylist';
+import { DEFAULT_SCAN_DAILY_LIMIT } from '../limits';
 
 /** Positive integer from a string env var; empty or missing falls back to the default. */
 const intFromEnv = (fallback: number, min = 1, max = 1_000_000) =>
@@ -28,7 +29,7 @@ export const scannerEnvSchema = z.object({
   SCAN_HARD_TIMEOUT_MS: intFromEnv(45_000, 1_000, 58_000),
 
   /** Scans one IP may run per day, and requests (including refused ones) per IP per day. */
-  SCAN_DAILY_LIMIT: intFromEnv(3),
+  SCAN_DAILY_LIMIT: intFromEnv(DEFAULT_SCAN_DAILY_LIMIT),
   SCAN_DAILY_REQUEST_CEILING: intFromEnv(30),
   /** Scans per day for a whole IPv4 /24 or IPv6 /48 (several clients behind one network). */
   SCAN_DAILY_LIMIT_WIDE: intFromEnv(30),

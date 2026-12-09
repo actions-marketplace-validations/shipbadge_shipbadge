@@ -3,6 +3,9 @@ import { POST, GET, tokensMatch } from '../app/api/maintenance/route';
 import { setScanDbForTests } from '../lib/server/db';
 import { FakeScanDb, unavailable } from './helpers/fakeScanDb';
 
+// The route also scans the example sites; these tests are about the purge and the token, so no scan runs.
+vi.mock('../lib/server/prewarm', () => ({ prewarmExamples: vi.fn().mockResolvedValue([]) }));
+
 const TOKEN = process.env.MAINTENANCE_TOKEN as string;
 let db: FakeScanDb;
 
@@ -28,6 +31,7 @@ describe('POST /api/maintenance', () => {
     expect(await res.json()).toEqual({
       success: true,
       purged: { abandoned: 0, quota_day: 0, global_day: 0, scan_request: 0, scan_cache: 0 },
+      prewarmed: [],
     });
     expect(db.calls.maintenance).toBe(1);
   });

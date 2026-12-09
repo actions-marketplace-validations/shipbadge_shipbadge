@@ -103,17 +103,17 @@ POST /api/scan {url}
  cache ---------> scan_finish RPC: store report (10 min), release the slot on failure
 ```
 
-| Path                 | Purpose                                                                                      |
-| -------------------- | -------------------------------------------------------------------------------------------- |
-| `app/`               | Pages (`/`, `/scan`, `/bot`, legal pages), `/badge`, and the API routes                      |
-| `app/api/`           | `scan`, `capabilities`, `health`, `maintenance` (daily purge, bearer token)                  |
-| `lib/scanner/`       | The engine: SSRF guard, fetcher, robots, TLS probe, redaction, scoring                       |
-| `lib/scanner/rules/` | One module per rule family (`secrets`, `paths`, `headers`, `backends`, `tls`, `aiReadiness`) |
-| `lib/server/`        | Env validation, Data API client, quota key hashing, burst limiter, badge tokens              |
-| `migrations/`        | Postgres schema, RPCs and grants, applied by deploy                                          |
-| `public/`            | `openapi.json`, `llms.txt`, `llms-full.txt`                                                  |
-| `docs/`              | Cost, parity, quota-check and Agent Toolkit notes                                            |
-| `tests/`, `e2e/`     | Vitest unit and integration tests; Playwright end-to-end tests                               |
+| Path                 | Purpose                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| `app/`               | Pages (`/`, `/scan`, `/bot`, legal pages), `/badge`, and the API routes                         |
+| `app/api/`           | `scan`, `capabilities`, `health`, `maintenance` (daily purge and example prewarm, bearer token) |
+| `lib/scanner/`       | The engine: SSRF guard, fetcher, robots, TLS probe, redaction, scoring                          |
+| `lib/scanner/rules/` | One module per rule family (`secrets`, `paths`, `headers`, `backends`, `tls`, `aiReadiness`)    |
+| `lib/server/`        | Env validation, Data API client, quota key hashing, burst limiter, badge tokens                 |
+| `migrations/`        | Postgres schema, RPCs and grants, applied by deploy                                             |
+| `public/`            | `openapi.json`, `llms.txt`, `llms-full.txt`                                                     |
+| `docs/`              | Cost, parity, quota-check and Agent Toolkit notes                                               |
+| `tests/`, `e2e/`     | Vitest unit and integration tests; Playwright end-to-end tests                                  |
 
 ## Safety model
 
@@ -203,24 +203,42 @@ SDK can find.
 
 Names and defaults only; set secrets with `aws amplifygen3 var set NAME --secret`.
 
-| Variable                                          | Required  | Default          | Description                                                                                       |
-| ------------------------------------------------- | --------- | ---------------- | ------------------------------------------------------------------------------------------------- |
-| `QUOTA_HMAC_KEY`                                  | yes       |                  | Secret, 48+ characters; keys the HMAC of the client IP                                            |
-| `AMPLIFY_BACKEND_URL`                             | for scans |                  | Backend URL of the Data API                                                                       |
-| `MAINTENANCE_TOKEN`                               | no        |                  | Secret, 48+ characters; bearer token for `POST /api/maintenance`. Unset closes that endpoint only |
-| `BADGE_HMAC_KEY`                                  | no        |                  | Secret; signs badge tokens. Unset means no badges                                                 |
-| `SITE_INDEXABLE`                                  | no        | `false`          | `true` at build time lets search engines index the site                                           |
-| `SCANNER_DENYLIST`                                | no        |                  | Comma-separated hostnames or suffixes the scanner refuses                                         |
-| `SCAN_DEADLINE_MS`                                | no        | `18000`          | Whole-scan time budget                                                                            |
-| `SCAN_HARD_TIMEOUT_MS`                            | no        | `45000`          | Hard cap per request (must exceed `SCAN_DEADLINE_MS`)                                             |
-| `SCAN_DAILY_LIMIT`                                | no        | `3`              | Scans per IP per day                                                                              |
-| `SCAN_DAILY_REQUEST_CEILING`                      | no        | `30`             | Requests per IP per day, refused ones included                                                    |
-| `SCAN_DAILY_LIMIT_WIDE`                           | no        | `30`             | Scans per day for a whole /24 (IPv4) or /48 (IPv6)                                                |
-| `SCAN_GLOBAL_DAILY_CAP`                           | no        | `300`            | Scans per UTC day for the whole service                                                           |
-| `SCAN_CACHE_TTL_SEC`                              | no        | `600`            | How long a report is served again without spending a scan                                         |
-| `SCAN_BURST_MAX` / `SCAN_BURST_WINDOW_SEC`        | no        | `6` / `10`       | Per-instance burst limiter                                                                        |
-| `SCAN_MAX_INFLIGHT`                               | no        | `8`              | Concurrent scans per server instance                                                              |
-| `DB_FIRST_CALL_TIMEOUT_MS` / `DB_CALL_TIMEOUT_MS` | no        | `10000` / `5000` | Database call limits (the first call may wake the database)                                       |
+| Variable                                          | Required  | Default          | Description                                                                                         |
+| ------------------------------------------------- | --------- | ---------------- | --------------------------------------------------------------------------------------------------- |
+| `QUOTA_HMAC_KEY`                                  | yes       |                  | Secret, 48+ characters; keys the HMAC of the client IP                                              |
+| `AMPLIFY_BACKEND_URL`                             | for scans |                  | Backend URL of the Data API                                                                         |
+| `MAINTENANCE_TOKEN`                               | no        |                  | Secret, 48+ characters; bearer token for `POST /api/maintenance`. Unset closes that endpoint only   |
+| `BADGE_HMAC_KEY`                                  | no        |                  | Secret; signs badge tokens. Unset means no badges                                                   |
+| `SITE_INDEXABLE`                                  | no        | `false`          | `true` at build time lets search engines index the site                                             |
+| `SCANNER_DENYLIST`                                | no        |                  | Comma-separated hostnames or suffixes the scanner refuses                                           |
+| `SCAN_DEADLINE_MS`                                | no        | `18000`          | Whole-scan time budget                                                                              |
+| `SCAN_HARD_TIMEOUT_MS`                            | no        | `45000`          | Hard cap per request (must exceed `SCAN_DEADLINE_MS`)                                               |
+| `SCAN_DAILY_LIMIT`                                | no        | `3`              | Scans per IP per day. The "N free scans a day" copy follows it (read live from `/api/capabilities`) |
+| `SCAN_DAILY_REQUEST_CEILING`                      | no        | `30`             | Requests per IP per day, refused ones included                                                      |
+| `SCAN_DAILY_LIMIT_WIDE`                           | no        | `30`             | Scans per day for a whole /24 (IPv4) or /48 (IPv6)                                                  |
+| `SCAN_GLOBAL_DAILY_CAP`                           | no        | `300`            | Scans per UTC day for the whole service                                                             |
+| `SCAN_CACHE_TTL_SEC`                              | no        | `600`            | How long a report is served again without spending a scan (the example sites keep 26 hours)         |
+| `SCAN_BURST_MAX` / `SCAN_BURST_WINDOW_SEC`        | no        | `6` / `10`       | Per-instance burst limiter                                                                          |
+| `SCAN_MAX_INFLIGHT`                               | no        | `8`              | Concurrent scans per server instance                                                                |
+| `DB_FIRST_CALL_TIMEOUT_MS` / `DB_CALL_TIMEOUT_MS` | no        | `10000` / `5000` | Database call limits (the first call may wake the database)                                         |
+
+#### Raising the limits for a judging window
+
+The defaults do not change. The owner can raise them on production with environment variables and a
+redeploy, no code change: `aws amplifygen3 var set SCAN_DAILY_LIMIT 10 -e production` (and, if one
+office or school shares a network, `SCAN_DAILY_LIMIT_WIDE`, `SCAN_DAILY_REQUEST_CEILING` and
+`SCAN_GLOBAL_DAILY_CAP`), then `var unset` afterwards. The wide limit must stay at or above the
+per-IP limit to have any effect. The landing and scanner pages read the live per-IP limit from
+`/api/capabilities`, so their "free scans a day" text stays accurate.
+
+#### Example sites are pre-scanned
+
+The four example chips on the scanner (`expired.badssl.com`, `self-signed.badssl.com`,
+`http.badssl.com`, `example.com`) are scanned fresh by the daily `POST /api/maintenance` run and
+stored in the report cache for 26 hours (allowlist and lifetime in `lib/exampleTargets.ts`), so a
+click is a free cache hit. The run uses its own synthetic quota identity, so no visitor's scans are
+spent; it counts toward `SCAN_GLOBAL_DAILY_CAP` (4 scans a day) and it uses the same engine, robots
+rules and SSRF guards as any scan.
 
 ### Scripts
 

@@ -2,8 +2,8 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Box } from '@mui/material';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import { ReportView } from '@/components/ReportView';
 import { CheckRow, ExampleTargetsRow, ScanBar } from '@/components/ScanBar';
 import { AgentsSection } from '@/components/landing/Agents';
 import { SCAN_CHECKS } from '@/lib/ui/content';
@@ -15,7 +15,8 @@ import {
   runFreeQuickScan,
   takeScanHandoff,
 } from '@/lib/ui/scanService';
-import { FREE_SCANS_LABEL, SCAN_FORM_NOTE } from '@/lib/ui/siteConfig';
+import { SCAN_FORM_NOTE } from '@/lib/ui/siteConfig';
+import { useFreeScansLabel } from '@/lib/ui/useFreeScansLabel';
 import type { BadgeInfo, ScanReport, ScanUiError } from '@/lib/ui/types';
 import { SH, TONES } from '@/lib/ui/theme/tokens';
 import { btnGhostSx, btnSmSx, eyebrowSx, wrapSx } from '@/lib/ui/theme/styles';
@@ -29,6 +30,9 @@ function errorAlertSeverity(kind: ScanUiError['kind']): 'error' | 'warning' | 'i
 }
 
 const ALERT_TONE = { error: TONES.crit, warning: TONES.high, info: TONES.low } as const;
+
+/** The report is only needed after a scan finishes, so it stays out of the first load. */
+const ReportView = dynamic(() => import('@/components/ReportView').then((m) => m.ReportView));
 
 const ScanProgress: React.FC<{ url: string }> = ({ url }) => {
   const host = (() => {
@@ -138,6 +142,7 @@ const SearchParamsReader: React.FC<{ onRead: (params: PageParams) => void }> = (
 };
 
 export const ScanClient: React.FC = () => {
+  const freeScans = useFreeScansLabel();
   const [urlInput, setUrlInput] = useState('');
   const [phase, setPhase] = useState<ScanPhase>('idle');
   const [report, setReport] = useState<ScanReport | null>(null);
@@ -273,7 +278,7 @@ export const ScanClient: React.FC = () => {
             busy={phase === 'scanning'}
             placeholder="https://your-app.vercel.app"
           />
-          <CheckRow items={[FREE_SCANS_LABEL, 'No signup', 'Read-only, passive checks']} />
+          <CheckRow items={[freeScans, 'No signup', 'Read-only, passive checks']} />
           <ExampleTargetsRow
             disabled={phase === 'scanning'}
             onSelect={(exampleUrl) => {

@@ -3,13 +3,15 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import { useRouter } from 'next/navigation';
-import { FREE_SCANS_LABEL } from '@/lib/ui/siteConfig';
+
+import { useFreeScansLabel } from '@/lib/ui/useFreeScansLabel';
 import { SH } from '@/lib/ui/theme/tokens';
 import { btnMintSx, h2Sx, wrapSx } from '@/lib/ui/theme/styles';
 import { focusScanInput } from '@/components/ScanBar';
 
 export const FinalCta: React.FC = () => {
   const router = useRouter();
+  const freeScans = useFreeScansLabel();
   return (
     <Box component="section" aria-labelledby="cta-heading" sx={wrapSx}>
       <Box
@@ -30,7 +32,7 @@ export const FinalCta: React.FC = () => {
           Scan it before someone else does.
         </Box>
         <Box component="p" sx={{ color: SH.muted, mt: 0, mb: '26px' }}>
-          {['Free quick scans', FREE_SCANS_LABEL, 'no signup'].filter(Boolean).join(' · ')}
+          {['Free quick scans', freeScans, 'no signup'].filter(Boolean).join(' · ')}
         </Box>
         <Box
           component="button"

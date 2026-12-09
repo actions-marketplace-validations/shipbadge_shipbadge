@@ -1,15 +1,21 @@
 import { SITE_URL } from '../../../lib/site';
+import { scanDailyLimitFromEnv } from '../../../lib/limits';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export function GET() {
+  const dailyScans = scanDailyLimitFromEnv();
   return Response.json({
     name: 'Deploylens Exposure Scanner',
     version: '0.1.0-mvp',
     openapi: `${SITE_URL}/openapi.json`,
     pricing: {
-      freeQuick: { endpoint: 'POST /api/scan', limit: '3 scans per day per IP' },
+      freeQuick: {
+        endpoint: 'POST /api/scan',
+        limit: `${dailyScans} ${dailyScans === 1 ? 'scan' : 'scans'} per day per IP`,
+        dailyScansPerIp: dailyScans,
+      },
     },
     safety: {
       ssrfProtection: true,
