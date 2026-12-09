@@ -1,9 +1,12 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { getMaintenanceToken } from '../../../lib/server/env';
 import { DbUnavailableError, getScanDb } from '../../../lib/server/db';
+import { prewarmExamples, type PrewarmResult } from '../../../lib/server/prewarm';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// The daily run also scans the example sites (lib/server/prewarm.ts); the caller waits up to 60 s.
+export const maxDuration = 60;
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -22,10 +25,12 @@ function unauthorized(): Response {
 }
 
 /**
- * Purge old rows and keep the backend awake (called daily by the keep-alive workflow).
+ * Purge old rows, keep the backend awake and refresh the example sites' cached reports (called
+ * daily by the keep-alive workflow).
  * Bearer MAINTENANCE_TOKEN; any other request is a 401. Never cached.
  */
 export async function POST(request: Request): Promise<Response> {
+  const startedAt = Date.now();
   const token = getMaintenanceToken();
   const header = request.headers.get('authorization') ?? '';
   const match = /^Bearer (.+)$/.exec(header);
@@ -34,7 +39,17 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const counts = await getScanDb().maintenance();
-    return Response.json({ success: true, purged: counts }, { headers: NO_STORE });
+    // A failed prewarm never fails the purge: the endpoint still answers 200 and says what happened.
+    let prewarmed: PrewarmResult[] = [];
+    try {
+      prewarmed = await prewarmExamples(undefined, undefined, { requestStartedAt: startedAt });
+    } catch (error) {
+      console.error(
+        '[maintenance] example prewarm failed:',
+        error instanceof Error ? error.name : 'unknown',
+      );
+    }
+    return Response.json({ success: true, purged: counts, prewarmed }, { headers: NO_STORE });
   } catch (error) {
     console.error(
       '[maintenance] failed:',

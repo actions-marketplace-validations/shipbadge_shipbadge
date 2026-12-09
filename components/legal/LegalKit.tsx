@@ -1,8 +1,6 @@
-'use client';
-
 import React from 'react';
 import { Box } from '@mui/material';
-import NextLink from 'next/link';
+import { SxLink } from '@/components/SxLink';
 import { LAST_UPDATED } from '@/lib/site';
 import { SH } from '@/lib/ui/theme/tokens';
 import { eyebrowSx, inlineCodeSx, wrapSx } from '@/lib/ui/theme/styles';
@@ -70,9 +68,9 @@ export const Pre: React.FC<{ children: string }> = ({ children }) => (
 
 /** Link inside the site. */
 export const L: React.FC<{ to: string; children: React.ReactNode }> = ({ to, children }) => (
-  <Box component={NextLink} href={to} sx={linkSx}>
+  <SxLink href={to} sx={linkSx}>
     {children}
-  </Box>
+  </SxLink>
 );
 
 /** Link to another site. */

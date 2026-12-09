@@ -1,5 +1,6 @@
 import type { PillKind } from '@/components/reportParts';
 import type { Severity } from '@/lib/ui/types';
+import { scansADay } from '@/lib/limits';
 
 /**
  * Static landing-page copy and the labelled sample result. Nothing here is a
@@ -183,8 +184,7 @@ export const FAQ_ITEMS: FaqEntry[] = [
   },
   {
     question: 'What does it cost?',
-    answer:
-      'Nothing. Deploylens is free: no signup, no account and no payment details. Each visitor gets 3 scans a day, and a recent scan of the same site is shown again without using one.',
+    answer: `Nothing. Deploylens is free: no signup, no account and no payment details. Each visitor gets ${scansADay()} by default, and a recent scan of the same site is shown again without using one.`,
   },
   {
     question: 'What does “quantum-safe” mean here?',

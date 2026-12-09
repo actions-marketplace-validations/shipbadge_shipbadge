@@ -5,11 +5,11 @@ import { Box } from '@mui/material';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { INVALID_URL_MESSAGE, normalizeScanUrl, stashScanHandoff } from '@/lib/ui/scanService';
-import { FREE_SCANS_LABEL } from '@/lib/ui/siteConfig';
+import { sectionHref } from '@/lib/ui/siteConfig';
+import { useFreeScansLabel } from '@/lib/ui/useFreeScansLabel';
 import { SH } from '@/lib/ui/theme/tokens';
 import { wrapSx } from '@/lib/ui/theme/styles';
 import { CheckRow, ExampleTargetsRow, ScanBar } from '@/components/ScanBar';
-import { sectionHref } from '@/components/SiteNav';
 
 /** Value tiles under the scan box. Product facts only; no third-party statistics. */
 function proofTiles() {
@@ -21,6 +21,7 @@ function proofTiles() {
 }
 
 export const HeroSection: React.FC = () => {
+  const freeScans = useFreeScansLabel();
   const router = useRouter();
   const [url, setUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -152,7 +153,7 @@ export const HeroSection: React.FC = () => {
             buttonLabel="Scan free →"
             error={error}
           />
-          <CheckRow items={[FREE_SCANS_LABEL, 'No signup', 'Read-only, passive checks']} />
+          <CheckRow items={[freeScans, 'No signup', 'Read-only, passive checks']} />
           <ExampleTargetsRow onSelect={runExample} />
         </Box>
 

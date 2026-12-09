@@ -1,19 +1,17 @@
-'use client';
-
 import React from 'react';
 import { Box } from '@mui/material';
-import NextLink from 'next/link';
+import { SxLink } from '@/components/SxLink';
 import {
   BRAND,
   COMMUNITY_LINKS,
   LEGAL_LINKS,
   SECTION_LINKS,
+  sectionHref,
   type SiteLink,
 } from '@/lib/ui/siteConfig';
 import { SH } from '@/lib/ui/theme/tokens';
 import { wrapSx } from '@/lib/ui/theme/styles';
 import { Logo } from '@/components/Logo';
-import { sectionHref } from '@/components/SiteNav';
 
 /** 44px rows so every footer link meets the touch-target minimum. */
 const linkSx = {
@@ -42,9 +40,9 @@ const Column: React.FC<{ title: string; children: React.ReactNode }> = ({ title,
 const InternalLinks: React.FC<{ links: SiteLink[] }> = ({ links }) => (
   <>
     {links.map((l) => (
-      <Box component={NextLink} key={l.to} href={l.to} sx={linkSx}>
+      <SxLink key={l.to} href={l.to} sx={linkSx}>
         {l.label}
-      </Box>
+      </SxLink>
     ))}
   </>
 );
@@ -64,8 +62,7 @@ export const SiteFooter: React.FC = () => (
     <Box sx={wrapSx}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: '30px', flexWrap: 'wrap' }}>
         <Box sx={{ display: 'grid', gap: '8px', alignContent: 'start', maxWidth: '34ch' }}>
-          <Box
-            component={NextLink}
+          <SxLink
             href="/"
             sx={{
               display: 'flex',
@@ -81,24 +78,24 @@ export const SiteFooter: React.FC = () => (
           >
             <Logo focusDot={false} />
             {BRAND.name}
-          </Box>
+          </SxLink>
           <span>{BRAND.tagline}</span>
         </Box>
         <Column title="Product">
           {SECTION_LINKS.filter((l) => PRODUCT_SECTIONS.has(l.to)).map((l) => (
-            <Box component={NextLink} key={l.to} href={sectionHref(l.to)} sx={linkSx}>
+            <SxLink key={l.to} href={sectionHref(l.to)} sx={linkSx}>
               {l.label}
-            </Box>
+            </SxLink>
           ))}
-          <Box component={NextLink} href="/scan" sx={linkSx}>
+          <SxLink href="/scan" sx={linkSx}>
             Scanner
-          </Box>
+          </SxLink>
           <Box component="a" href="/openapi.json" sx={linkSx}>
             API
           </Box>
-          <Box component={NextLink} href="/bot" sx={linkSx}>
+          <SxLink href="/bot" sx={linkSx}>
             DeploylensBot
-          </Box>
+          </SxLink>
         </Column>
         <Column title="Community">
           {COMMUNITY_LINKS.map((l) => (

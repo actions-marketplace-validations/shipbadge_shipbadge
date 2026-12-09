@@ -12,7 +12,8 @@ OpenAPI 3.1 spec: https://deploylens.app/openapi.json
 
 - Endpoint: `POST https://deploylens.app/api/scan`
 - Body: JSON `{"url": "https://your-app.example"}`
-- Limit: 3 scans per day per IP address. A recent result for the same site's home page may be
+- Limit: 3 scans per day per IP address by default; the live value is in `/api/capabilities`. A recent result for the same site's home page (for the
+  example sites on the scanner, up to 26 hours old) may be
   returned again without using a scan (`"cached": true`).
 - Response: JSON with `success` and a `report` containing a 0-100 score, severity counts, a list
   of findings (each with a remediation) and an `aiReadiness` block with its own 0-100 score.

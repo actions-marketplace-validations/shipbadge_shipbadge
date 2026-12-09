@@ -15,6 +15,7 @@ import { allowBurst } from '../../../lib/server/burst';
 import { DbUnavailableError, getScanDb, type FinishArgs } from '../../../lib/server/db';
 import { logScanRequest, targetHostname } from '../../../lib/server/scanTrail';
 import { mintBadgeToken } from '../../../lib/server/badge';
+import { cacheTtlSecFor, scanCacheKey } from '../../../lib/exampleTargets';
 import { badgeBlockers, type BadgeReportLike } from '../../../lib/badge/eligibility';
 
 export const runtime = 'nodejs';
@@ -145,22 +146,15 @@ const cpuMsSince = (cpuStart: NodeJS.CpuUsage) => {
   return Math.round((cpu.user + cpu.system) / 1000);
 };
 
-/** The scan's report may be served again for the same site only when it is the plain home page. */
-function isCacheable(target: URL): boolean {
-  return (
-    target.protocol === 'https:' &&
-    target.port === '' &&
-    target.pathname === '/' &&
-    target.search === ''
-  );
-}
-
 /** A cached report always names the canonical home page, whatever URL it was asked for. */
 function canonicalReport(report: unknown, target: URL): unknown {
   if (!report || typeof report !== 'object') return report;
   const r = report as { meta?: Record<string, unknown> };
   if (!r.meta || typeof r.meta !== 'object') return report;
-  return { ...r, meta: { ...r.meta, targetUrl: `https://${target.hostname.toLowerCase()}/` } };
+  return {
+    ...r,
+    meta: { ...r.meta, targetUrl: `${target.protocol}//${target.hostname.toLowerCase()}/` },
+  };
 }
 
 /**
@@ -264,19 +258,20 @@ async function handle(
   inFlight += 1;
   try {
     // 5. Quota, in Postgres. Any database failure fails closed.
-    const cacheable = isCacheable(target);
+    const cacheKey = scanCacheKey(target);
+    const cacheable = cacheKey !== null;
     let begin;
     try {
       begin = await getScanDb().begin({
         ipKey,
         wideKey,
         wideLimit: env.SCAN_DAILY_LIMIT_WIDE,
-        host: target.hostname.toLowerCase(),
+        host: cacheKey ?? target.hostname.toLowerCase(),
         mode: 'quick',
         dailyLimit: env.SCAN_DAILY_LIMIT,
         requestCeiling: env.SCAN_DAILY_REQUEST_CEILING,
         globalCap: env.SCAN_GLOBAL_DAILY_CAP,
-        cacheTtlSec: cacheable ? env.SCAN_CACHE_TTL_SEC : 0,
+        cacheTtlSec: cacheable ? cacheTtlSecFor(target, env.SCAN_CACHE_TTL_SEC) : 0,
       });
     } catch (error) {
       if (!(error instanceof DbUnavailableError)) throw error;

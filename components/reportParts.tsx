@@ -1,8 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Box, Tooltip } from '@mui/material';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import { Box } from '@mui/material';
 import type { Severity } from '@/lib/ui/types';
 import { SH, TONES, type SiteTone } from '@/lib/ui/theme/tokens';
 import { inlineCodeSx } from '@/lib/ui/theme/styles';
@@ -365,26 +364,3 @@ export function withInlineCode(text: string): React.ReactNode {
     ),
   );
 }
-
-/** Info icon with a tooltip; keyboard-focusable so the hint is reachable without a mouse. */
-export const InfoTip: React.FC<{ title: string }> = ({ title }) => (
-  <Tooltip title={title}>
-    <Box
-      component="span"
-      tabIndex={0}
-      role="img"
-      aria-label={title}
-      sx={{
-        position: 'relative',
-        display: 'inline-flex',
-        alignItems: 'center',
-        cursor: 'help',
-        borderRadius: '50%',
-        // Invisible 44px hit area around the 12px icon.
-        '&::after': { content: '""', position: 'absolute', inset: '-16px' },
-      }}
-    >
-      <InfoOutlinedIcon sx={{ fontSize: 12, opacity: 0.6, color: SH.muted }} />
-    </Box>
-  </Tooltip>
-);

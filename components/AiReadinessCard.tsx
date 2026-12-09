@@ -2,10 +2,7 @@
 
 import React from 'react';
 import { Box } from '@mui/material';
-import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
-import ErrorOutlinedIcon from '@mui/icons-material/ErrorOutlined';
-import HighlightOffIcon from '@mui/icons-material/HighlightOff';
-import RemoveCircleOutlinedIcon from '@mui/icons-material/RemoveCircleOutlined';
+import { Icon, type IconName } from '@/components/Icon';
 import type {
   AiBotPolicy,
   AiCheckStatus,
@@ -19,13 +16,14 @@ import { BADGE_HEIGHT, badgeLabel, badgeWidth } from '@/lib/badge/svg';
 import { SITE_URL } from '@/lib/site';
 import type { BadgeBlocker } from '@/lib/badge/eligibility';
 import { CopyButton } from '@/components/CopyButton';
-import { InfoTip, ScoreRing, TonePill } from '@/components/reportParts';
+import { InfoTip } from '@/components/InfoTip';
+import { ScoreRing, TonePill } from '@/components/reportParts';
 
-const STATUS: Record<AiCheckStatus, { label: string; tone: SiteTone; Icon: React.ElementType }> = {
-  pass: { label: 'Pass', tone: 'mint', Icon: CheckCircleOutlinedIcon },
-  warn: { label: 'Warn', tone: 'high', Icon: ErrorOutlinedIcon },
-  fail: { label: 'Fail', tone: 'crit', Icon: HighlightOffIcon },
-  'n/a': { label: 'N/A', tone: 'muted', Icon: RemoveCircleOutlinedIcon },
+const STATUS: Record<AiCheckStatus, { label: string; tone: SiteTone; icon: IconName }> = {
+  pass: { label: 'Pass', tone: 'mint', icon: 'checkCircle' },
+  warn: { label: 'Warn', tone: 'high', icon: 'error' },
+  fail: { label: 'Fail', tone: 'crit', icon: 'cancel' },
+  'n/a': { label: 'N/A', tone: 'muted', icon: 'remove' },
 };
 
 const BOT_TONE: Record<AiBotPolicy, SiteTone> = {
@@ -55,7 +53,7 @@ const CheckRow: React.FC<{ check: AiReadinessCheck }> = ({ check }) => {
         border: `1px solid ${SH.line}`,
       }}
     >
-      <st.Icon aria-hidden="true" sx={{ fontSize: 22, color: tone.fg, mt: '1px' }} />
+      <Icon name={st.icon} size={22} color={tone.fg} marginTop="1px" />
       <Box sx={{ minWidth: 0 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
           <Box component="h4" sx={{ m: 0, fontSize: '15px', color: SH.text }}>

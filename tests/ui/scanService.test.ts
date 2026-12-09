@@ -351,6 +351,15 @@ describe('formatCachedAgo', () => {
     expect(formatCachedAgo('2026-12-09T11:59:40.000Z', now)).toBe('less than a minute ago');
   });
 
+  it('switches to hours from 60 minutes and days from 24 hours', () => {
+    expect(formatCachedAgo('2026-12-09T11:01:00.000Z', now)).toBe('59 minutes ago');
+    expect(formatCachedAgo('2026-12-09T11:00:00.000Z', now)).toBe('1 hour ago');
+    expect(formatCachedAgo('2026-12-09T09:30:00.000Z', now)).toBe('2 hours ago');
+    expect(formatCachedAgo('2026-12-08T12:01:00.000Z', now)).toBe('23 hours ago');
+    expect(formatCachedAgo('2026-12-08T12:00:00.000Z', now)).toBe('1 day ago');
+    expect(formatCachedAgo('2026-12-06T12:00:00.000Z', now)).toBe('3 days ago');
+  });
+
   it('is null for a missing or unusable time, and never negative', () => {
     expect(formatCachedAgo(undefined, now)).toBeNull();
     expect(formatCachedAgo('not a date', now)).toBeNull();

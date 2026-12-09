@@ -2,8 +2,8 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Box } from '@mui/material';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import { ReportView } from '@/components/ReportView';
 import { CheckRow, ExampleTargetsRow, ScanBar } from '@/components/ScanBar';
 import { AgentsSection } from '@/components/landing/Agents';
 import { SCAN_CHECKS } from '@/lib/ui/content';
@@ -15,7 +15,8 @@ import {
   runFreeQuickScan,
   takeScanHandoff,
 } from '@/lib/ui/scanService';
-import { FREE_SCANS_LABEL, SCAN_FORM_NOTE } from '@/lib/ui/siteConfig';
+import { SCAN_FORM_NOTE } from '@/lib/ui/siteConfig';
+import { useFreeScansLabel } from '@/lib/ui/useFreeScansLabel';
 import type { BadgeInfo, ScanReport, ScanUiError } from '@/lib/ui/types';
 import { SH, TONES } from '@/lib/ui/theme/tokens';
 import { btnGhostSx, btnSmSx, eyebrowSx, wrapSx } from '@/lib/ui/theme/styles';
@@ -29,6 +30,19 @@ function errorAlertSeverity(kind: ScanUiError['kind']): 'error' | 'warning' | 'i
 }
 
 const ALERT_TONE = { error: TONES.crit, warning: TONES.high, info: TONES.low } as const;
+
+/** The report is only needed after a scan finishes, so it stays out of the first load. */
+const loadReportView = () => import('@/components/ReportView');
+const ReportView = dynamic(() => loadReportView().then((m) => m.ReportView));
+
+/**
+ * Start fetching the report view and the AI-ready card together, so the first result does not wait
+ * for one chunk and then the other. Safe to call repeatedly: the bundler caches both imports.
+ */
+function preloadReportChunks(): void {
+  void loadReportView();
+  void import('@/components/AiReadinessCard');
+}
 
 const ScanProgress: React.FC<{ url: string }> = ({ url }) => {
   const host = (() => {
@@ -138,6 +152,7 @@ const SearchParamsReader: React.FC<{ onRead: (params: PageParams) => void }> = (
 };
 
 export const ScanClient: React.FC = () => {
+  const freeScans = useFreeScansLabel();
   const [urlInput, setUrlInput] = useState('');
   const [phase, setPhase] = useState<ScanPhase>('idle');
   const [report, setReport] = useState<ScanReport | null>(null);
@@ -157,6 +172,7 @@ export const ScanClient: React.FC = () => {
     setBadge(null);
     setUiError(null);
     revealResult.current = true;
+    preloadReportChunks();
     setPhase('done');
   }, [urlInput]);
 
@@ -167,6 +183,7 @@ export const ScanClient: React.FC = () => {
     setCachedAgo(null);
     setBadge(null);
     setPhase('scanning');
+    preloadReportChunks();
     const result = await runFreeQuickScan(target);
     if (result.ok) {
       setReport(result.report);
@@ -202,19 +219,28 @@ export const ScanClient: React.FC = () => {
     void Promise.resolve().then(() => scan(handedOver));
   }, [scan]);
 
-  // After a new result renders, bring it into view and move focus to its heading.
+  // After a new result renders, bring it into view and move focus to its heading. The report view
+  // loads on demand, so its heading may not exist yet when this runs: wait for it to appear.
   useEffect(() => {
     if (phase !== 'done' || !report || !revealResult.current) return;
-    revealResult.current = false;
     const node = resultRef.current;
     if (!node) return;
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    node.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-    const heading = node.querySelector<HTMLElement>('#dl-report-heading');
-    if (heading) {
+    const reveal = (): boolean => {
+      const heading = node.querySelector<HTMLElement>('#dl-report-heading');
+      if (!heading) return false;
+      revealResult.current = false;
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      node.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
-    }
+      return true;
+    };
+    if (reveal()) return;
+    const observer = new MutationObserver(() => {
+      if (reveal()) observer.disconnect();
+    });
+    observer.observe(node, { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [phase, report]);
 
   const severity = uiError ? errorAlertSeverity(uiError.kind) : 'info';
@@ -273,7 +299,7 @@ export const ScanClient: React.FC = () => {
             busy={phase === 'scanning'}
             placeholder="https://your-app.vercel.app"
           />
-          <CheckRow items={[FREE_SCANS_LABEL, 'No signup', 'Read-only, passive checks']} />
+          <CheckRow items={[freeScans, 'No signup', 'Read-only, passive checks']} />
           <ExampleTargetsRow
             disabled={phase === 'scanning'}
             onSelect={(exampleUrl) => {

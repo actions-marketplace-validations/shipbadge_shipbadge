@@ -41,6 +41,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   images: { unoptimized: true },
   poweredByHeader: false,
+  // Import only the MUI modules a page uses (Next already does this for @mui/material; stated here so it stays).
+  experimental: { optimizePackageImports: ['@mui/material'] },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
