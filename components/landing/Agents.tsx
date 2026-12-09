@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import { SITE_URL } from '@/lib/site';
+import { scansADay } from '@/lib/limits';
 import { SH } from '@/lib/ui/theme/tokens';
 import { eyebrowSx, h2Sx, subSx } from '@/lib/ui/theme/styles';
 import { WindowDots } from '@/components/reportParts';
@@ -36,7 +37,7 @@ function codeLines(apiBase: string): Line[] {
       ['p', '  -d '],
       ['s', `'{"url":"https://staging.your-app.com"}'`],
     ],
-    [['c', '# 3 scans a day per IP, so keep it to pre-deploy checks']],
+    [['c', `# ${scansADay()} per IP by default, so keep it to pre-deploy checks`]],
     [],
     [['c', '# 2. Read the JSON; block the deploy if the score is too low']],
     [
@@ -203,7 +204,7 @@ export const AgentsSection: React.FC = () => {
             <Box component="code" sx={{ fontFamily: SH.mono, fontSize: '12.5px' }}>
               POST /api/scan
             </Box>{' '}
-            with <code>{'{"url": …}'}</code>, limited to 3 scans a day per IP address.
+            with <code>{'{"url": …}'}</code>, limited to {scansADay()} per IP address by default.
           </Pillar>
           <Pillar icon="{}" title="Structured JSON">
             Score, severity counts and a fix per finding, ready for the agent to act on.

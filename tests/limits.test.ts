@@ -37,6 +37,9 @@ describe('free-scan limit copy follows SCAN_DAILY_LIMIT', () => {
       limit: '3 scans per day per IP',
       dailyScansPerIp: 3,
     });
+    expect((await capabilities()).headers.get('cache-control')).toBe(
+      'public, s-maxage=300, stale-while-revalidate=86400',
+    );
     vi.stubEnv('SCAN_DAILY_LIMIT', '20');
     expect(getScannerEnv().SCAN_DAILY_LIMIT).toBe(20);
     expect((await capabilities().json()).pricing.freeQuick).toMatchObject({

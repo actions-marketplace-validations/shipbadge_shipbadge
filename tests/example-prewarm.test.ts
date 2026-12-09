@@ -1,10 +1,11 @@
 /** Example-chip prewarm: the daily maintenance run stores fresh reports so a chip click is a free cache hit. */
+import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callScan, resetQuota, uniqueSite } from './helpers/scanRoute';
 import type { FakeScanDb } from './helpers/fakeScanDb';
 import { setScanDbForTests } from '../lib/server/db';
 import { getScannerEnv } from '../lib/server/env';
-import { prewarmExamples } from '../lib/server/prewarm';
+import { MAINTENANCE_BUDGET_MS, prewarmExamples } from '../lib/server/prewarm';
 import { hmacQuotaKey } from '../lib/server/quotaKey';
 import { SsrfBlockedError } from '../lib/scanner/ssrf';
 import {
@@ -177,9 +178,94 @@ describe('prewarmExamples', () => {
     expect(m.runScan).toHaveBeenCalledTimes(2);
   });
 
+  it('the prewarm identity is capped at 12 scans a day however often maintenance runs', async () => {
+    const outcomes: string[][] = [];
+    for (let i = 0; i < 5; i++) {
+      outcomes.push((await prewarmExamples(getScannerEnv(), db)).map((r) => r.outcome));
+    }
+    expect(
+      outcomes
+        .slice(0, 3)
+        .flat()
+        .every((o) => o === 'cached'),
+    ).toBe(true);
+    expect(
+      outcomes
+        .slice(3)
+        .flat()
+        .every((o) => o === 'skipped'),
+    ).toBe(true);
+    expect(m.runScan).toHaveBeenCalledTimes(12);
+    expect(db.globalScans).toBe(12);
+    // The visible cause is the identity's own limit, not the service-wide cap.
+    expect(db.calls.begin.every((b) => b.dailyLimit === 12 && b.wideLimit === 12)).toBe(true);
+  });
+
+  it('through the endpoint too: a fourth maintenance call the same day scans nothing', async () => {
+    const token = process.env.MAINTENANCE_TOKEN as string;
+    const call = () =>
+      maintenancePost(
+        new Request('http://localhost/api/maintenance', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}` },
+        }),
+      );
+    for (let i = 0; i < 3; i++) await call();
+    expect(m.runScan).toHaveBeenCalledTimes(12);
+    const fourth = await (await call()).json();
+    expect(fourth.prewarmed.every((r: { outcome: string }) => r.outcome === 'skipped')).toBe(true);
+    expect(m.runScan).toHaveBeenCalledTimes(12);
+  });
+
+  it('answers within the budget when a scan hangs, marking it TIMEOUT and keeping the others', async () => {
+    vi.useFakeTimers();
+    try {
+      m.runScan.mockImplementation((u: string) =>
+        u.includes('self-signed') ? new Promise(() => {}) : Promise.resolve(reportFor(u)),
+      );
+      const run = prewarmExamples(getScannerEnv(), db, { totalBudgetMs: 20_000 });
+      await vi.advanceTimersByTimeAsync(20_000);
+      const results = await run;
+      expect(Object.fromEntries(results.map((r) => [r.host, r.code]))).toEqual({
+        'expired.badssl.com': 'OK',
+        'self-signed.badssl.com': 'TIMEOUT',
+        'http.badssl.com': 'OK',
+        'example.com': 'OK',
+      });
+      expect(db.cache.size).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts the time the purge already took: with too little left it scans nothing', async () => {
+    const slowPurge = Date.now() - (MAINTENANCE_BUDGET_MS - 1000);
+    const results = await prewarmExamples(getScannerEnv(), db, { requestStartedAt: slowPurge });
+    expect(results.every((r) => r.outcome === 'skipped' && r.code === 'NO_TIME')).toBe(true);
+    expect(db.calls.begin).toHaveLength(0);
+    expect(m.runScan).not.toHaveBeenCalled();
+  });
+
   it('uses the same target validation as the scan route', async () => {
     await prewarmExamples(getScannerEnv(), db);
     expect(m.validate).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('badges and the http example', () => {
+  it('a perfect-score http example gets no badge, while the same scores over https do', async () => {
+    vi.stubEnv('BADGE_HMAC_KEY', randomBytes(48).toString('base64url'));
+    m.runScan.mockImplementation(async (u: string) => ({
+      ...reportFor(u, 100),
+      aiReadiness: { score: 100, checks: [], bots: {} },
+    }));
+    await prewarmExamples(getScannerEnv(), db);
+    const http = await callScan({ url: 'http://http.badssl.com/' });
+    expect(http.body.cached).toBe(true);
+    expect(http.body.badge).toBeUndefined();
+    const https = await callScan({ url: 'https://example.com/' });
+    expect(https.body.cached).toBe(true);
+    expect(https.body.badge).toBeDefined();
   });
 });
 

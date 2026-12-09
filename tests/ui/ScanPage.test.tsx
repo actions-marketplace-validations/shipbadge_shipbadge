@@ -141,6 +141,28 @@ describe('ScanClient (the /scan page)', () => {
     }
   });
 
+  it('words a cached example scan as refreshed daily, not as a recent scan of the user', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-09T12:00:00.000Z'));
+    try {
+      runScan.mockResolvedValue({
+        ok: true,
+        report: buildMockScanReport('https://example.com/'),
+        cached: true,
+        cachedAt: '2026-12-08T10:00:00.000Z',
+      });
+      renderPage();
+      startScan('example.com');
+
+      const note = await screen.findByTestId('cached-note');
+      expect(note).toHaveTextContent('Example scan, refreshed daily.');
+      expect(note).toHaveTextContent('Last refreshed 1 day ago');
+      expect(note).not.toHaveTextContent('recent scan');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('scrolls a new result into view and focuses its heading, but not on the initial ?demo=1 load', async () => {
     const scrollIntoView = vi.fn();
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {

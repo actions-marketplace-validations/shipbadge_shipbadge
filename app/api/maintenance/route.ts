@@ -30,6 +30,7 @@ function unauthorized(): Response {
  * Bearer MAINTENANCE_TOKEN; any other request is a 401. Never cached.
  */
 export async function POST(request: Request): Promise<Response> {
+  const startedAt = Date.now();
   const token = getMaintenanceToken();
   const header = request.headers.get('authorization') ?? '';
   const match = /^Bearer (.+)$/.exec(header);
@@ -41,7 +42,7 @@ export async function POST(request: Request): Promise<Response> {
     // A failed prewarm never fails the purge: the endpoint still answers 200 and says what happened.
     let prewarmed: PrewarmResult[] = [];
     try {
-      prewarmed = await prewarmExamples();
+      prewarmed = await prewarmExamples(undefined, undefined, { requestStartedAt: startedAt });
     } catch (error) {
       console.error(
         '[maintenance] example prewarm failed:',

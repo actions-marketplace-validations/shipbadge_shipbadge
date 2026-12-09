@@ -17,11 +17,19 @@ import { hmacQuotaKey } from './quotaKey';
  */
 
 const PREWARM_IDENTITY = 'maintenance|example-prewarm';
-/** The synthetic identity may scan every example once per run, and then some for re-runs. */
-const PREWARM_DAILY_LIMIT = 100;
+/**
+ * The synthetic identity's own daily cap: three full runs of the four examples. Repeated calls to
+ * the maintenance endpoint therefore cannot keep spending the service-wide scans.
+ */
+const PREWARM_DAILY_LIMIT = 12;
 const PREWARM_REQUEST_CEILING = 1000;
-/** The whole prewarm must leave the maintenance request (60 s at the caller) time to answer. */
-const PREWARM_BUDGET_MS = 40_000;
+/**
+ * The whole maintenance request (purge and prewarm) must answer within this, counted from the
+ * request start, so it stays under the caller's 60 s limit even when the purge was slow.
+ */
+export const MAINTENANCE_BUDGET_MS = 50_000;
+/** Below this much time left there is no point starting a scan. */
+const MIN_PREWARM_MS = 5_000;
 
 export interface PrewarmResult {
   host: string;
@@ -95,12 +103,22 @@ async function prewarmOne(
 export async function prewarmExamples(
   env: ScannerEnv = getScannerEnv(),
   db: ScanDb = getScanDb(),
+  opts: { requestStartedAt?: number; totalBudgetMs?: number } = {},
 ): Promise<PrewarmResult[]> {
+  const { requestStartedAt = Date.now(), totalBudgetMs = MAINTENANCE_BUDGET_MS } = opts;
+  const remainingMs = totalBudgetMs - (Date.now() - requestStartedAt);
+  if (remainingMs < MIN_PREWARM_MS) {
+    return EXAMPLE_SCAN_URLS.map((url) => ({
+      host: new URL(url).hostname,
+      outcome: 'skipped' as const,
+      code: 'NO_TIME',
+    }));
+  }
   const keys = {
     ipKey: hmacQuotaKey(env.QUOTA_HMAC_KEY, PREWARM_IDENTITY),
     wideKey: hmacQuotaKey(env.QUOTA_HMAC_KEY, `wide|${PREWARM_IDENTITY}`),
   };
-  const budgetMs = Math.min(PREWARM_BUDGET_MS, env.SCAN_HARD_TIMEOUT_MS);
+  const budgetMs = Math.min(remainingMs, env.SCAN_HARD_TIMEOUT_MS);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => resolve('timeout'), budgetMs);

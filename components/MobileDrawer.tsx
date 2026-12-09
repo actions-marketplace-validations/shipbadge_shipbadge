@@ -6,6 +6,7 @@ import { Icon } from '@/components/Icon';
 import NextLink from 'next/link';
 import { BRAND, SECTION_LINKS, sectionHref } from '@/lib/ui/siteConfig';
 import { SH } from '@/lib/ui/theme/tokens';
+import { focusRingSx } from '@/lib/ui/theme/styles';
 import { iconButtonSx, navLinkSx } from '@/components/navStyles';
 
 /** The slide-out menu. Split from SiteNav so the drawer code only loads when the menu is first used. */
@@ -43,6 +44,7 @@ export default function MobileDrawer({ onClose: close }: { onClose: () => void }
             px: 3,
             py: 2,
             backgroundImage: 'none',
+            ...focusRingSx,
           },
         },
       }}

@@ -15,6 +15,11 @@ export function scanDailyLimitFromEnv(
   return Number.isInteger(n) && n >= 1 && n <= 1_000_000 ? n : DEFAULT_SCAN_DAILY_LIMIT;
 }
 
+/** "3 scans a day", "1 scan a day". */
+export function scansADay(limit: number = DEFAULT_SCAN_DAILY_LIMIT): string {
+  return `${limit} ${limit === 1 ? 'scan' : 'scans'} a day`;
+}
+
 /** "3 free scans a day", "1 free scan a day". */
 export function freeScansLabel(limit: number = DEFAULT_SCAN_DAILY_LIMIT): string {
   return `${limit} free ${limit === 1 ? 'scan' : 'scans'} a day`;
