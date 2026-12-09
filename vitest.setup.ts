@@ -33,6 +33,18 @@ vi.mock('node:dns/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:dns/promises') & { default: object }>();
   const fail = () =>
     Promise.reject(Object.assign(new Error('test: DNS disabled'), { code: 'ESERVFAIL' }));
-  const patched = { resolveTxt: fail, resolveMx: fail, resolveCaa: fail };
+  // The scan creates its own Resolver (timeout, one try, cancel); it fails the same way.
+  class FailingResolver {
+    resolveTxt = fail;
+    resolveMx = fail;
+    resolveCaa = fail;
+    cancel() {}
+  }
+  const patched = {
+    resolveTxt: fail,
+    resolveMx: fail,
+    resolveCaa: fail,
+    Resolver: FailingResolver,
+  };
   return { ...actual, ...patched, default: { ...actual.default, ...patched } };
 });

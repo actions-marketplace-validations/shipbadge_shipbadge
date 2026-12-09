@@ -34,7 +34,8 @@ export const SEVERITY_PENALTY: Readonly<Record<ScanFinding['severity'], number>>
 /**
  * Notes that say "this is fine" (or are advice only) and cost nothing: an http:// address that
  * upgrades to https (the https site is what was scored), a public client identifier that is not a
- * secret, a published security.txt, and the SPF note for a domain with no MX.
+ * secret, a published security.txt, the SPF note for a domain with no MX, and a missing CAA record
+ * (optional hardening).
  */
 export const NO_PENALTY_RULES: ReadonlySet<string> = new Set([
   'tls.http_redirects_to_https',
@@ -42,6 +43,8 @@ export const NO_PENALTY_RULES: ReadonlySet<string> = new Set([
   // Neutral notes: a published security.txt, and advice for a domain that receives no mail.
   'info.security_txt_present',
   'dns.spf_no_mail',
+  // Optional hardening, not a weakness.
+  'dns.caa_missing',
 ]);
 
 /** 100 minus a fixed penalty per finding, then capped by any certificate trust failure; 0-100. */

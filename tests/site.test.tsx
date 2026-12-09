@@ -231,6 +231,13 @@ describe('OpenAPI spec and LLM docs', () => {
     expect(body.checks.tls).toBeDefined();
   });
 
+  it('the capabilities endpoint advertises quick mode only for the passive web checks', async () => {
+    const { GET } = await import('@/app/api/capabilities/route');
+    const body = await GET().json();
+    expect(body.checks.passiveWeb.modes).toEqual(['quick']);
+    expect(body.checks.passiveWeb.extraRequestsQuick).toBe(0);
+  });
+
   it('the capabilities endpoint points to the spec', async () => {
     const { GET } = await import('@/app/api/capabilities/route');
     const body = await GET().json();

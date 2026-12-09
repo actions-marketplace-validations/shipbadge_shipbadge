@@ -6,7 +6,12 @@ import { CheckList, FactList, Toc } from '@/components/methodology/MethodologyPa
 import { CONTACT_URL } from '@/lib/site';
 import { CHECK_GROUPS } from '@/lib/scanner/checkCatalog';
 import { SEVERITY_PENALTY, TRUST_SCORE_CAPS, NO_PENALTY_RULES } from '@/lib/scanner/scoring';
-import { AI_LABELS, AI_WEIGHTS, AI_QUICK_MAX_PROBES } from '@/lib/scanner/rules/aiReadiness';
+import {
+  AI_LABELS,
+  AI_PATHS,
+  AI_WEIGHTS,
+  AI_QUICK_MAX_PROBES,
+} from '@/lib/scanner/rules/aiReadiness';
 import { BADGE_MIN_SCORE } from '@/lib/badge/eligibility';
 import { BADGE_TTL_SEC } from '@/lib/server/badge';
 import { scoreToGrade, gradeLabel, type ExposureGrade } from '@/lib/ui/grade';
@@ -72,9 +77,12 @@ export default function MethodologyPage() {
       <section id="score" aria-label="Security score (0 to 100)">
         <H2>Security score (0 to 100)</H2>
         <P>
-          The score starts at 100 and loses a fixed penalty for each finding. Higher is safer. Each
-          check reports at most one finding per kind, so a site with many similar problems is not
-          punished once per item.
+          The score starts at 100 and loses a fixed penalty for each finding. Higher is safer. How
+          many findings a check can raise depends on the check: leaked secrets give one finding per
+          distinct value per location, deep scans give one finding per exposed source map, and every
+          other check gives at most one finding per kind (for example one for all session cookies,
+          one for all mixed-content scripts), so a site with many similar problems is not punished
+          once per item.
         </P>
         <FactList
           label="Penalty per finding by severity"
@@ -132,9 +140,10 @@ export default function MethodologyPage() {
         />
         <P gapTop>
           A quick scan sends at most {AI_QUICK_MAX_PROBES} extra GET requests for these checks (
-          <Code>/llms.txt</Code>, the sitemap, <Code>/openapi.json</Code>,{' '}
-          <Code>/.well-known/mcp.json</Code>). Blocking AI crawlers in robots.txt is a valid choice
-          and is never a failure.
+          <Code>{AI_PATHS.llms[0]}</Code>, the sitemap (from robots.txt, else{' '}
+          <Code>{AI_PATHS.sitemapDefault}</Code>), <Code>{AI_PATHS.apiSchemaQuick[0]}</Code>,{' '}
+          <Code>{AI_PATHS.agentQuick[0]}</Code>). Blocking AI crawlers in robots.txt is a valid
+          choice and is never a failure.
         </P>
       </section>
 

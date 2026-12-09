@@ -195,3 +195,41 @@ describe('engine: security.txt budget', () => {
     expect(r.findings.some((f) => f.ruleId === 'info.security_txt_present')).toBe(true);
   });
 });
+
+describe('engine: deep scan order', () => {
+  it('requests security.txt after the AI-readiness probes, so it cannot starve them', async () => {
+    h.routes.set(`${ORIGIN}/.well-known/security.txt`, { status: 200, body: 'Contact: x\n' });
+    await scan({ mode: 'deep' });
+    const at = (suffix: string) => h.calls.findIndex((u) => u.endsWith(suffix));
+    const sec = at('/.well-known/security.txt');
+    expect(sec).toBeGreaterThan(-1);
+    for (const ai of ['/llms.txt', '/openapi.json', '/.well-known/mcp.json']) {
+      expect(at(ai), ai).toBeGreaterThan(-1);
+      expect(at(ai), ai).toBeLessThan(sec);
+    }
+  });
+});
+
+describe('engine: page-level checks share one tag walk and the response headers', () => {
+  it('a CSP upgrade-insecure-requests meta tag skips mixed images but a form stays', async () => {
+    home(
+      '<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests"><img src="http://i.test/a.png"><form action="http://f.test/"></form>',
+    );
+    const r = await scan();
+    expect(ruleIds(r)).toContain('mixed.form_action');
+    expect(ruleIds(r)).not.toContain('mixed.passive');
+    expect(r.findings.find((f) => f.ruleId === 'mixed.form_action')?.severity).toBe('low');
+  });
+
+  it('a relative script resolves against <base href> for SRI', async () => {
+    home('<base href="https://cdn.other.test/lib/"><script src="a.js"></script>');
+    expect(ruleIds(await scan())).toContain('sri.missing');
+  });
+
+  it('CAA missing does not change the score', async () => {
+    const withCaa = await scan();
+    const noCaa = await scan({ dnsResolver: { ...goodDns, resolveCaa: async () => [] } });
+    expect(noCaa.findings.some((f) => f.ruleId === 'dns.caa_missing')).toBe(true);
+    expect(noCaa.summary.score).toBe(withCaa.summary.score);
+  });
+});

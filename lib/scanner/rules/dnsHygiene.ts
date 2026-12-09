@@ -22,14 +22,24 @@ export interface DnsResolver {
   resolveTxt(name: string): Promise<string[][]>;
   resolveMx(name: string): Promise<MxRecord[]>;
   resolveCaa(name: string): Promise<unknown[]>;
+  /** Abort lookups still in flight; called when the deadline passes. */
+  cancel?(): void;
 }
 
-/** The system resolver (`node:dns/promises`). These lookups never touch the scanned site. */
-export const systemDnsResolver: DnsResolver = {
-  resolveTxt: (n) => dns.resolveTxt(n),
-  resolveMx: (n) => dns.resolveMx(n),
-  resolveCaa: (n) => dns.resolveCaa(n),
-};
+/**
+ * A dedicated system resolver for one scan: one try per lookup, the given timeout, and `cancel()`
+ * to drop lookups still in flight when the deadline passes. These lookups never touch the scanned
+ * site.
+ */
+export function createSystemDnsResolver(timeoutMs: number = DNS_LOOKUP_TIMEOUT_MS): DnsResolver {
+  const r = new dns.Resolver({ timeout: Math.max(1, Math.floor(timeoutMs)), tries: 1 });
+  return {
+    resolveTxt: (n) => r.resolveTxt(n),
+    resolveMx: (n) => r.resolveMx(n),
+    resolveCaa: (n) => r.resolveCaa(n),
+    cancel: () => r.cancel(),
+  };
+}
 
 type Lookup<T> = { state: 'ok'; value: T } | { state: 'absent' } | { state: 'unknown' };
 
@@ -41,16 +51,24 @@ const ABSENT_CODES = new Set(['ENODATA', 'ENOTFOUND', 'NXDOMAIN']);
  * refused query or any other error is `unknown`, and an unknown answer never produces a finding
  * (we do not call a record missing when we could not find out).
  */
-async function lookup<T>(run: () => Promise<T>, timeoutMs: number): Promise<Lookup<T>> {
+async function lookup<T>(
+  run: () => Promise<T>,
+  timeoutMs: number,
+  cancel?: () => void,
+): Promise<Lookup<T>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const value = await Promise.race([
       run(),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(Object.assign(new Error('DNS lookup timed out'), { code: 'ETIMEOUT' })),
-          timeoutMs,
-        );
+        timer = setTimeout(() => {
+          reject(Object.assign(new Error('DNS lookup timed out'), { code: 'ETIMEOUT' }));
+          try {
+            cancel?.(); // stop the query itself rather than leave it running after the deadline
+          } catch {
+            /* nothing left to cancel */
+          }
+        }, timeoutMs);
       }),
     ]);
     return { state: 'ok', value };
@@ -114,7 +132,7 @@ function finding(
  * - `_dmarc.<domain>` missing, or `p=none` (monitor only): low.
  * - SPF missing: low, only when the domain has MX records. With no MX the domain receives no mail;
  *   an info note says a domain that sends no mail should publish `v=spf1 -all`.
- * - CAA missing: info (CAA is optional hardening for certificate issuance).
+ * - CAA missing: info, and costs no score (CAA is optional hardening for certificate issuance).
  * CAA and SPF are read at the registrable domain; CAA technically climbs from the host upward, so
  * a CAA set only on a subdomain is not seen (it is reported as missing at the apex).
  */
@@ -126,12 +144,13 @@ export async function analyzeDnsHygiene(
   const info = domainInfo(hostname);
   if (info.sharedHosting || !info.registrable || timeoutMs <= 0) return [];
   const domain = info.registrable;
+  const cancel = resolver.cancel ? () => resolver.cancel?.() : undefined;
 
   const [dmarc, mx, txt, caa] = await Promise.all([
-    lookup(() => resolver.resolveTxt(`_dmarc.${domain}`), timeoutMs),
-    lookup(() => resolver.resolveMx(domain), timeoutMs),
-    lookup(() => resolver.resolveTxt(domain), timeoutMs),
-    lookup(() => resolver.resolveCaa(domain), timeoutMs),
+    lookup(() => resolver.resolveTxt(`_dmarc.${domain}`), timeoutMs, cancel),
+    lookup(() => resolver.resolveMx(domain), timeoutMs, cancel),
+    lookup(() => resolver.resolveTxt(domain), timeoutMs, cancel),
+    lookup(() => resolver.resolveCaa(domain), timeoutMs, cancel),
   ]);
   const findings: ScanFinding[] = [];
 

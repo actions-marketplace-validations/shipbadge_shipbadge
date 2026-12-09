@@ -6,6 +6,9 @@ const SOURCE_MAP_COMMENT_RE = /(?:\/\/|\/\*)[#@]\s*sourceMappingURL=([^\s*'"]+)/
 
 export const MAX_SOURCE_MAP_REFERENCES_PER_FILE = 3;
 
+/** Severity of a publicly readable source map (deep scans); the methodology page reads it too. */
+export const SOURCE_MAP_SEVERITY = 'high' as const;
+
 /** Absolute http(s) URLs of source maps referenced from `body` (data: URLs and junk are skipped). */
 export function extractSourceMapUrls(body: string, baseUrl: string): string[] {
   const urls: string[] = [];

@@ -1,10 +1,13 @@
 import type { Severity } from './types';
-import { SECURITY_HEADERS } from './rules/headers';
-import { SENSITIVE_PATH_PROBES } from './rules/paths';
+import { SECURITY_HEADERS, CORS_SEVERITY, NOT_HTTPS_SEVERITY } from './rules/headers';
+import { SECRET_NOTE_RULES, SECRET_RULES } from './rules/secrets';
+import { BACKEND_SEVERITY } from './rules/backends';
+import { QUICK_PATH_PROBES, SENSITIVE_PATH_PROBES } from './rules/paths';
 import { COOKIE_RULES } from './rules/cookies';
 import { MIXED_CONTENT_RULES } from './rules/mixedContent';
 import { SRI_RULE, SRI_EXEMPT_HOSTS } from './rules/sri';
 import { DNS_RULES } from './rules/dnsHygiene';
+import { SOURCE_MAP_SEVERITY } from './sourceMaps';
 import { SECURITY_TXT_RULE, SECURITY_TXT_PATH } from './rules/securityTxt';
 
 /**
@@ -34,6 +37,13 @@ export interface CatalogGroup {
   checks: CatalogCheck[];
 }
 
+const SEVERITY_ORDER: readonly Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
+
+/** The distinct severities of the provider-key patterns, for example "critical or high". */
+const SECRET_PATTERN_SEVERITIES = SEVERITY_ORDER.filter((s) =>
+  SECRET_RULES.some((r) => r.severity === s),
+).join(' or ');
+
 const headerWhy: Record<string, string> = {
   'content-security-policy':
     'A CSP limits where scripts can load from, which contains the damage of a cross-site scripting bug.',
@@ -56,24 +66,24 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         name: 'Secrets in pages, scripts and source maps',
         looksFor:
           'Provider key formats (cloud, payment, AI, git hosting, chat), private key blocks and credential-shaped strings in the home page, up to a few linked scripts and any source maps.',
-        severity: 'critical or high',
+        severity: SECRET_PATTERN_SEVERITIES,
         why: 'Anyone who can load the page can copy the key and use it as you.',
         source: 'script',
       },
       {
-        id: 'secret.browser_config_key',
+        id: SECRET_NOTE_RULES.browserConfigKey.ruleId,
         name: 'Key in browser config that is probably public',
         looksFor: 'A key-like value in client configuration that providers document as public.',
-        severity: 'low',
+        severity: SECRET_NOTE_RULES.browserConfigKey.severity,
         why: 'Probably fine, but worth confirming it is restricted to your domain.',
         source: 'script',
       },
       {
-        id: 'secret.public_client_identifier',
+        id: SECRET_NOTE_RULES.publicIdentifier.ruleId,
         name: 'Public client identifier',
         looksFor:
           'Identifiers meant to be public, such as a Supabase anon key or a Firebase web key.',
-        severity: 'info',
+        severity: SECRET_NOTE_RULES.publicIdentifier.severity,
         why: 'Reported as a note so you can check that data rules protect what the key can reach. No score cost.',
         source: 'script',
       },
@@ -84,13 +94,13 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         severity: p.severity,
         why: p.remediation,
         source: 'probe' as const,
-        deepOnly: !['/.env', '/.git/HEAD', '/health'].includes(p.path),
+        deepOnly: !QUICK_PATH_PROBES.includes(p.path),
       })),
       {
         id: 'source_map',
         name: 'Source map publicly accessible',
         looksFor: 'A .map file next to a script that returns the original source.',
-        severity: 'high',
+        severity: SOURCE_MAP_SEVERITY,
         why: 'Source maps can expose original source and embedded secrets.',
         source: 'probe',
         deepOnly: true,
@@ -100,7 +110,7 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         name: 'Backend signals (Supabase, Firebase)',
         looksFor:
           'A Supabase URL and anon key, or a Firebase web key, in the page; deep scans also ask the Supabase REST endpoint whether anonymous reads return rows.',
-        severity: 'info to high',
+        severity: `${BACKEND_SEVERITY.signal}, ${BACKEND_SEVERITY.rlsResponded} or ${BACKEND_SEVERITY.rlsRows}`,
         why: 'An anon key is fine only when row level security is on; without it the whole table is public.',
         source: 'probe',
       },
@@ -122,16 +132,17 @@ export const CHECK_GROUPS: CatalogGroup[] = [
       {
         id: 'cors.wildcard',
         name: 'Permissive CORS',
-        looksFor: 'Access-Control-Allow-Origin: *, and the wildcard combined with credentials.',
-        severity: 'low (high with credentials)',
-        why: 'Any origin can read the response; with credentials that exposes logged-in data.',
+        looksFor:
+          'Access-Control-Allow-Origin: *, and the wildcard sent together with Access-Control-Allow-Credentials: true.',
+        severity: `${CORS_SEVERITY.wildcard} (${CORS_SEVERITY.wildcardWithCredentials} with credentials)`,
+        why: 'With * any website can read the response in a browser, so only public data belongs behind it. Browsers refuse to honour * on a credentialed request, so the combination is a broken CORS setup rather than a working leak; it is rated high because the usual workaround, echoing back any Origin, is unsafe. Use an explicit origin allowlist.',
         source: 'page',
       },
       {
         id: COOKIE_RULES.session.ruleId,
         name: 'Session cookies missing flags',
         looksFor:
-          'Set-Cookie headers for session-like names (sid, session, token, auth, jwt, login and similar) that lack Secure (on https), HttpOnly or SameSite. Cookie values are never read into the report; names only.',
+          'Set-Cookie headers for session-like names (sid, session, sess, auth, jwt, access_token, refresh_token, remember, __Host-/__Secure- prefixed and similar) that lack Secure (on https), HttpOnly or SameSite. Cookies being deleted (Max-Age=0, an Expires in the past, value "deleted") are ignored. Cookie values are never read into the report; names only.',
         severity: COOKIE_RULES.session.severity,
         why: 'Secure keeps the cookie off plain HTTP, HttpOnly hides it from page scripts, SameSite limits cross-site requests.',
         source: 'page',
@@ -141,7 +152,7 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         name: 'Other cookies missing Secure or SameSite',
         looksFor: 'Any other cookie without Secure (on https) or an explicit SameSite.',
         severity: COOKIE_RULES.other.severity,
-        why: 'Weaker exposure than a session cookie, but the same flags are cheap to add. HttpOnly is not required for these because scripts often read them on purpose.',
+        why: 'Weaker exposure than a session cookie, but the same flags are cheap to add. HttpOnly is not required for these because scripts often read them on purpose; CSRF/XSRF token cookies must stay readable, so they only need Secure and SameSite.',
         source: 'page',
       },
     ],
@@ -155,7 +166,7 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         id: MIXED_CONTENT_RULES.active.ruleId,
         name: 'Mixed content: scripts, styles and frames',
         looksFor:
-          'On an https page, script, stylesheet, iframe, embed or object loaded from http://.',
+          'On an https page, script, stylesheet, iframe, embed or object loaded from http://. Skipped when the page sets upgrade-insecure-requests in its Content-Security-Policy header or meta tag.',
         severity: MIXED_CONTENT_RULES.active.severity,
         why: 'Active content over HTTP can be rewritten by anyone on the network, and browsers block it.',
         source: 'page',
@@ -163,15 +174,17 @@ export const CHECK_GROUPS: CatalogGroup[] = [
       {
         id: MIXED_CONTENT_RULES.form.ruleId,
         name: 'Form posts to http://',
-        looksFor: 'A form whose action is a plain http:// address on an https page.',
-        severity: MIXED_CONTENT_RULES.form.severity,
+        looksFor:
+          'A form whose action is a plain http:// address on an https page. Rated low instead of medium when the page sets upgrade-insecure-requests, which does not upgrade every form post.',
+        severity: `${MIXED_CONTENT_RULES.form.severity} (low with upgrade-insecure-requests)`,
         why: 'What the visitor types is sent unencrypted.',
         source: 'page',
       },
       {
         id: MIXED_CONTENT_RULES.passive.ruleId,
         name: 'Mixed content: images and media',
-        looksFor: 'On an https page, img, audio or video loaded from http://.',
+        looksFor:
+          'On an https page, img, audio or video loaded from http://. Skipped when the page sets upgrade-insecure-requests.',
         severity: MIXED_CONTENT_RULES.passive.severity,
         why: 'Passive content is less dangerous but can be swapped, and it triggers browser warnings.',
         source: 'page',
@@ -179,7 +192,7 @@ export const CHECK_GROUPS: CatalogGroup[] = [
       {
         id: SRI_RULE.ruleId,
         name: 'Third-party scripts without Subresource Integrity',
-        looksFor: `A script src on another site (different registrable domain) with no integrity attribute. Skipped: same-site hosts, the site's own asset domain (githubassets.com for github.com) and vendors that must be loaded unpinned (${SRI_EXEMPT_HOSTS.length} well-known hosts such as tag managers and payment widgets).`,
+        looksFor: `A script src on another site (different registrable domain) with no integrity attribute. Skipped: same-site hosts, the site's own asset domain (the site's name plus an asset word such as assets, static or cdn: githubassets.com for github.com; never on shared hosting names such as myshopify.com) and vendors that must be loaded unpinned (${SRI_EXEMPT_HOSTS.length} well-known hosts such as tag managers and payment widgets).`,
         severity: SRI_RULE.severity,
         why: 'If the third-party host is compromised, its code runs on your page. A hash makes the browser refuse a changed file.',
         source: 'page',
@@ -230,7 +243,7 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         name: 'No CAA record',
         looksFor: 'No CAA record at the domain.',
         severity: DNS_RULES.caaMissing.severity,
-        why: 'CAA limits which certificate authorities may issue for the domain. Optional hardening.',
+        why: 'CAA limits which certificate authorities may issue for the domain. Optional hardening; costs no score.',
         source: 'dns',
       },
     ],
@@ -245,7 +258,7 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         id: 'tls.https',
         name: 'Site not served over HTTPS',
         looksFor: 'The scanned URL is plain http:// and does not end on https.',
-        severity: 'high',
+        severity: NOT_HTTPS_SEVERITY,
         why: 'Everything, including logins, travels in the clear.',
         source: 'tls',
       },
@@ -254,7 +267,7 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         name: 'Certificate trust failures',
         looksFor:
           'Expired, untrusted (self-signed or unknown issuer), not yet valid, or wrong hostname.',
-        severity: 'critical to medium',
+        severity: 'critical or high',
         why: 'Browsers show a full-page warning. These also cap the score (see the scoring section).',
         source: 'tls',
       },
@@ -280,7 +293,7 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         name: 'Certificate expiry, lifetime and key',
         looksFor:
           'Days until expiry, lifetime against the CA/B Forum schedule, and key type and size (RSA under 2048 bits is high).',
-        severity: 'critical to info',
+        severity: 'critical, high, medium, low or info',
         why: 'Expiry causes outages, shrinking lifetimes make manual renewal unworkable, and weak keys can be broken.',
         source: 'tls',
       },
@@ -289,7 +302,8 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         name: 'Chrome distrust of P-256 CA keys',
         looksFor:
           'A CA in the chain with an ECDSA P-256 key, which Chrome distrusts from March 15, 2027.',
-        severity: 'high (if the certificate outlives the cutoff) or low',
+        severity:
+          'high (if the certificate outlives the cutoff), low, or info when it could not be checked',
         why: 'Certificates chaining to those CAs stop working in Chrome after the cutoff.',
         source: 'tls',
       },

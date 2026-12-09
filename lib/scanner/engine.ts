@@ -9,8 +9,14 @@ import {
 } from './fetcher';
 import { validateScanTarget, SsrfBlockedError } from './ssrf';
 import { scanTextForSecrets } from './rules/secrets';
-import { SENSITIVE_PATH_PROBES, evaluatePathProbe, looksLikeHtml } from './rules/paths';
 import {
+  QUICK_PATH_PROBES,
+  SENSITIVE_PATH_PROBES,
+  evaluatePathProbe,
+  looksLikeHtml,
+} from './rules/paths';
+import {
+  SOURCE_MAP_SEVERITY,
   conventionalMapUrl,
   extractSourceMapUrls,
   isSourceMapUrl,
@@ -20,7 +26,12 @@ import { analyzeSecurityHeaders } from './rules/headers';
 import { analyzeCookies } from './rules/cookies';
 import { analyzeMixedContent } from './rules/mixedContent';
 import { analyzeSri } from './rules/sri';
-import { DNS_LOOKUP_TIMEOUT_MS, analyzeDnsHygiene, systemDnsResolver } from './rules/dnsHygiene';
+import { extractTags, PAGE_TAG_NAMES } from './rules/htmlTags';
+import {
+  DNS_LOOKUP_TIMEOUT_MS,
+  analyzeDnsHygiene,
+  createSystemDnsResolver,
+} from './rules/dnsHygiene';
 import { SECURITY_TXT_PATH, evaluateSecurityTxt } from './rules/securityTxt';
 import { runAiReadiness } from './rules/aiReadiness';
 import { recallRobotsText } from './robotsText';
@@ -236,7 +247,7 @@ function fetchTargetPage(
 }
 
 /** Info finding for an http:// target that ended up on https (the https page is what was scored). */
-function httpsRedirectFinding(requested: URL, finalUrl: string): ScanFinding {
+export function httpsRedirectFinding(requested: URL, finalUrl: string): ScanFinding {
   return {
     id: randomUUID(),
     severity: 'info',
@@ -413,8 +424,10 @@ export async function runExposureScan(
   findings.push(...scanTextForSecrets(main.bodyText, main.url));
   // Passive checks on the response already fetched: no extra request to the target.
   findings.push(...analyzeCookies(main.headers, main.url, isHttps));
-  findings.push(...analyzeMixedContent(main.bodyText, main.url, isHttps));
-  findings.push(...analyzeSri(main.bodyText, main.url));
+  // The page is walked once; mixed content and SRI share the tag list.
+  const pageTags = extractTags(main.bodyText, PAGE_TAG_NAMES);
+  findings.push(...analyzeMixedContent(pageTags, main.url, isHttps, main.headers));
+  findings.push(...analyzeSri(pageTags, main.url));
 
   // Email/DNS hygiene: DNS lookups only (never the target), in parallel with everything below,
   // bounded by the scan budget. A failed or slow lookup yields no finding.
@@ -423,7 +436,7 @@ export async function runExposureScan(
     dnsTimeoutMs >= MIN_STEP_MS
       ? analyzeDnsHygiene(
           finalUrl.hostname,
-          options.dnsResolver ?? systemDnsResolver,
+          options.dnsResolver ?? createSystemDnsResolver(dnsTimeoutMs),
           dnsTimeoutMs,
         ).catch(() => [])
       : Promise.resolve([]);
@@ -507,7 +520,7 @@ export async function runExposureScan(
       ) {
         findings.push({
           id: randomUUID(),
-          severity: 'high',
+          severity: SOURCE_MAP_SEVERITY,
           category: 'exposed_path',
           title: 'Source map publicly accessible',
           description: 'Source maps can reveal original source and embedded secrets.',
@@ -528,7 +541,7 @@ export async function runExposureScan(
     mode === 'deep'
       ? SENSITIVE_PATH_PROBES
       : // Quick scan: only high-signal paths
-        SENSITIVE_PATH_PROBES.filter((p) => ['/.env', '/.git/HEAD', '/health'].includes(p.path));
+        SENSITIVE_PATH_PROBES.filter((p) => QUICK_PATH_PROBES.includes(p.path));
   for (const probe of probes) {
     if (pagesFetched - jsMapsFetched >= maxPages) break;
     const probeUrl = new URL(probe.path, probeOrigin).toString();
@@ -553,25 +566,6 @@ export async function runExposureScan(
     }
   }
 
-  // Deep mode only: note a published security.txt. Quick mode never requests it (0 extra GETs).
-  // One GET on top of the page budget (like the AI probes), so busy pages still get it.
-  let securityTxtProbes = 0;
-  if (mode === 'deep') {
-    try {
-      const res = await budgetedFetch(new URL(SECURITY_TXT_PATH, probeOrigin).toString(), {
-        maxBytes: 16_000,
-        maxRedirects: 1,
-      });
-      if (res) {
-        securityTxtProbes = 1;
-        const note = evaluateSecurityTxt(res.status, res.bodyText, res.url, res.contentType);
-        if (note) findings.push(note);
-      }
-    } catch {
-      /* ignore */
-    }
-  }
-
   // AI-readiness ("agent exposure"): reuses the robots.txt and home page already fetched. Quick
   // mode adds at most AI_QUICK_MAX_PROBES GETs, all through budgetedFetch (pinned safeFetch).
   // Its security findings (llms.txt leaks, schema and manifest exposure) join `findings`; its score
@@ -589,6 +583,25 @@ export async function runExposureScan(
     },
   });
   findings.push(...ai.findings);
+
+  // Deep mode only: note a published security.txt. Quick mode never requests it (0 extra GETs).
+  // Runs after the AI-readiness probes so a slow /.well-known/ can never starve them.
+  let securityTxtProbes = 0;
+  if (mode === 'deep') {
+    try {
+      const res = await budgetedFetch(new URL(SECURITY_TXT_PATH, probeOrigin).toString(), {
+        maxBytes: 16_000,
+        maxRedirects: 1,
+      });
+      if (res) {
+        securityTxtProbes = 1;
+        const note = evaluateSecurityTxt(res.status, res.bodyText, res.url, res.contentType);
+        if (note) findings.push(note);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
 
   if (mode === 'deep' && backend.supabaseUrl && backend.supabaseAnonKey) {
     if (budget.remaining() < MIN_STEP_MS) {

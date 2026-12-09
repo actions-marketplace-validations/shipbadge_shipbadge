@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   analyzeDnsHygiene,
+  createSystemDnsResolver,
   type DnsResolver,
   type MxRecord,
 } from '../lib/scanner/rules/dnsHygiene';
@@ -164,5 +165,46 @@ describe('analyzeDnsHygiene', () => {
       expect(await analyzeDnsHygiene(host, resolver({}, calls))).toEqual([]);
       expect(calls).toEqual([]);
     }
+  });
+});
+
+describe('deadline handling', () => {
+  it('cancels the resolver when the deadline passes', async () => {
+    const cancel = vi.fn();
+    const hang: DnsResolver = {
+      resolveTxt: () => new Promise(() => {}),
+      resolveMx: () => new Promise(() => {}),
+      resolveCaa: () => new Promise(() => {}),
+      cancel,
+    };
+    expect(await analyzeDnsHygiene('example.com', hang, 50)).toEqual([]);
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('does not cancel when every lookup answers in time', async () => {
+    const cancel = vi.fn();
+    const r = { ...resolver(GOOD), cancel };
+    await analyzeDnsHygiene('example.com', r);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('a cancel() that throws cannot break the scan', async () => {
+    const hang: DnsResolver = {
+      resolveTxt: () => new Promise(() => {}),
+      resolveMx: () => new Promise(() => {}),
+      resolveCaa: () => new Promise(() => {}),
+      cancel: () => {
+        throw new Error('boom');
+      },
+    };
+    expect(await analyzeDnsHygiene('example.com', hang, 30)).toEqual([]);
+  });
+
+  it('the system resolver is a dedicated Resolver with cancel (no network in tests)', async () => {
+    const r = createSystemDnsResolver(200);
+    expect(typeof r.cancel).toBe('function');
+    expect(() => r.cancel?.()).not.toThrow();
+    // The test setup makes every lookup fail like a SERVFAIL, which is "unknown": no finding.
+    expect(await analyzeDnsHygiene('example.com', r, 200)).toEqual([]);
   });
 });

@@ -26,6 +26,12 @@ export interface SecretRule {
   publicIdentifier?: (match: SecretMatch) => PublicVerdict | null;
 }
 
+/** Rule ids and severities of the two "probably public" notes; the methodology page reads them. */
+export const SECRET_NOTE_RULES = {
+  publicIdentifier: { ruleId: 'secret.public_client_identifier', severity: 'info' },
+  browserConfigKey: { ruleId: 'secret.browser_config_key', severity: 'low' },
+} as const;
+
 export interface PublicVerdict {
   severity: 'info' | 'low';
   /** What the value is, e.g. 'Alchemy API key (public RPC key)'. */
@@ -378,9 +384,9 @@ function browserKeyFinding(
   if (verdict.severity === 'info') {
     return {
       id: randomUUID(),
-      severity: 'info',
+      severity: SECRET_NOTE_RULES.publicIdentifier.severity,
       category: 'info_disclosure',
-      ruleId: 'secret.public_client_identifier',
+      ruleId: SECRET_NOTE_RULES.publicIdentifier.ruleId,
       title: 'Public client identifier (not a secret)',
       description: `${verdict.label}: a public client identifier, not a secret. It is meant to ship in browser code, so it is not counted as a leaked key.`,
       evidence,
@@ -391,9 +397,9 @@ function browserKeyFinding(
   }
   return {
     id: randomUUID(),
-    severity: 'low',
+    severity: SECRET_NOTE_RULES.browserConfigKey.severity,
     category: 'secret',
-    ruleId: 'secret.browser_config_key',
+    ruleId: SECRET_NOTE_RULES.browserConfigKey.ruleId,
     title: 'API key shipped in browser config (probably public)',
     description: `${verdict.label}. Keys shipped this way are usually meant for browsers (for example a first-party API gateway or usage-plan key), so it is not rated as a leaked secret. Check what it unlocks.`,
     evidence,

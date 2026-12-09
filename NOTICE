@@ -2,3 +2,7 @@ Deploylens
 Copyright 2026 Deploylens contributors
 
 This product is licensed under the Apache License, Version 2.0.
+
+lib/scanner/publicSuffixData.ts contains a trimmed snapshot of the Public Suffix List
+(https://publicsuffix.org), which is available under the Mozilla Public License 2.0
+(https://mozilla.org/MPL/2.0/).

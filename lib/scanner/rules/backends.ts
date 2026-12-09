@@ -3,6 +3,13 @@ import { randomUUID } from 'node:crypto';
 import type { ScanFinding } from '../types';
 import { scanTextForSecrets } from './secrets';
 
+/** Severities of the backend findings, read by the methodology page. */
+export const BACKEND_SEVERITY = {
+  signal: 'info',
+  rlsRows: 'high',
+  rlsResponded: 'medium',
+} as const;
+
 export interface BackendSignals {
   supabaseUrl?: string;
   supabaseAnonKey?: string;
@@ -44,7 +51,7 @@ export function findingsFromBackendSignals(signals: BackendSignals, source: stri
   if (signals.supabaseAnonKey) {
     findings.push({
       id: randomUUID(),
-      severity: 'info',
+      severity: BACKEND_SEVERITY.signal,
       category: 'misconfig',
       title: 'Supabase anon key in client bundle',
       description:
@@ -64,7 +71,7 @@ export function findingsFromBackendSignals(signals: BackendSignals, source: stri
   if (signals.firebaseApiKey) {
     findings.push({
       id: randomUUID(),
-      severity: 'info',
+      severity: BACKEND_SEVERITY.signal,
       category: 'misconfig',
       title: 'Firebase web API key in client',
       description:
@@ -118,7 +125,7 @@ export async function probeSupabaseRls(
     if (res.status === 200 && count !== null && count > 0) {
       return {
         id: randomUUID(),
-        severity: 'high',
+        severity: BACKEND_SEVERITY.rlsRows,
         category: 'misconfig',
         title: 'Supabase REST may expose rows without RLS',
         description:
@@ -136,7 +143,7 @@ export async function probeSupabaseRls(
     if (res.status === 200 && !contentRange) {
       return {
         id: randomUUID(),
-        severity: 'medium',
+        severity: BACKEND_SEVERITY.rlsResponded,
         category: 'misconfig',
         title: 'Supabase REST responded to anonymous probe',
         description: 'REST endpoint accepted the anon key; verify RLS policies manually.',

@@ -112,36 +112,36 @@ export interface FactRow {
 
 /** Label and value pairs as a definition list that wraps on narrow screens (no table, no scroll). */
 export const FactList: React.FC<{ rows: FactRow[]; label: string }> = ({ rows, label }) => (
-  <Box
-    component="dl"
-    aria-label={label}
-    sx={{
-      m: 0,
-      mt: '12px',
-      display: 'grid',
-      gap: '8px',
-      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
-    }}
-  >
-    {rows.map((r) => (
-      <Box
-        key={r.label}
-        sx={{
-          p: '10px 14px',
-          borderRadius: '12px',
-          background: SH.surface,
-          border: `1px solid ${SH.line}`,
-          minWidth: 0,
-        }}
-      >
-        <Box component="dt" sx={{ fontSize: '13px', color: SH.muted, overflowWrap: 'anywhere' }}>
-          {r.label}
+  <Box role="group" aria-label={label} sx={{ mt: '12px' }}>
+    <Box
+      component="dl"
+      sx={{
+        m: 0,
+        display: 'grid',
+        gap: '8px',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+      }}
+    >
+      {rows.map((r) => (
+        <Box
+          key={r.label}
+          sx={{
+            p: '10px 14px',
+            borderRadius: '12px',
+            background: SH.surface,
+            border: `1px solid ${SH.line}`,
+            minWidth: 0,
+          }}
+        >
+          <Box component="dt" sx={{ fontSize: '13px', color: SH.muted, overflowWrap: 'anywhere' }}>
+            {r.label}
+          </Box>
+          <Box component="dd" sx={{ m: 0, fontSize: '20px', fontWeight: 750, color: SH.text }}>
+            {r.value}
+          </Box>
         </Box>
-        <Box component="dd" sx={{ m: 0, fontSize: '20px', fontWeight: 750, color: SH.text }}>
-          {r.value}
-        </Box>
-      </Box>
-    ))}
+      ))}
+    </Box>
   </Box>
 );
 

@@ -8,10 +8,10 @@ import sitemap from '@/app/sitemap';
 import { SITE_URL } from '@/lib/site';
 import { CHECK_GROUPS } from '@/lib/scanner/checkCatalog';
 import { NO_PENALTY_RULES, SEVERITY_PENALTY, TRUST_SCORE_CAPS } from '@/lib/scanner/scoring';
-import { AI_WEIGHTS, AI_LABELS } from '@/lib/scanner/rules/aiReadiness';
+import { AI_PATHS, AI_WEIGHTS, AI_LABELS } from '@/lib/scanner/rules/aiReadiness';
 import { BADGE_MIN_SCORE } from '@/lib/badge/eligibility';
 import { BADGE_TTL_SEC } from '@/lib/server/badge';
-import { SENSITIVE_PATH_PROBES } from '@/lib/scanner/rules/paths';
+import { QUICK_PATH_PROBES, SENSITIVE_PATH_PROBES } from '@/lib/scanner/rules/paths';
 import { SECURITY_HEADERS } from '@/lib/scanner/rules/headers';
 import { analyzeCookies } from '@/lib/scanner/rules/cookies';
 import { analyzeMixedContent } from '@/lib/scanner/rules/mixedContent';
@@ -69,6 +69,33 @@ describe('/methodology page: numbers come from the scanner code', () => {
     for (const h of SECURITY_HEADERS) expect(ids).toContain(`header.${h.name}`);
   });
 
+  it('describes per-check finding counts accurately and uses AI_PATHS for the quick probes', () => {
+    expect(text).toMatch(/one finding per distinct value per location/);
+    expect(text).toMatch(/one finding per exposed source map/);
+    expect(text).toMatch(/every other check gives at most one finding per kind/);
+    expect(text).not.toMatch(/Each check reports at most one finding per kind/);
+    for (const p of [
+      AI_PATHS.llms[0],
+      AI_PATHS.sitemapDefault,
+      AI_PATHS.apiSchemaQuick[0],
+      AI_PATHS.agentQuick[0],
+    ]) {
+      expect(text).toContain(p);
+    }
+  });
+
+  it('weights and score caps are in labelled groups, not a dl with its own aria-label', () => {
+    expect(html).not.toMatch(/<dl[^>]*aria-label/);
+    expect(html).toMatch(/role="group"[^>]*aria-label="Penalty per finding by severity"/);
+  });
+
+  it('shares the quick path list with the engine and marks the rest deep only', () => {
+    for (const p of SENSITIVE_PATH_PROBES) {
+      const entry = CHECK_GROUPS.flatMap((g) => g.checks).find((c) => c.id === `path.${p.path}`);
+      expect(Boolean(entry?.deepOnly), p.path).toBe(!QUICK_PATH_PROBES.includes(p.path));
+    }
+  });
+
   it('marks quick-mode checks vs deep-only and DNS checks', () => {
     const deep = CHECK_GROUPS.flatMap((g) => g.checks).filter((c) => c.deepOnly);
     expect(deep.map((c) => c.id)).toContain('info.security_txt_present');
@@ -117,7 +144,9 @@ describe('catalog matches what the rules really report (no drift)', () => {
       expect(f.ruleId, f.title).toBeDefined();
       const entry = catalog.get(f.ruleId!);
       expect(entry, f.ruleId).toBeDefined();
-      expect(entry!.severity, f.ruleId).toBe(f.severity);
+      expect(String(entry!.severity).match(/critical|high|medium|low|info/g), f.ruleId).toContain(
+        f.severity,
+      );
       expect(['critical', 'high']).not.toContain(f.severity);
     }
     for (const id of catalog.keys()) {

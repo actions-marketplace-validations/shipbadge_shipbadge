@@ -1,76 +1,39 @@
 /**
- * A small, dependency-free guess at the "registrable domain" (the part of a hostname a site owner
- * actually registers and controls DNS for). It is NOT the full Public Suffix List: `psl` and
- * `tldts` are not direct dependencies and the list is large. Instead:
- *   - a short table of common multi-label public suffixes (co.uk, com.au, ...) is handled, and
- *   - a short table of shared-hosting suffixes (vercel.app, amplifyapp.com, github.io, ...) is
- *     recognised, because the owner of `my-app.vercel.app` cannot publish DNS records for it.
- * Anything else is treated as `<label>.<last label>`. The email/DNS checks skip shared-hosting
- * hostnames and only ever query the registrable domain, so a wrong guess costs a missing or an
- * extra note, never a request to the target.
+ * A small, dependency-free "registrable domain" (the part of a hostname a site owner actually
+ * registers and controls DNS for), built on a vendored, trimmed snapshot of the Public Suffix List
+ * (publicSuffixData.ts: ICANN and private sections, rules of at most three labels). `psl` and
+ * `tldts` are not direct dependencies. On top of the list:
+ *   - hosting platforms the list does not carry (or carries only per region) are added in
+ *     EXTRA_SHARED_HOSTING_SUFFIXES, because the owner of `my-app.vercel.app` or `x.hf.space`
+ *     cannot publish DNS records for it and shares the suffix with strangers;
+ *   - `amazonaws.com` is "opaque": every hostname there (buckets, API gateways, load balancers,
+ *     regional S3 endpoints) belongs to some tenant, so each full hostname is its own site.
+ * A host under a private-section or extra suffix is `sharedHosting`: the DNS checks skip it, and
+ * two different tenants (`foo.myshopify.com`, `bar.myshopify.com`) are never the same site.
+ * Anything the list does not know is treated as `<label>.<last label>`. A wrong guess costs a
+ * missing or an extra note, never a request to the target.
  */
-
-/** Public suffixes with two labels that sites commonly register under. */
-const MULTI_LABEL_SUFFIXES: ReadonlySet<string> = new Set([
-  'co.uk',
-  'org.uk',
-  'ac.uk',
-  'gov.uk',
-  'me.uk',
-  'ltd.uk',
-  'plc.uk',
-  'com.au',
-  'net.au',
-  'org.au',
-  'edu.au',
-  'gov.au',
-  'co.nz',
-  'org.nz',
-  'net.nz',
-  'co.jp',
-  'ne.jp',
-  'or.jp',
-  'ac.jp',
-  'co.kr',
-  'or.kr',
-  'co.in',
-  'net.in',
-  'org.in',
-  'co.za',
-  'org.za',
-  'com.br',
-  'net.br',
-  'org.br',
-  'com.mx',
-  'com.ar',
-  'com.co',
-  'com.pe',
-  'com.cn',
-  'net.cn',
-  'org.cn',
-  'com.hk',
-  'com.tw',
-  'com.sg',
-  'com.my',
-  'com.ph',
-  'com.vn',
-  'com.tr',
-  'com.ua',
-  'com.pl',
-  'co.il',
-  'co.id',
-  'co.th',
-  'com.eg',
-  'com.sa',
-  'com.ng',
-  'co.ke',
-]);
+import { ICANN_SUFFIX_RULES, PRIVATE_SUFFIX_RULES } from './publicSuffixData';
 
 /**
  * Shared-hosting and app-platform suffixes: every customer gets a subdomain and cannot set DNS
- * records for the suffix. The registrable domain under these is `<label>.<suffix>`.
+ * records for the suffix. The registrable domain under these is `<label>.<suffix>`. Most are also
+ * in the list's private section; these are the ones that are missing there or added on purpose.
  */
-const SHARED_HOSTING_SUFFIXES: readonly string[] = [
+const EXTRA_SHARED_HOSTING_SUFFIXES: readonly string[] = [
+  'on.aws',
+  'b-cdn.net',
+  'wordpress.com',
+  'bolt.new',
+  'hf.space',
+  'streamlit.app',
+  'myshopify.com',
+  'notion.site',
+  'azureedge.net',
+  'blogspot.com',
+  'stackblitz.io',
+  'railway.app',
+  'glitch.me',
   'amplifyapp.com',
   'amplify.app',
   'vercel.app',
@@ -118,6 +81,47 @@ const SHARED_HOSTING_SUFFIXES: readonly string[] = [
   'csb.app',
 ];
 
+/** Suffixes under which every full hostname is a separate tenant (no useful shared parent). */
+const OPAQUE_SUFFIXES: readonly string[] = ['amazonaws.com', 'amazonaws.com.cn'];
+
+interface RuleSet {
+  normal: Set<string>;
+  wildcard: Set<string>;
+  exception: Set<string>;
+}
+
+function parseRules(text: string, into: RuleSet): void {
+  for (const line of text.split('\n')) {
+    const r = line.trim();
+    if (!r) continue;
+    if (r.startsWith('!')) into.exception.add(r.slice(1));
+    else if (r.startsWith('*.')) into.wildcard.add(r.slice(2));
+    else into.normal.add(r);
+  }
+}
+
+const ICANN: RuleSet = { normal: new Set(), wildcard: new Set(), exception: new Set() };
+const PRIVATE: RuleSet = { normal: new Set(), wildcard: new Set(), exception: new Set() };
+parseRules(ICANN_SUFFIX_RULES, ICANN);
+parseRules(PRIVATE_SUFFIX_RULES, PRIVATE);
+for (const s of EXTRA_SHARED_HOSTING_SUFFIXES) PRIVATE.normal.add(s);
+
+/** Number of trailing labels of `labels` that form the public suffix under `rules` (0 = no match). */
+function suffixLength(labels: readonly string[], rules: RuleSet): number {
+  let best = 0;
+  for (let k = 1; k <= Math.min(labels.length, 4); k++) {
+    const candidate = labels.slice(-k).join('.');
+    if (rules.exception.has(candidate)) return k - 1;
+    if (
+      rules.normal.has(candidate) ||
+      (k >= 2 && rules.wildcard.has(labels.slice(-(k - 1)).join('.')))
+    ) {
+      best = k;
+    }
+  }
+  return best;
+}
+
 const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
 export interface DomainInfo {
@@ -138,23 +142,18 @@ export function domainInfo(hostname: string): DomainInfo {
   const labels = host.split('.');
   if (labels.length < 2) return { host, registrable: null, sharedHosting: false };
 
-  for (const suffix of SHARED_HOSTING_SUFFIXES) {
+  for (const suffix of OPAQUE_SUFFIXES) {
     if (host === suffix) return { host, registrable: null, sharedHosting: true };
-    if (host.endsWith(`.${suffix}`)) {
-      const rest = host.slice(0, -(suffix.length + 1)).split('.');
-      return { host, registrable: `${rest[rest.length - 1]}.${suffix}`, sharedHosting: true };
-    }
+    if (host.endsWith(`.${suffix}`)) return { host, registrable: host, sharedHosting: true };
   }
 
-  const lastTwo = labels.slice(-2).join('.');
-  if (MULTI_LABEL_SUFFIXES.has(lastTwo)) {
-    return {
-      host,
-      registrable: labels.length >= 3 ? labels.slice(-3).join('.') : null,
-      sharedHosting: false,
-    };
-  }
-  return { host, registrable: lastTwo, sharedHosting: false };
+  // The longest rule wins across both sections; a private rule marks shared hosting.
+  const priv = suffixLength(labels, PRIVATE);
+  const icann = suffixLength(labels, ICANN);
+  const shared = priv > 0 && priv >= icann;
+  const n = Math.max(priv, icann, 1); // the implicit "*" rule: the last label
+  if (labels.length <= n) return { host, registrable: null, sharedHosting: shared };
+  return { host, registrable: labels.slice(-(n + 1)).join('.'), sharedHosting: shared };
 }
 
 /** Registrable domain of a hostname, or null (IP literal, single label, bare public suffix). */
