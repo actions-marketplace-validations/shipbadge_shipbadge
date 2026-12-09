@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+
+# secrets and local state
+.env*
+!.env.example
+.secrets/
+amplify.local.json
+
+# Amplify build output
+.amplify/

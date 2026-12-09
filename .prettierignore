@@ -1,0 +1,5 @@
+.next
+.amplify
+node_modules
+package-lock.json
+migrations
