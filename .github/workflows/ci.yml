@@ -71,7 +71,7 @@ jobs:
           PUSH_AFTER: ${{ github.sha }}
         run: |
           # Allowlist, not denylist: every author and committer must be the project identity or
-          # GitHub itself, and every email a GitHub noreply address.
+          # GitHub itself, and every email the project address (or GitHub's noreply).
           if [ "$EVENT" = "pull_request" ]; then
             range="origin/main..$PR_HEAD"
           elif [ -n "$PUSH_BEFORE" ] && ! echo "$PUSH_BEFORE" | grep -Eq '^0+$'; then
@@ -82,25 +82,25 @@ jobs:
           echo "checking commits in $range"
           status=0
           mail_ok() {
-            echo "$1" | grep -Eq '^([0-9]+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com$|^noreply@github\.com$'
+            echo "$1" | grep -Eq '^dev@deploylens\.app$|^noreply@github\.com$'
           }
           while IFS='|' read -r sha an ae cn ce; do
             for name in "$an" "$cn"; do
               case "$name" in
-                deploylens|GitHub) ;;
+                Deploylens|GitHub) ;;
                 *) echo "::error::commit $sha has a name that is not allowlisted"; status=1 ;;
               esac
             done
             for mail in "$ae" "$ce"; do
-              mail_ok "$mail" || { echo "::error::commit $sha has an email that is not a GitHub noreply address"; status=1; }
+              mail_ok "$mail" || { echo "::error::commit $sha has an email that is not the project address or a GitHub noreply address"; status=1; }
             done
             # Trailers (Co-authored-by, Signed-off-by) are identities too. Allowed: the project
-            # identity or GitHub on a GitHub noreply address, and the assistant's own noreply trailer.
+            # identity or GitHub on an allowlisted address, and the assistant's own noreply trailer.
             while IFS= read -r trailer; do
               [ -z "$trailer" ] && continue
               tname=$(echo "$trailer" | sed -E 's/^[^:]*:[[:space:]]*(.*)<.*$/\1/' | sed -E 's/[[:space:]]+$//')
               tmail=$(echo "$trailer" | sed -E 's/^.*<(.*)>.*$/\1/')
-              if mail_ok "$tmail" && { [ "$tname" = "deploylens" ] || [ "$tname" = "GitHub" ]; }; then continue; fi
+              if mail_ok "$tmail" && { [ "$tname" = "Deploylens" ] || [ "$tname" = "GitHub" ]; }; then continue; fi
               if [ "$tmail" = "noreply@anthropic.com" ] && echo "$tname" | grep -Eq '^Claude [A-Za-z0-9. ]+$'; then continue; fi
               echo "::error::commit $sha has a trailer identity that is not allowlisted"; status=1
             done < <(git show -s --format=%B "$sha" | grep -iE '^(co-authored-by|signed-off-by):' || true)
