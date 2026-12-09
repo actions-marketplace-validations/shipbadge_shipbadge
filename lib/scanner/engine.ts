@@ -17,6 +17,11 @@ import {
   looksLikeSourceMap,
 } from './sourceMaps';
 import { analyzeSecurityHeaders } from './rules/headers';
+import { analyzeCookies } from './rules/cookies';
+import { analyzeMixedContent } from './rules/mixedContent';
+import { analyzeSri } from './rules/sri';
+import { DNS_LOOKUP_TIMEOUT_MS, analyzeDnsHygiene, systemDnsResolver } from './rules/dnsHygiene';
+import { SECURITY_TXT_PATH, evaluateSecurityTxt } from './rules/securityTxt';
 import { runAiReadiness } from './rules/aiReadiness';
 import { recallRobotsText } from './robotsText';
 import {
@@ -406,6 +411,22 @@ export async function runExposureScan(
   findings.push(...analyzeSecurityHeaders(main.headers, main.url, isHttps));
   if (target.protocol === 'http:' && isHttps) findings.push(httpsRedirectFinding(target, main.url));
   findings.push(...scanTextForSecrets(main.bodyText, main.url));
+  // Passive checks on the response already fetched: no extra request to the target.
+  findings.push(...analyzeCookies(main.headers, main.url, isHttps));
+  findings.push(...analyzeMixedContent(main.bodyText, main.url, isHttps));
+  findings.push(...analyzeSri(main.bodyText, main.url));
+
+  // Email/DNS hygiene: DNS lookups only (never the target), in parallel with everything below,
+  // bounded by the scan budget. A failed or slow lookup yields no finding.
+  const dnsTimeoutMs = budget.timeout(DNS_LOOKUP_TIMEOUT_MS);
+  const dnsFindings: Promise<ScanFinding[]> =
+    dnsTimeoutMs >= MIN_STEP_MS
+      ? analyzeDnsHygiene(
+          finalUrl.hostname,
+          options.dnsResolver ?? systemDnsResolver,
+          dnsTimeoutMs,
+        ).catch(() => [])
+      : Promise.resolve([]);
 
   // http:// target that redirected to https: check the host that actually serves TLS.
   if (!tlsCheck && isHttps) tlsCheck = runTlsCheck(finalUrl, tlsProbe, tlsTimeoutMs, budget);
@@ -532,6 +553,23 @@ export async function runExposureScan(
     }
   }
 
+  // Deep mode only: note a published security.txt. Quick mode never requests it (0 extra GETs).
+  if (mode === 'deep' && pagesFetched - jsMapsFetched < maxPages) {
+    try {
+      const res = await budgetedFetch(new URL(SECURITY_TXT_PATH, probeOrigin).toString(), {
+        maxBytes: 16_000,
+        maxRedirects: 1,
+      });
+      if (res) {
+        pagesFetched += 1;
+        const note = evaluateSecurityTxt(res.status, res.bodyText, res.url, res.contentType);
+        if (note) findings.push(note);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   // AI-readiness ("agent exposure"): reuses the robots.txt and home page already fetched. Quick
   // mode adds at most AI_QUICK_MAX_PROBES GETs, all through budgetedFetch (pinned safeFetch).
   // Its security findings (llms.txt leaks, schema and manifest exposure) join `findings`; its score
@@ -564,6 +602,7 @@ export async function runExposureScan(
     }
   }
 
+  findings.push(...(await dnsFindings));
   const deduped = dedupeFindings(findings);
   const completedAt = new Date().toISOString();
 

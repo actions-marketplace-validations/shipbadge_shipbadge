@@ -22,6 +22,24 @@ the new scanner reports 1 medium and 3 low where the old one reports 0 medium, 0
 likely cause is the runtime (Node 24 here, an older Node on the Lambda) for the TLS probe. Scores
 are unaffected; worth a closer look in M3 if the exact finding lists must match.
 
+## Update: new passive checks (sprint D, engine run 2026-12-09)
+
+Cookie flags, mixed content, Subresource Integrity, DMARC/SPF/CAA and (deep only) security.txt were
+added. The old-Lambda comparison above is a historical record of M2 and is not re-run; these are
+the current engine's quick-scan scores, run directly against the engine (not the API).
+
+| Site                   | M2 score | Now | Why it changed                                                                                                         |
+| ---------------------- | -------- | --- | ---------------------------------------------------------------------------------------------------------------------- |
+| example.com            | 69       | 68  | New info finding "No CAA record" (-1). Its DMARC and SPF are published.                                                |
+| expired.badssl.com     | 35       | 35  | Certificate failure: page checks (and the new ones) are skipped; the 35 cap applies.                                   |
+| self-signed.badssl.com | 40       | 40  | Same, cap 40.                                                                                                          |
+| http.badssl.com        | 51       | 53  | The base score is 60 today (the site changed since M2); new DNS lows (no DMARC, no SPF with MX) and a CAA info take 7. |
+| github.com             | 91       | 91  | No new finding: its own asset domain (githubassets.com) is treated as first-party for SRI.                             |
+
+Scores of sites with a DNS gap or a cookie, mixed-content or SRI issue drop by 3 per low, 8 per
+medium and 1 per info. The AI-ready score is unchanged by these checks (tested). No new finding is
+critical or high, so none can block the badge by severity.
+
 ## SSRF list (all blocked)
 
 Sent as `{"url": <input>}` to the preview. Two layers can block a request:

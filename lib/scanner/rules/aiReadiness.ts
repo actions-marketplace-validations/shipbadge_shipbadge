@@ -95,7 +95,7 @@ export const AI_WEIGHTS: Record<AiCheckId, number> = {
   agent_discovery: 15,
 };
 
-const LABELS: Record<AiCheckId, string> = {
+export const AI_LABELS: Record<AiCheckId, string> = {
   crawler_policy: 'AI crawler policy',
   llms_txt: 'llms.txt',
   content_without_js: 'Content visible without JavaScript',
@@ -129,7 +129,7 @@ function check(
 ): AiReadinessCheck {
   return {
     id,
-    label: LABELS[id],
+    label: AI_LABELS[id],
     status,
     detail,
     ...(evidence ? { evidence: clip(evidence) } : {}),

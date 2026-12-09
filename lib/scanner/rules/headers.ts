@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ScanFinding } from '../types';
 
-const SECURITY_HEADERS: Array<{
+export const SECURITY_HEADERS: Array<{
   name: string;
   severity: ScanFinding['severity'];
   remediation: string;

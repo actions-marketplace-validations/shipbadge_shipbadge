@@ -94,9 +94,16 @@ describe('static files', () => {
 
   it('sitemap lists every page under the canonical base', () => {
     expect(sitemap().map((e) => e.url)).toEqual(
-      ['', '/scan', '/bot', '/acceptable-use', '/terms', '/privacy', '/disclaimer'].map(
-        (p) => `${SITE_URL}${p}`,
-      ),
+      [
+        '',
+        '/scan',
+        '/methodology',
+        '/bot',
+        '/acceptable-use',
+        '/terms',
+        '/privacy',
+        '/disclaimer',
+      ].map((p) => `${SITE_URL}${p}`),
     );
   });
 });

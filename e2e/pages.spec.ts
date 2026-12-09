@@ -44,6 +44,26 @@ test.describe('every page', () => {
   });
 });
 
+test.describe('methodology', () => {
+  test('lists the scoring numbers and every check group, and the footer links to it', async ({
+    page,
+  }) => {
+    await page.goto('/methodology');
+    const body = page.locator('main');
+    await expect(body).toContainText('critical finding');
+    await expect(body).toContainText('-25');
+    await expect(body).toContainText('Session cookies missing flags');
+    await expect(body).toContainText('No DMARC record');
+    await expect(body).toContainText('Deliberately out of scope');
+    await page.goto('/');
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Product' })
+        .getByRole('link', { name: 'How scoring works' }),
+    ).toHaveAttribute('href', '/methodology');
+  });
+});
+
 test.describe('legal pages', () => {
   test('privacy states what is stored', async ({ page }) => {
     await page.goto('/privacy');

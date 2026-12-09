@@ -23,7 +23,7 @@ export const TRUST_SCORE_CAPS: Readonly<Record<string, number>> = {
   [TLS_TRUST_RULES.rejected]: 45,
 };
 
-const SEVERITY_PENALTY: Readonly<Record<ScanFinding['severity'], number>> = {
+export const SEVERITY_PENALTY: Readonly<Record<ScanFinding['severity'], number>> = {
   critical: 25,
   high: 15,
   medium: 8,
@@ -32,12 +32,16 @@ const SEVERITY_PENALTY: Readonly<Record<ScanFinding['severity'], number>> = {
 };
 
 /**
- * Notes that say "this is fine" and cost nothing: an http:// address that upgrades to https (the
- * https site is what was scored), and a public client identifier that is not a secret.
+ * Notes that say "this is fine" (or are advice only) and cost nothing: an http:// address that
+ * upgrades to https (the https site is what was scored), a public client identifier that is not a
+ * secret, a published security.txt, and the SPF note for a domain with no MX.
  */
 export const NO_PENALTY_RULES: ReadonlySet<string> = new Set([
   'tls.http_redirects_to_https',
   'secret.public_client_identifier',
+  // Neutral notes: a published security.txt, and advice for a domain that receives no mail.
+  'info.security_txt_present',
+  'dns.spf_no_mail',
 ]);
 
 /** 100 minus a fixed penalty per finding, then capped by any certificate trust failure; 0-100. */

@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 // Settings every route test needs; individual tests override them with vi.stubEnv.
 process.env.QUOTA_HMAC_KEY ??= 'test-only-hmac-key-0123456789abcdef0123456789abcdef0123';
 process.env.MAINTENANCE_TOKEN ??= 'test-only-maintenance-token-0123456789abcdef0123456789';
@@ -8,7 +9,6 @@ import '@testing-library/jest-dom/vitest';
 
 // jsdom lacks these; the component tests need them to exist (and some replace the mocks).
 if (typeof window !== 'undefined') {
-  const { vi } = await import('vitest');
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     configurable: true,
@@ -25,3 +25,14 @@ if (typeof window !== 'undefined') {
   });
   window.scrollTo = vi.fn();
 }
+
+// The scan engine's email/DNS checks use node:dns/promises resolvers. Unit tests must never reach
+// the network: by default every resolver lookup fails like a SERVFAIL, which the checks treat as
+// "unknown" (no finding). DNS tests pass their own `dnsResolver`.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:dns/promises') & { default: object }>();
+  const fail = () =>
+    Promise.reject(Object.assign(new Error('test: DNS disabled'), { code: 'ESERVFAIL' }));
+  const patched = { resolveTxt: fail, resolveMx: fail, resolveCaa: fail };
+  return { ...actual, ...patched, default: { ...actual.default, ...patched } };
+});

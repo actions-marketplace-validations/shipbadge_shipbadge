@@ -6,6 +6,7 @@
 
 Site: https://deploylens.app
 Full documentation: https://deploylens.app/llms-full.txt
+Methodology (every check, scoring, badge rules, safety model): https://deploylens.app/methodology
 OpenAPI 3.1 spec: https://deploylens.app/openapi.json
 
 ## Free scan API
@@ -32,7 +33,11 @@ Example:
 
 - Secrets exposed in JavaScript bundles and source maps (values are redacted in reports)
 - Commonly exposed files such as /.env, /.git/HEAD and /health
-- Security headers (CSP, HSTS and others) and CORS
+- Security headers (CSP, HSTS and others), CORS and cookie flags (Secure, HttpOnly, SameSite)
+- Mixed content (http:// scripts, frames, images and form actions on an https page) and third-party
+  scripts without Subresource Integrity
+- Email and DNS hygiene: DMARC, SPF (only when the domain has MX records) and CAA, from DNS lookups
+  only
 - TLS: post-quantum hybrid key exchange, certificate expiry and lifetime, key type
 - AI-readiness ("agent exposure"): robots.txt policy for AI bots, llms.txt, text without JavaScript,
   sitemap.xml, structured data, public API schema and agent discovery files. Reported as
@@ -61,6 +66,7 @@ follow per-path rules. To opt out entirely add this to your robots.txt:
 ## Pages
 
 - [Scanner](https://deploylens.app/scan)
+- [How scoring works (methodology)](https://deploylens.app/methodology)
 - [About DeploylensBot](https://deploylens.app/bot)
 - [Acceptable Use](https://deploylens.app/acceptable-use)
 - [Terms](https://deploylens.app/terms)

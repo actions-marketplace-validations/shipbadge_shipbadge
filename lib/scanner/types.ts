@@ -220,6 +220,8 @@ export interface ScanReport {
   aiReadiness?: AiReadinessSummary;
 }
 
+import type { DnsResolver } from './rules/dnsHygiene';
+
 export interface ScanEngineOptions {
   mode: 'quick' | 'deep';
   maxPages?: number;
@@ -235,4 +237,6 @@ export interface ScanEngineOptions {
   robotsTimeoutMs?: number;
   /** Page fetch: start a parallel attempt when none has response headers after this (default 2.5 s). */
   pageHedgeMs?: number;
+  /** DNS resolver for the email/DNS hygiene checks; defaults to the system resolver. Injected in tests. */
+  dnsResolver?: DnsResolver;
 }
