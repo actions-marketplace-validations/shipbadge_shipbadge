@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST, GET, tokensMatch } from '../app/api/maintenance/route';
+import { setScanDbForTests } from '../lib/server/db';
+import { FakeScanDb, unavailable } from './helpers/fakeScanDb';
+
+const TOKEN = process.env.MAINTENANCE_TOKEN as string;
+let db: FakeScanDb;
+
+const call = (headers: Record<string, string> = {}) =>
+  POST(new Request('http://localhost/api/maintenance', { method: 'POST', headers }));
+
+beforeEach(() => {
+  db = new FakeScanDb();
+  setScanDbForTests(db);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  setScanDbForTests(undefined);
+});
+
+describe('POST /api/maintenance', () => {
+  it('purges and returns counts with the right bearer token, never cached', async () => {
+    const res = await call({ authorization: `Bearer ${TOKEN}` });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual({
+      success: true,
+      purged: { quota_day: 0, global_day: 0, scan_request: 0, scan_cache: 0 },
+    });
+    expect(db.calls.maintenance).toBe(1);
+  });
+
+  it.each([
+    ['no header', {}],
+    ['wrong token', { authorization: 'Bearer wrong-token-wrong-token-wrong-token-1234' }],
+    ['a prefix of the token', { authorization: `Bearer ${'x'}` }],
+    ['the token with a suffix', { authorization: `Bearer ${TOKEN}x` }],
+    ['not a bearer scheme', { authorization: `Basic ${TOKEN}` }],
+    ['the token in a query-style header', { 'x-maintenance-token': TOKEN }],
+    ['an empty bearer', { authorization: 'Bearer ' }],
+  ])('401 for %s, and the database is never touched', async (_n, headers) => {
+    const res = await call(headers);
+    expect(res.status).toBe(401);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(db.calls.maintenance).toBe(0);
+  });
+
+  it('401 for everyone when no token is configured', async () => {
+    vi.stubEnv('MAINTENANCE_TOKEN', '');
+    expect((await call({ authorization: 'Bearer ' + 'a'.repeat(40) })).status).toBe(401);
+    expect(db.calls.maintenance).toBe(0);
+  });
+
+  it('503 (not 500, no detail) when the database is down', async () => {
+    db.failWith = unavailable();
+    const res = await call({ authorization: `Bearer ${TOKEN}` });
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(await res.json())).not.toMatch(/timed out/);
+  });
+
+  it('GET is 405', async () => {
+    expect(GET().status).toBe(405);
+  });
+});
+
+describe('tokensMatch', () => {
+  it('compares in constant time over equal-length digests, so lengths do not matter', () => {
+    expect(tokensMatch('abc', 'abc')).toBe(true);
+    expect(tokensMatch('abc', 'abcd')).toBe(false);
+    expect(tokensMatch('', 'abc')).toBe(false);
+    expect(tokensMatch('x'.repeat(10_000), 'abc')).toBe(false);
+  });
+});

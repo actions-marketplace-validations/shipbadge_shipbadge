@@ -1,0 +1,68 @@
+import type { BeginArgs, BeginResult, FinishArgs, ScanDb } from '../../lib/server/db';
+import { DbUnavailableError } from '../../lib/server/db';
+
+/**
+ * In-memory stand-in for the Postgres functions, with the same decisions as scan_begin /
+ * scan_finish (the real SQL is covered by tests/migration.sql.test.ts and the live preview checks).
+ */
+export class FakeScanDb implements ScanDb {
+  quota = new Map<string, { scans: number; requests: number }>();
+  globalScans = 0;
+  requests = new Map<string, { host: string; ipKey: string; done: boolean }>();
+  cache = new Map<string, { report: unknown; at: number }>();
+  calls: { begin: BeginArgs[]; finish: FinishArgs[]; maintenance: number } = {
+    begin: [],
+    finish: [],
+    maintenance: 0,
+  };
+  /** Set to make every call fail the way an unavailable database does. */
+  failWith: Error | null = null;
+  now = () => Date.now();
+  private seq = 0;
+
+  async begin(a: BeginArgs): Promise<BeginResult> {
+    this.calls.begin.push(a);
+    if (this.failWith) throw this.failWith;
+    const retryAfter = 3600;
+    const row = this.quota.get(a.ipKey) ?? { scans: 0, requests: 0 };
+    this.quota.set(a.ipKey, row);
+    row.requests += 1;
+    if (row.requests > a.requestCeiling) return { decision: 'request_ceiling', retryAfter };
+    if (a.cacheTtlSec > 0) {
+      const hit = this.cache.get(`${a.host}|${a.mode}`);
+      if (hit && this.now() - hit.at < a.cacheTtlSec * 1000) {
+        return { decision: 'cache_hit', report: hit.report, retryAfter: 0 };
+      }
+    }
+    if (row.scans >= a.dailyLimit) return { decision: 'daily_limit', retryAfter };
+    if (this.globalScans >= a.globalCap) return { decision: 'global_cap', retryAfter };
+    this.globalScans += 1;
+    row.scans += 1;
+    const scanId = `scan-${++this.seq}`;
+    this.requests.set(scanId, { host: a.host, ipKey: a.ipKey, done: false });
+    return { decision: 'allowed', scanId, retryAfter: 0 };
+  }
+
+  async finish(a: FinishArgs): Promise<void> {
+    this.calls.finish.push(a);
+    if (this.failWith) throw this.failWith;
+    const r = this.requests.get(a.scanId);
+    if (!r || r.done) return;
+    r.done = true;
+    if (a.refund) {
+      const row = this.quota.get(r.ipKey);
+      if (row && row.scans > 0) row.scans -= 1;
+      if (this.globalScans > 0) this.globalScans -= 1;
+    } else if (a.status === 200 && a.report) {
+      this.cache.set(`${r.host}|quick`, { report: a.report, at: this.now() });
+    }
+  }
+
+  async maintenance(): Promise<Record<string, number>> {
+    this.calls.maintenance += 1;
+    if (this.failWith) throw this.failWith;
+    return { quota_day: 0, global_day: 0, scan_request: 0, scan_cache: 0 };
+  }
+}
+
+export const unavailable = () => new DbUnavailableError('scan_begin timed out after 10000ms');

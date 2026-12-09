@@ -1,0 +1,30 @@
+name: keepalive
+
+# Runs the daily purge and keeps the Amplify backend from pausing after 7 idle days.
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    steps:
+      - name: POST /api/maintenance
+        env:
+          KEEPALIVE_URL: ${{ secrets.KEEPALIVE_URL }}
+          MAINTENANCE_TOKEN: ${{ secrets.MAINTENANCE_TOKEN }}
+        run: |
+          if [ -z "$KEEPALIVE_URL" ] || [ -z "$MAINTENANCE_TOKEN" ]; then
+            echo "::error::KEEPALIVE_URL and MAINTENANCE_TOKEN repository secrets are required"
+            exit 1
+          fi
+          code=$(curl -sS -o response.json -w '%{http_code}' --max-time 60 --retry 2 --retry-delay 10 \
+            -X POST -H "Authorization: Bearer $MAINTENANCE_TOKEN" \
+            "${KEEPALIVE_URL%/}/api/maintenance")
+          echo "HTTP $code"
+          # The body holds purge counts only (never the token), so it is safe to print.
+          cat response.json; echo
+          [ "$code" = "200" ]

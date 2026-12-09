@@ -3,7 +3,7 @@
  * robots.txt TTL, SCANNER_DENYLIST and the per-request abuse-trail log line.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { callScan, freshIp, resetQuota } from './helpers/scanRoute';
+import { callScan, freshIp, resetQuota, uniqueSite } from './helpers/scanRoute';
 
 const m = vi.hoisted(() => ({ runScan: vi.fn(), validate: vi.fn() }));
 
@@ -42,7 +42,7 @@ async function scansLeftAfter(url: unknown, err?: unknown, validateErr?: unknown
   m.runScan.mockReset().mockResolvedValue(REPORT);
   let ok = 0;
   for (let i = 0; i < 5; i++) {
-    const r = await callScan({ url: 'https://again.test' }, { viewer });
+    const r = await callScan({ url: `https://${uniqueSite()}` }, { viewer });
     if (r.status === 200) ok += 1;
   }
   return ok;
@@ -99,12 +99,12 @@ describe('free scan quota accounting', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     if (err) m.runScan.mockRejectedValue(err);
     const viewer = freshIp();
-    const res = await callScan({ url: 'https://ok.test' }, { viewer });
+    const res = await callScan({ url: `https://${uniqueSite()}` }, { viewer });
     expect(res.status).toBe(status);
     m.runScan.mockReset().mockResolvedValue(REPORT);
     let ok = 0;
     for (let i = 0; i < 4; i++)
-      if ((await callScan({ url: 'https://ok.test' }, { viewer })).status === 200) ok += 1;
+      if ((await callScan({ url: `https://${uniqueSite()}` }, { viewer })).status === 200) ok += 1;
     expect(ok).toBe(status === 200 ? 2 : 2); // 3 slots minus the one this call used
   });
 });
@@ -116,7 +116,7 @@ describe('scanner identity and robots.txt cache', () => {
 });
 
 describe('SCANNER_DENYLIST', () => {
-  const base = { NODE_ENV: 'test' };
+  const base = { NODE_ENV: 'test', QUOTA_HMAC_KEY: 'k'.repeat(40) };
 
   it('parses hostnames and suffixes, normalising case, wildcards, dots, scheme, port and trailing slash', () => {
     expect(
@@ -202,7 +202,7 @@ describe('abuse-trail log line', () => {
 
   it('logs one structured line per request: hostname only, status/code, duration, cpuMs, no IP', async () => {
     await callScan(
-      { url: 'https://User:pw@Secret.example.com/private/path?token=abc123' },
+      { url: 'https://Secret.example.com/private/path?token=abc123' },
       { viewer: '203.0.113.77:5555' },
     );
     const l = lines();

@@ -1,6 +1,6 @@
 /** Cheap request guards (body size, URL length), the in-flight cap, and config errors, all in the route. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { callScan, freshIp, resetQuota } from './helpers/scanRoute';
+import { callScan, freshIp, resetQuota, uniqueSite } from './helpers/scanRoute';
 
 const m = vi.hoisted(() => ({ runScan: vi.fn(), validate: vi.fn() }));
 vi.mock('../lib/scanner/engine', async (importOriginal) => {
@@ -101,8 +101,8 @@ describe('body size', () => {
       expect(r.status).toBe(413);
     }
     for (let i = 0; i < 3; i++)
-      expect((await callScan({ url: 'example.com' }, { viewer })).status).toBe(200);
-    expect((await callScan({ url: 'example.com' }, { viewer })).status).toBe(429);
+      expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(200);
+    expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429);
   });
 
   it('a body just under the cap works', async () => {
@@ -126,7 +126,7 @@ describe('URL length', () => {
       expect(r.body.code).toBe('INVALID_URL');
     }
     for (let i = 0; i < 3; i++)
-      expect((await callScan({ url: 'example.com' }, { viewer })).status).toBe(200);
+      expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(200);
     expect(m.validate).toHaveBeenCalledTimes(3);
   });
 });
@@ -158,8 +158,8 @@ describe('in-flight cap', () => {
 
     // The refused request spent nothing: this viewer still has all 3 scans.
     for (let i = 0; i < 3; i++)
-      expect((await callScan({ url: 'c.test' }, { viewer })).status).toBe(200);
-    expect((await callScan({ url: 'c.test' }, { viewer })).status).toBe(429);
+      expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(200);
+    expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429);
   });
 
   it('slots are released after a failure, so the cap does not leak', async () => {

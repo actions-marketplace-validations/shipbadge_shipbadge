@@ -33,6 +33,20 @@ export const scannerEnvSchema = z.object({
   /** Scans the whole service runs per UTC day. */
   SCAN_GLOBAL_DAILY_CAP: intFromEnv(300),
 
+  /** Secret that keys the HMAC of the client address. The address itself is never stored. */
+  QUOTA_HMAC_KEY: z.string().min(32, 'must be at least 32 characters'),
+  /** Bearer token for POST /api/maintenance. Unset means the endpoint always answers 401. */
+  MAINTENANCE_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(32).optional()),
+
+  /** Database call limits. The first call after idle may wake the database, so it gets longer. */
+  DB_FIRST_CALL_TIMEOUT_MS: intFromEnv(10_000, 1_000, 30_000),
+  DB_CALL_TIMEOUT_MS: intFromEnv(5_000, 500, 30_000),
+  /** How long a scan report of a site is served again without spending a scan. */
+  SCAN_CACHE_TTL_SEC: intFromEnv(3600, 1, 86_400),
+  /** Per-instance burst limiter in front of the database: at most MAX requests per WINDOW seconds per key. */
+  SCAN_BURST_MAX: intFromEnv(6, 1, 1000),
+  SCAN_BURST_WINDOW_SEC: intFromEnv(10, 1, 3600),
+
   /** Scans one server instance runs at the same time; beyond it a request gets 503 SCANNER_BUSY. */
   SCAN_MAX_INFLIGHT: intFromEnv(8, 1, 1_000),
 });
