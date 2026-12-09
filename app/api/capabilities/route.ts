@@ -30,10 +30,10 @@ export function GET() {
           'sitemap.xml (first 64 KB)',
           'structured data (JSON-LD), meta description, canonical and Open Graph tags',
           'public API schema (/openapi.json; a medium finding for admin or internal routes or unprotected writes)',
-          'agent discovery files (/.well-known/mcp.json; a high finding for tools advertised with no authentication)',
+          'agent discovery files (/.well-known/mcp.json; a medium finding for tools advertised with no authentication)',
         ],
         badge: {
-          rule: 'issued when AI-ready and security scores are both at least 80',
+          rule: 'issued when AI-ready and security scores are both at least 80, there is no critical or high finding, and the scan was of the home page over HTTPS with nothing skipped for time',
           field: 'badge',
           image: `${SITE_URL}/badge/{token}.svg`,
           page: `${SITE_URL}/badge/{token}`,

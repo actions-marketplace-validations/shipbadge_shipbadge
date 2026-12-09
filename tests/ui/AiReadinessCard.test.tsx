@@ -61,6 +61,7 @@ describe('AiReadinessCard', () => {
         ai={ai({ score: 90 })}
         securityScore={60}
         badge={{ token: TOKEN, expiresAt: '' }}
+        blockers={['scores']}
       />,
     );
     expect(screen.getByTestId('ai-badge-note')).toHaveTextContent(/Reach 80\/80/);
@@ -93,6 +94,19 @@ describe('AiReadinessCard', () => {
     );
     fireEvent.click(within(box).getByRole('button', { name: /Copy badge embed/ }));
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(snippet));
+  });
+
+  it('explains the home-page rule and the skipped-for-time case', () => {
+    const { rerender } = render(
+      <AiReadinessCard ai={ai({ score: 92 })} securityScore={97} blockers={['not_home']} />,
+    );
+    expect(screen.getByTestId('ai-badge-note')).toHaveTextContent(
+      /Badges are issued for a site's home page over HTTPS/,
+    );
+    rerender(<AiReadinessCard ai={ai({ score: 92 })} securityScore={97} blockers={['skipped']} />);
+    expect(screen.getByTestId('ai-badge-note')).toHaveTextContent(/skipped/);
+    rerender(<AiReadinessCard ai={ai({ score: 92 })} securityScore={97} blockers={['severity']} />);
+    expect(screen.getByTestId('ai-badge-note')).toHaveTextContent(/critical and high findings/);
   });
 
   it('at 80/80 but with no token (badges off): no badge section and no note', () => {

@@ -17,10 +17,9 @@ import { gradeColor, scoreToGrade } from '@/lib/ui/grade';
 import { SH, TONES, type SiteTone } from '@/lib/ui/theme/tokens';
 import { BADGE_HEIGHT, badgeLabel, badgeWidth } from '@/lib/badge/svg';
 import { SITE_URL } from '@/lib/site';
+import type { BadgeBlocker } from '@/lib/badge/eligibility';
 import { CopyButton } from '@/components/CopyButton';
 import { InfoTip, ScoreRing, TonePill } from '@/components/reportParts';
-
-export const BADGE_MIN_SCORE = 80;
 
 const STATUS: Record<AiCheckStatus, { label: string; tone: SiteTone; Icon: React.ElementType }> = {
   pass: { label: 'Pass', tone: 'mint', Icon: CheckCircleOutlinedIcon },
@@ -123,8 +122,9 @@ const BadgeSection: React.FC<{
   badge: BadgeInfo | null | undefined;
   securityScore: number;
   aiScore: number;
-}> = ({ badge, securityScore, aiScore }) => {
-  const eligible = aiScore >= BADGE_MIN_SCORE && securityScore >= BADGE_MIN_SCORE;
+  blockers: BadgeBlocker[];
+}> = ({ badge, securityScore, aiScore, blockers }) => {
+  const eligible = blockers.length === 0;
   const boxSx = {
     mt: '18px',
     p: '16px',
@@ -142,7 +142,8 @@ const BadgeSection: React.FC<{
           You earned the agent-ready badge
         </Box>
         <Box component="p" sx={{ m: '4px 0 12px', fontSize: '13.5px', color: SH.muted }}>
-          Both scores are 80 or above. The badge is valid for 30 days; scan again to renew it.
+          Both scores are 80 or above and there are no critical or high findings. The badge is valid
+          for 30 days; scan again to renew it.
         </Box>
         {/* eslint-disable-next-line @next/next/no-img-element -- a hosted SVG; next/image adds nothing */}
         <img
@@ -177,7 +178,7 @@ const BadgeSection: React.FC<{
     );
   }
 
-  if (!eligible) {
+  if (blockers.includes('scores') || blockers.includes('severity')) {
     return (
       <Box data-testid="ai-badge-note" sx={boxSx}>
         <Box component="h4" sx={{ m: 0, fontSize: '15px', color: SH.text }}>
@@ -185,7 +186,29 @@ const BadgeSection: React.FC<{
         </Box>
         <Box component="p" sx={{ m: '4px 0 0', fontSize: '13.5px', color: SH.muted }}>
           The agent-ready badge appears when the AI-ready score and the security score are both 80
-          or above. You are at AI-ready {aiScore} and security {securityScore}.
+          or above. Fix critical and high findings to earn it, whatever the scores. You are at
+          AI-ready {aiScore} and security {securityScore}.
+        </Box>
+      </Box>
+    );
+  }
+  if (blockers.includes('not_home')) {
+    return (
+      <Box data-testid="ai-badge-note" sx={boxSx}>
+        <Box component="p" sx={{ m: 0, fontSize: '13.5px', color: SH.muted }}>
+          Badges are issued for a site&apos;s home page over HTTPS. Scan{' '}
+          <code>https://your-site/</code> without a port or path (and one that does not redirect to
+          another host) to earn one.
+        </Box>
+      </Box>
+    );
+  }
+  if (blockers.includes('skipped')) {
+    return (
+      <Box data-testid="ai-badge-note" sx={boxSx}>
+        <Box component="p" sx={{ m: 0, fontSize: '13.5px', color: SH.muted }}>
+          Some checks were skipped because the site answered slowly, so no badge was issued. Scan
+          again to earn it.
         </Box>
       </Box>
     );
@@ -197,7 +220,9 @@ export const AiReadinessCard: React.FC<{
   ai: AiReadiness;
   securityScore: number;
   badge?: BadgeInfo | null;
-}> = ({ ai, securityScore, badge }) => {
+  /** Why no badge (from badgeBlockers); omit for none. */
+  blockers?: BadgeBlocker[];
+}> = ({ ai, securityScore, badge, blockers = [] }) => {
   const color = gradeColor(scoreToGrade(ai.score));
   const bots = Object.entries(ai.bots);
   return (
@@ -307,7 +332,12 @@ export const AiReadinessCard: React.FC<{
         ))}
       </Box>
 
-      <BadgeSection badge={badge} securityScore={securityScore} aiScore={ai.score} />
+      <BadgeSection
+        badge={badge}
+        securityScore={securityScore}
+        aiScore={ai.score}
+        blockers={blockers}
+      />
     </Box>
   );
 };

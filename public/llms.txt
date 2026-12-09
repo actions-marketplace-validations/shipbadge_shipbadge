@@ -40,8 +40,9 @@ Example:
 
 ## Badge
 
-A site with both the AI-ready score and the security score at 80 or above gets `badge.token` in the
-scan response. `GET https://deploylens.app/badge/{token}.svg` is the image and
+A site gets `badge.token` in the scan response when both the AI-ready score and the security score
+are 80 or above, the report has no critical or high finding, and the scan was of its home page over
+HTTPS (plain `https://host/`, no cross-host redirect, nothing skipped for time). `GET https://deploylens.app/badge/{token}.svg` is the image and
 `GET https://deploylens.app/badge/{token}` a verification page. Tokens are signed, stateless and
 valid for 30 days.
 

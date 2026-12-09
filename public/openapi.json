@@ -4,7 +4,7 @@
     "title": "Deploylens API",
     "version": "0.1.0",
     "summary": "Free passive exposure scan for AI-built apps.",
-    "description": "Deploylens passively checks a public website for exposed secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS. Free, no account, no API key. Scans are read-only (GET only), read robots.txt first and stop if the page is disallowed. Only scan sites you own or are authorized to test. Each report also carries an AI-readiness (\"agent exposure\") score and, for sites that score 80 or above on both AI-readiness and security, a free signed badge.",
+    "description": "Deploylens passively checks a public website for exposed secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS. Free, no account, no API key. Scans are read-only (GET only), read robots.txt first and stop if the page is disallowed. Only scan sites you own or are authorized to test. Each report also carries an AI-readiness (\"agent exposure\") score and, for a home page that scores 80 or above on both AI-readiness and security with no critical or high finding, a free signed badge.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -371,7 +371,7 @@
           },
           "badge": {
             "type": "object",
-            "description": "Present only when both the AI-ready and the security score are at least 80 (and badges are enabled).",
+            "description": "Present only when both the AI-ready and the security score are at least 80, the report has no critical or high finding, the scan was of the home page over HTTPS (no port, path or cross-host redirect), nothing was skipped for time, and badges are enabled.",
             "required": ["token", "expiresAt"],
             "properties": {
               "token": {
@@ -437,6 +437,10 @@
                     }
                   }
                 }
+              },
+              "probesFetched": {
+                "type": "integer",
+                "description": "Extra GETs sent by the AI-readiness checks (llms.txt, sitemap, API schema, agent manifest). Not included in pagesFetched."
               }
             }
           },

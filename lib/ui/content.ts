@@ -198,7 +198,7 @@ export const FAQ_ITEMS: FaqEntry[] = [
   {
     question: 'What is the AI-ready score?',
     answer:
-      'A separate 0 to 100 score for what AI agents and crawlers can see on your site. It runs seven passive checks: your robots.txt policy for AI bots (GPTBot, ClaudeBot and others), llms.txt, whether your home page has text without JavaScript, sitemap.xml, structured data, a public API schema, and agent discovery files. Blocking AI bots is a valid choice and never counts against you. It never changes your security score. A site with both scores at 80 or above can show a free agent-ready badge, valid for 30 days.',
+      'A separate 0 to 100 score for what AI agents and crawlers can see on your site. It runs seven passive checks: your robots.txt policy for AI bots (GPTBot, ClaudeBot and others), llms.txt, whether your home page has text without JavaScript, sitemap.xml, structured data, a public API schema, and agent discovery files. Blocking AI bots is a valid choice and never counts against you. It never changes your security score. A home page with both scores at 80 or above and no critical or high finding can show a free agent-ready badge, valid for 30 days.',
   },
   {
     question: 'How is this different from other scanners?',

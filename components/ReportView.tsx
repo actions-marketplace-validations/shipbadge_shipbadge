@@ -15,6 +15,7 @@ import { buildAiFixPrompt } from '@/lib/ui/fixPrompt';
 import { SH, type SiteTone, TONES } from '@/lib/ui/theme/tokens';
 import { CopyButton } from '@/components/CopyButton';
 import { AiReadinessCard } from '@/components/AiReadinessCard';
+import { badgeBlockers } from '@/lib/badge/eligibility';
 import {
   FindingCard,
   FindingList,
@@ -419,7 +420,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ report, mock, cachedAgo,
       )}
 
       {report.aiReadiness && (
-        <AiReadinessCard ai={report.aiReadiness} securityScore={summary.score} badge={badge} />
+        <AiReadinessCard
+          ai={report.aiReadiness}
+          securityScore={summary.score}
+          badge={badge}
+          blockers={badgeBlockers(report)}
+        />
       )}
 
       {report.tls && <TlsReadinessCard tls={report.tls} />}

@@ -76,7 +76,8 @@ export function mintE2eBadgeToken(host: string, s: number, a: number, ttlSec = 3
 /** A scan response for a site that earned the badge (both scores at least 80). */
 export function badgeBody(url = 'https://my-app.dev/') {
   const report = buildMockScanReport(url);
-  report.summary.score = 97;
+  report.summary = { critical: 0, high: 0, medium: 0, low: 0, info: 0, score: 97 };
+  report.findings = [];
   report.aiReadiness = { ...report.aiReadiness!, score: 92 };
   const token = mintE2eBadgeToken(new URL(url).hostname, 97, 92);
   return {

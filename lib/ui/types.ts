@@ -29,6 +29,8 @@ export interface ScanMeta {
   startedAt: string;
   completedAt: string;
   pagesFetched: number;
+  /** Extra GETs the AI-readiness checks sent; not counted in pagesFetched. */
+  probesFetched?: number;
   durationMs: number;
   partial?: ScanPartialInfo;
 }

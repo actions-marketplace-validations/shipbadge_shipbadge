@@ -22,7 +22,7 @@ const POINTS: { title: string; body: string }[] = [
   },
   {
     title: 'A free badge at 80 and 80',
-    body: 'When the AI-ready score and the security score are both 80 or above, you can embed an agent-ready badge. It is valid for 30 days.',
+    body: 'When the AI-ready score and the security score are both 80 or above and there is no critical or high finding, you can embed an agent-ready badge for your home page. It is valid for 30 days.',
   },
 ];
 
