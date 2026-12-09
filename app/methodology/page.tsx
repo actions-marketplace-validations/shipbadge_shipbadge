@@ -230,6 +230,11 @@ export default function MethodologyPage() {
             The whole scan has a hard time limit; slow sites get fewer checks, never longer scans.
           </li>
         </UL>
+        <P>
+          The MCP server (<Code>/api/mcp</Code>), the command-line tool and the GitHub Action all
+          call this same passive quick scan: the same checks, scores, guards and per-IP limit as the
+          web scanner. They add no new probing.
+        </P>
         <H2>Deliberately out of scope</H2>
         <UL>
           <li>

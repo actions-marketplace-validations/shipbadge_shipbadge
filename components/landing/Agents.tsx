@@ -59,8 +59,42 @@ function codeLines(apiBase: string): Line[] {
   ];
 }
 
-const CodeSample: React.FC<{ apiBase: string }> = ({ apiBase }) => {
-  const lines = codeLines(apiBase);
+/** MCP client config and the CLI one-liner. */
+function toolingLines(apiBase: string): Line[] {
+  return [
+    [['c', '# MCP: Claude Code (no key; same per-IP limit)']],
+    [
+      ['k', 'claude'],
+      ['p', ` mcp add --transport http deploylens ${apiBase}/api/mcp`],
+    ],
+    [],
+    [['c', '# MCP: Cursor (.cursor/mcp.json) or VS Code (.vscode/mcp.json)']],
+    [
+      ['p', '{ '],
+      ['v', '"mcpServers"'],
+      ['p', ': { '],
+      ['v', '"deploylens"'],
+      ['p', ': { '],
+      ['v', '"url"'],
+      ['p', ': '],
+      ['s', `"${apiBase}/api/mcp"`],
+      ['p', ' } } }'],
+    ],
+    [],
+    [['c', '# CLI: fails with exit 1 on a high finding (npx after the npm publish)']],
+    [
+      ['k', 'npx'],
+      ['p', ' deploylens https://staging.your-app.com --fail-on high'],
+    ],
+  ];
+}
+
+const CodeSample: React.FC<{
+  lines: Line[];
+  fileName: string;
+  ariaLabel: string;
+  copyLabel: string;
+}> = ({ lines, fileName, ariaLabel, copyLabel }) => {
   const plainText = lines.map((line) => line.map(([, text]) => text).join('')).join('\n');
 
   return (
@@ -91,15 +125,15 @@ const CodeSample: React.FC<{ apiBase: string }> = ({ apiBase }) => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
           <WindowDots />
           <Box component="span" sx={{ ml: '8px' }}>
-            deploy-check.sh
+            {fileName}
           </Box>
         </Box>
-        <CopyButton text={plainText} label="Copy snippet" compact />
+        <CopyButton text={plainText} label={copyLabel} compact />
       </Box>
       <Box
         component="pre"
         tabIndex={0}
-        aria-label="Example: an agent calling the free scan endpoint"
+        aria-label={ariaLabel}
         sx={{
           m: 0,
           px: '20px',
@@ -206,13 +240,28 @@ export const AgentsSection: React.FC = () => {
             </Box>{' '}
             with <code>{'{"url": …}'}</code>, limited to {scansADay()} per IP address by default.
           </Pillar>
+          <Pillar icon="M" title="MCP server, CLI and GitHub Action">
+            Add <code>/api/mcp</code> to Claude Code, Cursor or VS Code, run the CLI in a script, or
+            gate a pull request with the Action. Same free scan, same per-IP limit.
+          </Pillar>
           <Pillar icon="{}" title="Structured JSON">
             Score, severity counts and a fix per finding, ready for the agent to act on.
           </Pillar>
         </Box>
       </Box>
-      <Box>
-        <CodeSample apiBase={apiBase} />
+      <Box sx={{ display: 'grid', gap: '20px', minWidth: 0 }}>
+        <CodeSample
+          lines={codeLines(apiBase)}
+          fileName="deploy-check.sh"
+          ariaLabel="Example: an agent calling the free scan endpoint"
+          copyLabel="Copy snippet"
+        />
+        <CodeSample
+          lines={toolingLines(apiBase)}
+          fileName="mcp-and-cli.txt"
+          ariaLabel="Example: the MCP server configuration and the command-line tool"
+          copyLabel="Copy MCP and CLI setup"
+        />
       </Box>
     </Section>
   );

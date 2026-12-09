@@ -1,0 +1,32 @@
+{
+  "name": "deploylens",
+  "version": "0.1.0",
+  "description": "Free passive exposure scan for AI-built apps, from the command line and CI.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "private": false,
+  "bin": {
+    "deploylens": "bin/deploylens.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deploylens/deploylens.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://deploylens.app",
+  "keywords": [
+    "security",
+    "scanner",
+    "exposure",
+    "ci",
+    "ai"
+  ]
+}

@@ -152,6 +152,7 @@ Free, no key. Full description: [`/openapi.json`](https://deploylens.app/openapi
 | Endpoint                | Purpose                                                                     |
 | ----------------------- | --------------------------------------------------------------------------- |
 | `POST /api/scan`        | Body `{"url": "https://..."}`; returns `{success, report, badge?, cached?}` |
+| `POST /api/mcp`         | Remote MCP server (see "Agents: MCP, CLI and GitHub Action" below)          |
 | `GET /api/capabilities` | What is checked, safety properties, link to the spec                        |
 | `GET /api/health`       | `{"status":"ok"}`                                                           |
 
@@ -179,6 +180,72 @@ Errors are JSON, `{"success": false, "error": "...", "code": "..."}`:
 **Rate limits (defaults):** 3 scans per day per IP (UTC), 30 per day for a whole IPv4 /24 or IPv6 /48,
 a burst limit of 6 requests per 10 seconds, and a global daily cap of 300. A cached report of the
 same home page is returned without using a scan.
+
+## Agents: MCP, CLI and GitHub Action
+
+All three use the same passive quick scan as `POST /api/scan`: the same quota (per IP), cache,
+robots.txt rule and SSRF guard.
+
+### MCP server
+
+`POST https://deploylens.app/api/mcp` is a remote MCP server (Streamable HTTP, JSON-RPC 2.0,
+stateless, no sessions, plain JSON responses). No authentication; rate limited per IP address, with
+a burst limiter and an 8 KB body cap. It is advertised in
+[`/.well-known/mcp.json`](https://deploylens.app/.well-known/mcp.json). The handler is hand-written
+(`lib/server/mcp.ts`, about 400 lines, no new runtime dependency) so that it can reuse the scan
+route as is; the official `@modelcontextprotocol/sdk` client is used in `tests/mcp.interop.test.ts`
+to prove it speaks the protocol.
+
+Tools: `scan_site` `{url}` (text summary plus the full report as `structuredContent`; a rate limit or
+blocked target is a tool error) and `explain_check` `{check}` (a methodology entry, no request to any
+site).
+
+```bash
+# Claude Code
+claude mcp add --transport http deploylens https://deploylens.app/api/mcp
+```
+
+```jsonc
+// Cursor: .cursor/mcp.json
+{ "mcpServers": { "deploylens": { "url": "https://deploylens.app/api/mcp" } } }
+```
+
+```jsonc
+// VS Code: .vscode/mcp.json
+{ "servers": { "deploylens": { "type": "http", "url": "https://deploylens.app/api/mcp" } } }
+```
+
+### CLI
+
+Zero dependencies, Node 20 or newer.
+
+```bash
+node bin/deploylens.mjs https://staging.your-app.example --fail-on high   # from a checkout
+npx deploylens https://staging.your-app.example                           # after the npm publish
+```
+
+Options: `--json`, `--fail-on critical|high|medium|low|none` (default `high`), `--api <url>`.
+Exit codes: `0` ok, `1` a finding at or above `--fail-on`, `2` usage or network error, `3` rate
+limited (the free limit is per IP address). The package for npm is prepared in
+[`packages/cli`](packages/cli) (`name: deploylens`); it is not published yet.
+
+### GitHub Action
+
+Available once the repository is public and tagged `v1`:
+
+```yaml
+- uses: deploylens/deploylens@v1
+  with:
+    url: https://staging.your-app.example
+    fail-on: high # critical, high, medium, low or none
+```
+
+Inputs: `url` (required), `fail-on` (default `high`), `api` (default `https://deploylens.app`).
+Output: `score`. It writes a job summary with the scores and a findings table. **Shared runners:** the
+free limit is per IP address and GitHub-hosted runners share addresses, so a scan can be refused for
+reasons that are not yours. On a rate limit (exit code 3) the action warns (`::warning::`) and does
+not fail the job; re-run later. `.github/workflows/action-selftest.yml` tests the action against a
+mock API (`scripts/mock-scan-server.mjs`), never a live scan.
 
 ## Run locally
 
@@ -323,10 +390,10 @@ ops note in `docs/COST.md`).
 
 ## Testing
 
-| Suite                | Tool                                                 | Count (current)                   |
-| -------------------- | ---------------------------------------------------- | --------------------------------- |
-| Unit and integration | Vitest (the SQL runs on in-process Postgres, PGlite) | 953 passing, 1 skipped (47 files) |
-| End to end           | Playwright, desktop and mobile                       | 103 passing                       |
+| Suite                | Tool                                                 | Count (current)                    |
+| -------------------- | ---------------------------------------------------- | ---------------------------------- |
+| Unit and integration | Vitest (the SQL runs on in-process Postgres, PGlite) | 1336 passing, 1 skipped (63 files) |
+| End to end           | Playwright, desktop and mobile                       | 119 passing                        |
 
 CI (`.github/workflows/ci.yml`) runs four jobs on every push and pull request:
 

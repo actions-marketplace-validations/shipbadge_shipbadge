@@ -112,7 +112,7 @@ export async function POST(request: Request): Promise<Response> {
  * Read the request body as text, refusing more than `maxBytes`. The stream is cancelled at the cap,
  * so a missing or false Content-Length cannot make us buffer a large body. Returns null when over.
  */
-async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
+export async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
   if (!request.body) return '';
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];

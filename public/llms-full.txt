@@ -102,6 +102,37 @@ Successful response (HTTP 200):
 
 Other endpoints: `GET /api/capabilities` (what is checked, safety properties, link to the spec) and `GET /api/health` (`{"status":"ok"}`). The full machine-readable description is https://deploylens.app/openapi.json.
 
+### MCP server, CLI and GitHub Action
+
+The same free passive quick scan (same quota, cache, robots.txt rule and SSRF guard) is available three more ways. Each counts against the same per-IP limit as `POST /api/scan`.
+
+**MCP server.** `POST https://deploylens.app/api/mcp`, Streamable HTTP transport, JSON-RPC 2.0, stateless (no sessions, plain JSON responses). No authentication; rate limited per IP address. Manifest: https://deploylens.app/.well-known/mcp.json. Tools:
+
+- `scan_site` `{ "url": "https://staging.your-app.example" }`: a text summary (scores, top findings with fixes, link to the methodology) plus `structuredContent` with the full report JSON. Rate limits and blocked targets come back as tool errors (`isError: true`) with a friendly message.
+- `explain_check` `{ "check": "header.content-security-policy" }`: the methodology entry for a check id or part of its name. Sends no request to any site.
+
+Client configs:
+
+    # Claude Code
+    claude mcp add --transport http deploylens https://deploylens.app/api/mcp
+
+    // Cursor: .cursor/mcp.json
+    { "mcpServers": { "deploylens": { "url": "https://deploylens.app/api/mcp" } } }
+
+    // VS Code: .vscode/mcp.json
+    { "servers": { "deploylens": { "type": "http", "url": "https://deploylens.app/api/mcp" } } }
+
+**CLI.** Zero dependencies, Node 20 or newer: `deploylens <url> [--json] [--fail-on critical|high|medium|low|none] [--api https://deploylens.app]`. After the npm publish: `npx deploylens <url>`. From a checkout: `node bin/deploylens.mjs <url>`. Exit codes: 0 ok, 1 a finding at or above `--fail-on` (default `high`), 2 usage or network error, 3 rate limited (the free limit is per IP address).
+
+**GitHub Action** (available once the repository is public and tagged):
+
+    - uses: deploylens/deploylens@v1
+      with:
+        url: https://staging.your-app.example
+        fail-on: high
+
+It writes a job summary, sets the output `score`, and on a rate limit (exit code 3) warns and does not fail the job, because GitHub-hosted runners share IP addresses and the free limit is per IP.
+
 ### Errors
 
 Errors are JSON: `{"success": false, "error": "...", "code": "..."}`.

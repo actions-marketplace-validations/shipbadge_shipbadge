@@ -22,6 +22,18 @@ export function GET() {
           dailyScansPerIp: dailyScans,
         },
       },
+      agents: {
+        mcp: {
+          endpoint: `${SITE_URL}/api/mcp`,
+          transport: 'streamable-http',
+          manifest: `${SITE_URL}/.well-known/mcp.json`,
+          tools: ['scan_site', 'explain_check'],
+          authentication: 'none',
+          rateLimited: 'same per-IP limit as POST /api/scan',
+        },
+        cli: 'deploylens <url> [--json] [--fail-on high] (npx deploylens after the npm publish)',
+        githubAction: 'deploylens/deploylens@v1 (once the repository is public and tagged)',
+      },
       safety: {
         ssrfProtection: true,
         robotsRespect: true,

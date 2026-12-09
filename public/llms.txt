@@ -30,6 +30,16 @@ Example:
 
 - Spec: [openapi.json](https://deploylens.app/openapi.json), full docs: [llms-full.txt](https://deploylens.app/llms-full.txt)
 
+## MCP server, CLI and GitHub Action
+
+- Remote MCP server (Streamable HTTP, no auth, rate limited per IP): `https://deploylens.app/api/mcp`
+  with tools `scan_site` and `explain_check`. Manifest: https://deploylens.app/.well-known/mcp.json.
+  Claude Code: `claude mcp add --transport http deploylens https://deploylens.app/api/mcp`
+- CLI: `deploylens <url> [--json] [--fail-on high]` (after the npm publish: `npx deploylens <url>`).
+  Exit codes: 0 ok, 1 findings at or above `--fail-on`, 2 usage or network error, 3 rate limited.
+- GitHub Action: `uses: deploylens/deploylens@v1` with `url:` (available once the repository is public and tagged).
+- Details: https://deploylens.app/llms-full.txt (section "MCP server, CLI and GitHub Action")
+
 ## What it checks
 
 - Secrets exposed in JavaScript bundles and source maps (values are redacted in reports)
