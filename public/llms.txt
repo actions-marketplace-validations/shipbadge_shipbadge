@@ -58,8 +58,6 @@ follow per-path rules. To opt out entirely add this to your robots.txt:
     User-agent: DeploylensBot
     Disallow: /
 
-A `User-agent: [removed]` group (the old name) is honoured too.
-
 ## Pages
 
 - [Scanner](https://deploylens.app/scan)

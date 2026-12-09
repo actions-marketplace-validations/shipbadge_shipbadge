@@ -74,7 +74,6 @@ test.describe('legal pages', () => {
     const main = page.locator('main');
     await expect(main).toContainText('DeploylensBot/1.0 (+https://deploylens.app/bot)');
     await expect(main.locator('pre')).toHaveText('User-agent: DeploylensBot\nDisallow: /');
-    await expect(main).toContainText('[removed]');
     await expect(main).toContainText('GET requests');
   });
 });

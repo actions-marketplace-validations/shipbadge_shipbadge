@@ -169,7 +169,7 @@ export const FAQ_ITEMS: FaqEntry[] = [
   {
     question: 'Is scanning safe for my site?',
     answer:
-      "Yes. Scans are read-only and send only GET requests. DeploylensBot reads robots.txt first and stops if your site disallows it; if robots.txt can't be fetched within a few seconds, the scan proceeds. The free quick scan also checks for commonly exposed files such as /.env, /.git/HEAD and /health. Those checks do not follow per-path robots rules, because that is what a security scan is for; to opt out entirely, use a User-agent: DeploylensBot group with Disallow: / (a User-agent: [removed] group is honoured too). No exploits, no form submissions, no logins with user credentials.",
+      "Yes. Scans are read-only and send only GET requests. DeploylensBot reads robots.txt first and stops if your site disallows it; if robots.txt can't be fetched within a few seconds, the scan proceeds. The free quick scan also checks for commonly exposed files such as /.env, /.git/HEAD and /health. Those checks do not follow per-path robots rules, because that is what a security scan is for; to opt out entirely, use a User-agent: DeploylensBot group with Disallow: /. No exploits, no form submissions, no logins with user credentials.",
   },
   {
     question: 'Which sites can I scan?',

@@ -49,7 +49,7 @@ jobs:
         run: |
           # Files that legitimately mention the patterns (this workflow) are excluded.
           status=0
-          for pattern in '0x[a-fA-F0-9]{40}' '[removed]' '[removed]' 'alpha\.[removed]search' '[removed]' '@gmail\.com'; do
+          for pattern in '0x[a-fA-F0-9]{40}' '/Users/' '@(gmail|yahoo|outlook|hotmail|icloud|proton)\.'; do
             if git grep -nE -e "$pattern" -- . ':(exclude).github/workflows/ci.yml' ':(exclude)package-lock.json'; then
               echo "::error::denylisted pattern found: $pattern"
               status=1

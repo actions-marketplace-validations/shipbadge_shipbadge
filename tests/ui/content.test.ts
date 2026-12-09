@@ -63,7 +63,7 @@ describe('copy hygiene', () => {
       LANDING_META_DESCRIPTION,
       SCAN_META_DESCRIPTION,
     ].join('\n');
-    expect(text).not.toMatch(/x40[2]|[removed]|wallet|\[removed]|[removed]|shield(?!bot)/i);
+    expect(text).not.toMatch(/token sale|airdrop|coming soon|mailto:|x\.com\/|t\.me\//i);
     expect(text).not.toMatch(/\$\d/);
     expect(LANDING_META_DESCRIPTION).toMatch(/Free quick scans/);
   });

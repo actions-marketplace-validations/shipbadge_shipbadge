@@ -53,9 +53,7 @@ export default function BotPage() {
       </P>
       <Pre>{'User-agent: DeploylensBot\nDisallow: /'}</Pre>
       <P gapTop>
-        A group for the old name, <Code>User-agent: [removed]</Code>, is still honoured, so sites
-        that opted out under that name stay opted out. A blanket <Code>User-agent: *</Code> with{' '}
-        <Code>Disallow: /</Code> stops scans too.
+        A blanket <Code>User-agent: *</Code> with <Code>Disallow: /</Code> stops scans too.
       </P>
 
       <H2>Report abuse</H2>

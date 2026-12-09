@@ -51,7 +51,7 @@ describe('static files', () => {
     expect(llms).toContain('User-agent: DeploylensBot');
     expect(llms).toContain(BOT_USER_AGENT);
     expect(llms).toContain(CONTACT_URL);
-    expect(llms).not.toMatch(/x40[2]|[removed]|\$\d|wallet/i);
+    expect(llms).not.toMatch(/\$\d|token sale|airdrop|mailto:/i);
   });
 
   it('security.txt points to the issues URL and has an Expires field', () => {
@@ -183,7 +183,7 @@ describe('OpenAPI spec and LLM docs', () => {
     ]) {
       expect(full).toContain(needle);
     }
-    expect(full).not.toMatch(/x40[2]|[removed]|\$\d|wallet/i);
+    expect(full).not.toMatch(/\$\d|token sale|airdrop|mailto:/i);
   });
 
   it('documents the AI-readiness block and the badge endpoints', () => {
@@ -268,17 +268,15 @@ describe('Legal and bot pages', () => {
     (_n, Page) => {
       const t = text(createElement(Page));
       expect(t).toContain('Deploylens');
-      expect(t).not.toMatch(/(?<!Dev)[removed]|x40[2]|[removed]|wallet|governing law|jurisdiction/i);
-      expect(t).not.toMatch(/shield(?!bot)/i);
+      expect(t).not.toMatch(/token sale|airdrop|governing law|jurisdiction/i);
       expect(t).not.toMatch(/@\w+\.\w+/);
     },
   );
 
-  it('the bot page shows the user agent, the opt-out group and the legacy name', () => {
+  it('the bot page shows the user agent, and the opt-out group', () => {
     const t = text(createElement(BotPage));
     expect(t).toContain(BOT_USER_AGENT);
     expect(t).toContain('User-agent: DeploylensBot Disallow: /');
-    expect(t).toMatch(/User-agent: [removed].*still honoured/);
     expect(t).toMatch(/GET requests/);
     expect(t).toMatch(/robots\.txt first/);
     expect(t).toMatch(/do not follow per-path robots rules/);
@@ -293,9 +291,9 @@ describe('hygiene of shipped sources', () => {
   const dirs = ['app', 'components', 'lib/ui', 'public'];
   const files = dirs.flatMap((d) => walk(resolve(root, d))).filter((f) => !f.endsWith('.png'));
 
-  it('has no personal handle, email, wallet or old-brand reference', () => {
+  it('has no social handle, email, price, payment wording or local path', () => {
     const bad =
-      /[removed]Search_AI|x\.com\/|t\.me\/|@gmail|mailto:|\/Users\/|[removed]search\.fun|[removed]Search_AI|x40[2]|[removed]|[removed]|[removed]|googletagmanager|gtag\(|google-analytics/i;
+      /x\.com\/|twitter\.com\/|t\.me\/|mailto:|\/Users\/|@(gmail|yahoo|outlook|hotmail|icloud|proton)\.|token sale|airdrop|googletagmanager|gtag\(|google-analytics/i;
     const hits = files.filter((f) => bad.test(readFileSync(f, 'utf8')));
     expect(hits).toEqual([]);
   });

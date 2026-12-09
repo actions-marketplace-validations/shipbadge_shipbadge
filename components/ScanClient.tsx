@@ -73,8 +73,8 @@ const ScanProgress: React.FC<{ url: string }> = ({ url }) => {
             width: '40%',
             borderRadius: '99px',
             background: SH.gradientText,
-            animation: 'shieldIndeterminate 1.4s ease-in-out infinite',
-            '@keyframes shieldIndeterminate': {
+            animation: 'scanIndeterminate 1.4s ease-in-out infinite',
+            '@keyframes scanIndeterminate': {
               from: { transform: 'translateX(-100%)' },
               to: { transform: 'translateX(250%)' },
             },

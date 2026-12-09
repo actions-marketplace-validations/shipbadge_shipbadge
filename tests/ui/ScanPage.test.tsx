@@ -72,7 +72,7 @@ describe('ScanClient (the /scan page)', () => {
     expect(screen.getByText('Free quick scan · read-only')).toBeInTheDocument();
     expect(screen.getByText('3 free scans a day')).toBeInTheDocument();
     const text = document.body.textContent ?? '';
-    expect(text).not.toMatch(/\$\d|coming soon|x40[2]|[removed]|\[removed]|shield(?!bot)|[removed]/i);
+    expect(text).not.toMatch(/\$\d|coming soon|token sale|airdrop|mailto:|twitter\.com\/|t\.me\//i);
   });
 
   it('offers "Try again" after a target timeout and re-runs the scan', async () => {

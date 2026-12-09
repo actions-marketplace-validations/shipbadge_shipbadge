@@ -131,7 +131,6 @@ Errors are JSON: `{"success": false, "error": "...", "code": "..."}`.
       User-agent: DeploylensBot
       Disallow: /
 
-  A `User-agent: [removed]` group (the old name) is honoured too.
 - Reports contain redacted previews of secrets, never full values.
 
 ## Privacy in one paragraph

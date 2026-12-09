@@ -62,8 +62,8 @@ export default function AcceptableUsePage() {
       </P>
       <Pre>{'User-agent: DeploylensBot\nDisallow: /'}</Pre>
       <P gapTop>
-        A <Code>User-agent: [removed]</Code> group is honoured too. You can also open an issue at{' '}
-        <A href={CONTACT_URL}>{CONTACT_URL}</A> and we will add your site to our block list.
+        You can also open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A> and we will add your
+        site to our block list.
       </P>
 
       <H2>Report abuse</H2>

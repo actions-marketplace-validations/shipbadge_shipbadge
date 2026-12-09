@@ -54,7 +54,7 @@ describe('SiteNav', () => {
     }
     expect(within(main).queryByRole('link', { name: 'Pricing', hidden: true })).toBeNull();
     expect(within(header).getByRole('button', { name: 'Scan free' })).toBeInTheDocument();
-    expect(header.textContent).not.toMatch(/shield|[removed]/i);
+    expect(header.textContent).not.toMatch(/\$\d|coming soon|token sale|airdrop/i);
   });
 
   it('keeps the mobile menu to the site links', () => {
