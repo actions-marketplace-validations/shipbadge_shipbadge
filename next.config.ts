@@ -44,7 +44,11 @@ const nextConfig: NextConfig = {
   // Import only the MUI modules a page uses (Next already does this for @mui/material; stated here so it stays).
   experimental: { optimizePackageImports: ['@mui/material'] },
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // A shared report is never indexed, whatever SITE_INDEXABLE says.
+      { source: '/r/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+    ];
   },
 };
 

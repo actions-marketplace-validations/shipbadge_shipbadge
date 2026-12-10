@@ -76,11 +76,16 @@ image); `GET /badge/{token}` is a verification page.
   publicly (30 days) and readable at `/r/{id}`: a read-only, `noindex` page with the host, scores,
   findings with fixes and an Open Graph image. `POST /api/share` takes the signed `shareToken` from
   the scan response, never a report body, and the server copies the report from its own cache.
-  Without `SHARE_HMAC_KEY` sharing is off and scans are unaffected.
+  Without `SHARE_HMAC_KEY` sharing is off and scans are unaffected. The token names the exact scan
+  (`meta.scanId`); if a newer scan has replaced the cached report, the answer is 410 and the user
+  rescans. A request must be `application/json` from this site (or with no `Origin`). Secret
+  findings are stored without location or preview, and query strings are removed.
+- **Takedown.** A creator cannot revoke a link. An operator removes one with
+  `POST /api/maintenance/share-delete` (body `{"id": "<share id>"}`, bearer `MAINTENANCE_TOKEN`).
 - **Export.** "Download Markdown" (report plus fix prompt) and "Download JSON" on a result and on
   `/r/{id}`, generated in the browser.
-- **Copy all fix prompts.** One combined prompt for every security finding and AI-readiness check,
-  ordered by severity.
+- **Copy AI fix prompt.** One combined prompt for every security finding and AI-readiness check,
+  ordered by severity. Scanned text is flattened, capped and fenced as untrusted data.
 
 ## Architecture
 
@@ -223,7 +228,7 @@ Names and defaults only; set secrets with `aws amplifygen3 var set NAME --secret
 | `MAINTENANCE_TOKEN`                               | no        |                  | Secret, 48+ characters; bearer token for `POST /api/maintenance`. Unset closes that endpoint only                                                                |
 | `BADGE_HMAC_KEY`                                  | no        |                  | Secret; signs badge tokens. Unset means no badges                                                                                                                |
 | `SHARE_HMAC_KEY`                                  | no        |                  | Secret, 48+ characters; signs share tokens. Unset means no share links                                                                                           |
-| `SHARE_DAILY_LIMIT`                               | no        | `10`             | Share links one client may create per UTC day                                                                                                                    |
+| `SHARE_DAILY_LIMIT`                               | no        | `10`             | Share links one client may create per UTC day (`SHARE_DAILY_LIMIT_WIDE` 30 per network, `SHARE_GLOBAL_DAILY_CAP` 300 in total)                                   |
 | `SITE_INDEXABLE`                                  | no        | `false`          | `true` at build time lets search engines index the site                                                                                                          |
 | `SCANNER_DENYLIST`                                | no        |                  | Comma-separated hostnames or suffixes the scanner refuses                                                                                                        |
 | `SCAN_DEADLINE_MS`                                | no        | `18000`          | Whole-scan time budget                                                                                                                                           |

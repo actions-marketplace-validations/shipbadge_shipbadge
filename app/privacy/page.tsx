@@ -56,11 +56,15 @@ export default function PrivacyPage() {
 
       <H2>Shared report links</H2>
       <P>
-        Shared report links are created only when you click Share; they&apos;re public to anyone
-        with the link and expire after 30 days. Until you click, nothing is made public. A shared
-        report is the same redacted report you saw (no secret values and no internal scan id). It is
-        stored with its random link id and deleted when the link expires. A keyed hash of your IP
-        address is counted per day, only to limit how many links one client can create.
+        Shared report links are created only when you click Create share link; they&apos;re public
+        to anyone with the link and expire after 30 days. Until you click, nothing is made public. A
+        shared report is the report you saw, with any secret finding shown without its location or
+        preview, no query strings in URLs, and no internal scan id. It is stored under a random link
+        id. After 30 days the link stops working at once and the stored copy is deleted in the next
+        daily cleanup. You cannot revoke a link yourself; if a report about your site or app should
+        not be public, ask for it to be taken down through the contact link below. A keyed hash of
+        your IP address, and of your network, is counted per day only to limit how many links can be
+        created.
       </P>
 
       <H2>Application and hosting logs</H2>

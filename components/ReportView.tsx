@@ -16,6 +16,7 @@ import { gradeColor, gradeLabel, scoreToGrade } from '@/lib/ui/grade';
 import { SH, type SiteTone, TONES } from '@/lib/ui/theme/tokens';
 import { ReportActions } from '@/components/ReportActions';
 import { InfoTip } from '@/components/InfoTip';
+import { stripUrlQuery } from '@/lib/scanner/stripUrl';
 import { EXAMPLE_SCAN_URLS } from '@/lib/exampleTargets';
 import { badgeBlockers } from '@/lib/badge/eligibility';
 import {
@@ -44,7 +45,7 @@ const FindingRow: React.FC<{ finding: ScanFinding }> = ({ finding }) => (
       sx={{
         mt: '6px',
         fontFamily: SH.mono,
-        fontSize: '12px',
+        fontSize: '12.5px',
         color: SH.faint,
         wordBreak: 'break-word',
       }}
@@ -60,7 +61,7 @@ const FindingRow: React.FC<{ finding: ScanFinding }> = ({ finding }) => (
         mb: 0,
         p: '10px 12px',
         fontFamily: SH.mono,
-        fontSize: '12px',
+        fontSize: '12.5px',
         lineHeight: 1.6,
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
@@ -335,7 +336,7 @@ export const ReportView: React.FC<ReportViewProps> = ({
 
   const { meta, summary } = report;
   const redirectedUrl =
-    meta.scannedUrl && meta.scannedUrl !== meta.targetUrl ? meta.scannedUrl : null;
+    meta.scannedUrl && meta.scannedUrl !== meta.targetUrl ? stripUrlQuery(meta.scannedUrl) : null;
   const isExample = (EXAMPLE_SCAN_URLS as readonly string[]).includes(meta.targetUrl);
 
   return (
@@ -456,6 +457,15 @@ export const ReportView: React.FC<ReportViewProps> = ({
           securityScore={summary.score}
           badge={badge}
           blockers={badgeBlockers(report)}
+          shared={shared}
+          sharedOn={
+            shared
+              ? new Date(meta.completedAt).toLocaleDateString('en-US', {
+                  dateStyle: 'long',
+                  timeZone: 'UTC',
+                })
+              : null
+          }
         />
       )}
 

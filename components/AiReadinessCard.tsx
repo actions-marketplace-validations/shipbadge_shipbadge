@@ -121,8 +121,19 @@ const BadgeSection: React.FC<{
   securityScore: number;
   aiScore: number;
   blockers: BadgeBlocker[];
-}> = ({ badge, securityScore, aiScore, blockers }) => {
+  /** On a shared page: a neutral note instead of "you earned" copy and the embed code. */
+  sharedOn?: string | null;
+  shared?: boolean;
+}> = ({ badge, securityScore, aiScore, blockers, sharedOn, shared }) => {
   const eligible = blockers.length === 0;
+  if (shared) {
+    if (!badge || !eligible) return null;
+    return (
+      <Box data-testid="ai-badge-shared" sx={{ mt: '18px', fontSize: '13.5px', color: SH.muted }}>
+        This site earned the agent-ready badge{sharedOn ? ` on ${sharedOn}` : ''}.
+      </Box>
+    );
+  }
   const boxSx = {
     mt: '18px',
     p: '16px',
@@ -220,7 +231,10 @@ export const AiReadinessCard: React.FC<{
   badge?: BadgeInfo | null;
   /** Why no badge (from badgeBlockers); omit for none. */
   blockers?: BadgeBlocker[];
-}> = ({ ai, securityScore, badge, blockers = [] }) => {
+  /** True on a shared report page; `sharedOn` is the scan date shown with the badge note. */
+  shared?: boolean;
+  sharedOn?: string | null;
+}> = ({ ai, securityScore, badge, blockers = [], shared, sharedOn }) => {
   const color = gradeColor(scoreToGrade(ai.score));
   const bots = Object.entries(ai.bots);
   return (
@@ -335,6 +349,8 @@ export const AiReadinessCard: React.FC<{
         securityScore={securityScore}
         aiScore={ai.score}
         blockers={blockers}
+        shared={shared}
+        sharedOn={sharedOn}
       />
     </Box>
   );

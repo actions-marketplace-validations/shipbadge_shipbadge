@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Box } from '@mui/material';
 import { CopyButton } from '@/components/CopyButton';
 import { Icon } from '@/components/Icon';
-import { buildAiFixPrompt, buildAllFixPrompts } from '@/lib/ui/fixPrompt';
+import { buildAiFixPrompt } from '@/lib/ui/fixPrompt';
 import {
   downloadText,
   reportFilename,
@@ -76,6 +76,12 @@ const ShareControl: React.FC<{ shareToken: string }> = ({ shareToken }) => {
   const [state, setState] = useState<ShareState>({ phase: 'idle' });
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // The link replaces the button: move focus to it so a keyboard or screen reader user lands there.
+  const done = state.phase === 'done';
+  useEffect(() => {
+    if (done) inputRef.current?.focus();
+  }, [done]);
+
   const create = async () => {
     setState({ phase: 'creating' });
     const result = await createShareLink(shareToken);
@@ -94,6 +100,8 @@ const ShareControl: React.FC<{ shareToken: string }> = ({ shareToken }) => {
     return (
       <Box
         data-testid="share-panel"
+        role="status"
+        aria-live="polite"
         sx={{
           flexBasis: '100%',
           display: 'grid',
@@ -112,7 +120,8 @@ const ShareControl: React.FC<{ shareToken: string }> = ({ shareToken }) => {
           {state.expiresAt
             ? ` on ${new Date(state.expiresAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}`
             : ' in 30 days'}
-          .
+          . You cannot revoke it yourself; to have it taken down, ask through the contact link on
+          the Acceptable Use page.
         </Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
           <Box
@@ -172,7 +181,6 @@ export interface ReportActionsProps {
 export const ReportActions: React.FC<ReportActionsProps> = ({ report, shareToken }) => (
   <>
     <CopyButton text={() => buildAiFixPrompt(report)} label="Copy AI fix prompt" accent />
-    <CopyButton text={() => buildAllFixPrompts(report)} label="Copy all fix prompts" />
     <CopyButton text={() => reportToJson(report)} label="Copy JSON" />
     <DownloadButtons report={report} />
     {/* keyed: a different scan result starts again from the button */}

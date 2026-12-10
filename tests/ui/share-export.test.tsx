@@ -80,6 +80,28 @@ describe('Create share link', () => {
     expect(await screen.findByLabelText('Share link')).toBeInTheDocument();
   });
 
+  it('moves focus to the link when it is created, announces it, and says it cannot be revoked', async () => {
+    mockFetch(() => created());
+    render(<ReportActions report={report()} shareToken={TOKEN} />);
+    fireEvent.click(screen.getByRole('button', { name: /create share link/i }));
+    const input = await screen.findByLabelText('Share link');
+    await waitFor(() => expect(input).toHaveFocus());
+    const panel = screen.getByTestId('share-panel');
+    expect(panel).toHaveAttribute('role', 'status');
+    expect(panel).toHaveAttribute('aria-live', 'polite');
+    expect(panel).toHaveTextContent(/cannot revoke it yourself/i);
+  });
+
+  it('a replaced result and a stale handle get a clear message', async () => {
+    mockFetch(() => Response.json({ success: false, code: 'SHARE_REPLACED' }, { status: 410 }));
+    expect(await createShareLink(TOKEN)).toMatchObject({
+      ok: false,
+      message: /replaced by a newer scan/,
+    });
+    mockFetch(() => Response.json({ success: false, code: 'INVALID_SHARE' }, { status: 400 }));
+    expect(await createShareLink(TOKEN)).toMatchObject({ ok: false, message: /out of date/ });
+  });
+
   it('maps a network failure and an expired result to friendly messages', async () => {
     mockFetch(() => {
       throw new Error('offline');
@@ -111,11 +133,11 @@ describe('Create share link', () => {
   });
 });
 
-describe('Copy all fix prompts', () => {
+describe('Copy AI fix prompt (one combined prompt)', () => {
   it('copies one prompt that covers every security finding and AI-readiness check, by severity', async () => {
     const r = report();
     render(<ReportActions report={r} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Copy all fix prompts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy AI fix prompt' }));
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(1));
     const text = vi.mocked(navigator.clipboard.writeText).mock.calls[0][0];
     expect(text).toBe(buildAllFixPrompts(r));
@@ -205,6 +227,20 @@ describe('Export', () => {
     const sev = [...md.matchAll(/### \d+\. \[(\w+)\]/g)].map((m) => m[1]);
     const rank = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
     expect(sev.map((s) => rank.indexOf(s))).toEqual([...sev.map((s) => rank.indexOf(s))].sort());
+  });
+
+  it('brackets, parentheses and angle brackets in text from the site cannot make a link', () => {
+    const r = report();
+    r.findings = [
+      {
+        ...r.findings[0],
+        title: 'Title [click](https://evil.example)',
+        location: '/x[a](javascript:alert(1))<img>',
+      },
+    ];
+    const md = reportToMarkdown(r);
+    expect(md).toContain('Title \\[click\\]\\(https://evil.example\\)');
+    expect(md).toContain('/x\\[a\\]\\(javascript:alert\\(1\\)\\)\\<img\\>');
   });
 
   it('evidence containing backticks cannot break out of its code fence', () => {

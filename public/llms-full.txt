@@ -120,7 +120,7 @@ Errors are JSON: `{"success": false, "error": "...", "code": "..."}`.
 
 ### Share a report
 
-`POST /api/share` with `{"shareToken": "<from the scan response>"}` makes that report public at `https://deploylens.app/r/{id}` for 30 days and returns `{success, id, path, expiresAt}`. Nothing is public until you call it. The server copies the report from its own cache, so a report body is never accepted from the client. Shared pages are noindex and read-only; they carry an Open Graph image at `/r/{id}/opengraph-image`. Up to 10 links per client per day.
+`POST /api/share` with `{"shareToken": "<from the scan response>"}` makes that report public at `https://deploylens.app/r/{id}` for 30 days and returns `{success, id, path, expiresAt}`. Nothing is public until you call it. The token is bound to the exact scan; if a newer scan replaced the cached report the answer is 410 and you scan again. The server copies the report from its own cache, so a report body is never accepted from the client. Send `Content-Type: application/json`. Secret findings are shared without location or preview. Shared pages are noindex and read-only; they carry an Open Graph image at `/r/{id}/opengraph-image`. Up to 10 links per client per day. The creator cannot revoke a link; removal is on request.
 
 ### Rate limits
 

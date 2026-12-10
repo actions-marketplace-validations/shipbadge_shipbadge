@@ -7,8 +7,8 @@ import { SH } from '@/lib/ui/theme/tokens';
 
 export const dynamic = 'force-dynamic';
 
-/** A share's content never changes, so the image can be cached hard; a day keeps an expired link's image short-lived. */
-const CACHEABLE = 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=3600';
+/** A host is at most 253 characters; the card has room for about 40. */
+const clipHost = (host: string) => (host.length > 40 ? `${host.slice(0, 39)}…` : host);
 
 const Score: React.FC<{ label: string; value: number; color: string }> = ({
   label,
@@ -34,8 +34,13 @@ const Score: React.FC<{ label: string; value: number; color: string }> = ({
 );
 
 /** 1200x630 card for one shared report: the host, both scores and the wordmark. */
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // Cached by id alone: a query string would make every URL a new cache entry (and a new render).
+  const url = new URL(request.url);
+  if (url.search !== '') {
+    return Response.redirect(`${url.origin}${url.pathname}`, 308);
+  }
   const lookup = await loadSharedReport(id);
   if (lookup.state === 'missing') {
     return new Response('Not found', {
@@ -46,8 +51,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (lookup.state === 'unavailable') {
     return new Response('Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
-  const { report } = lookup;
-  const host = reportHost(report);
+  const { report, expiresAt } = lookup;
+  const host = clipHost(reportHost(report));
+  // Never cached past the share's own expiry.
+  const untilExpiry = Math.max(0, Math.floor((Date.parse(expiresAt) - Date.now()) / 1000));
+  const cacheControl = `public, max-age=${Math.min(3600, untilExpiry)}, s-maxage=${Math.min(86_400, untilExpiry)}, stale-while-revalidate=0`;
   const grade = scoreToGrade(report.summary.score);
 
   return new ImageResponse(
@@ -82,7 +90,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         <div style={{ fontSize: 30, color: SH.muted }}>Exposure report for</div>
         <div
           style={{
-            fontSize: host.length > 28 ? 64 : 88,
+            fontSize: host.length > 28 ? 60 : 88,
             fontWeight: 800,
             letterSpacing: -3,
             lineHeight: 1.05,
@@ -103,6 +111,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         )}
       </div>
     </div>,
-    { width: 1200, height: 630, headers: { 'Cache-Control': CACHEABLE } },
+    { width: 1200, height: 630, headers: { 'Cache-Control': cacheControl } },
   );
 }

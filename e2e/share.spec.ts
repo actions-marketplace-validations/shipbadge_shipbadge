@@ -54,18 +54,18 @@ test.describe('create a share link (API mocked)', () => {
     await page.goto('/scan');
     await page.getByLabel('Website URL to scan').fill('example.com');
     await page.getByRole('button', { name: /run free quick scan/i }).click();
-    await expect(page.getByRole('button', { name: /copy all fix prompts/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /copy AI fix prompt/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /create share link/i })).toHaveCount(0);
   });
 
-  test('copy all fix prompts and the two downloads work on a result', async ({ page, context }) => {
+  test('copy AI fix prompt and the two downloads work on a result', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
     await mockScan(page, (route) => json(route, 200, shareableBody()));
     await page.goto('/scan');
     await page.getByLabel('Website URL to scan').fill('example.com');
     await page.getByRole('button', { name: /run free quick scan/i }).click();
 
-    await page.getByRole('button', { name: 'Copy all fix prompts' }).click();
+    await page.getByRole('button', { name: 'Copy AI fix prompt' }).click();
     await expect(page.getByRole('status').filter({ hasText: /^Copied/ })).toBeVisible();
 
     const [md] = await Promise.all([
@@ -94,6 +94,10 @@ test.describe('/r/[id] (seeded through a fake Data API)', () => {
     await expect(page.getByText('72/100 (C)')).toBeVisible();
     await expect(page.getByText('64/100').first()).toBeVisible();
     await expect(page.getByText('Missing Content-Security-Policy')).toBeVisible();
+    // a secret finding about someone else's site shows no location and no preview, and no query strings
+    await expect(page.getByText(/Location hidden in shared reports/)).toBeVisible();
+    const html = await page.content();
+    expect(html).not.toMatch(/app-bundle\.js|zzzz…yyyy|sessionvalue/);
     await expect(page.getByText('Shared report', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /scan your own site/i }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /create share link/i })).toHaveCount(0);
@@ -114,7 +118,7 @@ test.describe('/r/[id] (seeded through a fake Data API)', () => {
       page.getByRole('button', { name: /download markdown/i }).click(),
     ]);
     expect(md.suggestedFilename()).toBe('deploylens-shared-example.test.md');
-    await expect(page.getByRole('button', { name: 'Copy all fix prompts' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy AI fix prompt' })).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expect(problems).toEqual([]);
@@ -140,5 +144,38 @@ test.describe('/r/[id] (seeded through a fake Data API)', () => {
     await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
     expect((await request.get(`/r/${NEW_ID}/opengraph-image`)).status()).toBe(404);
     expect((await request.get('/r/not-a-valid-id')).status()).toBe(404);
+  });
+});
+
+test.describe('POST /api/share against the real server', () => {
+  const body = JSON.stringify({ shareToken: 'abc.def' });
+  // The edge supplies the viewer address in production; without one the route refuses.
+  const viewer = { 'cloudfront-viewer-address': '198.51.100.7:40000' };
+
+  test('a text/plain post is 415 and a foreign Origin is 403', async ({ request }) => {
+    const plain = await request.post('/api/share', {
+      headers: { 'content-type': 'text/plain' },
+      data: body,
+    });
+    expect(plain.status()).toBe(415);
+    const foreign = await request.post('/api/share', {
+      headers: { ...viewer, 'content-type': 'application/json', origin: 'https://evil.example' },
+      data: body,
+    });
+    expect(foreign.status()).toBe(403);
+    const ok = await request.post('/api/share', {
+      headers: { ...viewer, 'content-type': 'application/json' },
+      data: body,
+    });
+    expect(ok.status()).toBe(400); // JSON from this origin reaches the token check
+  });
+
+  test('a forged report body is refused', async ({ request }) => {
+    const res = await request.post('/api/share', {
+      headers: { ...viewer, 'content-type': 'application/json' },
+      data: { report: { summary: { score: 100 }, findings: [] } },
+    });
+    expect(res.status()).toBe(400);
+    expect((await res.json()).code).toBe('INVALID_SHARE');
   });
 });

@@ -9,14 +9,25 @@ export const SEEDED_ID = process.env.E2E_SHARE_ID;
 const report = {
   meta: {
     targetUrl: 'https://shared-example.test/',
+    scannedUrl: 'https://shared-example.test/landing?sid=sessionvalue',
     mode: 'quick',
     startedAt: '2026-12-09T10:00:00.000Z',
     completedAt: '2026-12-09T10:00:04.000Z',
     pagesFetched: 3,
     durationMs: 4000,
   },
-  summary: { critical: 0, high: 1, medium: 1, low: 0, info: 0, score: 72 },
+  summary: { critical: 1, high: 1, medium: 1, low: 0, info: 0, score: 72 },
   findings: [
+    {
+      id: 'f0',
+      severity: 'critical',
+      category: 'secret',
+      title: 'Likely API key in client bundle',
+      description: 'A key-shaped value is assigned to an API key field in a script.',
+      evidence: 'Redacted preview: zzzz…yyyy (assigned to api key)',
+      location: 'https://shared-example.test/static/app-bundle.js?v=sessionvalue',
+      remediation: 'Move the key to a server-side environment variable.',
+    },
     {
       id: 'f1',
       severity: 'high',

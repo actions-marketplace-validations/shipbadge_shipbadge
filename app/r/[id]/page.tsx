@@ -3,14 +3,12 @@ import { notFound } from 'next/navigation';
 import { Box } from '@mui/material';
 import { ReportView } from '@/components/ReportView';
 import { SxLink } from '@/components/SxLink';
-import { badgeBlockers } from '@/lib/badge/eligibility';
-import { mintBadgeToken } from '@/lib/server/badge';
+import { sharedBadgeFor } from '@/lib/server/sharedBadge';
 import { loadSharedReport } from '@/lib/server/sharedReport';
 import { SITE_URL } from '@/lib/site';
 import { BRAND } from '@/lib/ui/siteConfig';
 import { reportHost } from '@/lib/ui/exportReport';
 import { gradeColor, scoreToGrade } from '@/lib/ui/grade';
-import type { BadgeInfo, ScanReport } from '@/lib/ui/types';
 import { SH } from '@/lib/ui/theme/tokens';
 import { btnGhostSx, btnMintSx, eyebrowSx, wrapSx } from '@/lib/ui/theme/styles';
 
@@ -55,22 +53,6 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   };
 }
 
-/** The badge the report earned, minted now (a shared report stores no token). Never throws. */
-function badgeFor(report: ScanReport): BadgeInfo | null {
-  try {
-    if (badgeBlockers(report).length > 0) return null;
-    return (
-      mintBadgeToken(
-        new URL(report.meta.targetUrl).hostname,
-        report.summary.score,
-        report.aiReadiness!.score,
-      ) ?? null
-    );
-  } catch {
-    return null;
-  }
-}
-
 const dateOf = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 
@@ -102,18 +84,8 @@ export default async function SharedReportPage({ params }: Params) {
   const lookup = await loadSharedReport(id);
 
   if (lookup.state === 'missing') notFound();
-  if (lookup.state === 'unavailable') {
-    return (
-      <Box component="section" sx={{ ...wrapSx, pt: { xs: '56px', sm: '96px' }, pb: '48px' }}>
-        <Box component="h1" sx={{ m: 0, fontSize: '28px', color: SH.text }}>
-          Shared report is temporarily unavailable
-        </Box>
-        <Box component="p" sx={{ color: SH.muted, fontSize: '17px', maxWidth: '56ch' }}>
-          We could not load this report right now. Please try again in a moment.
-        </Box>
-      </Box>
-    );
-  }
+  // A page cannot set a 503; the error boundary answers instead (never cached, see error.tsx).
+  if (lookup.state === 'unavailable') throw new Error('Shared report store unavailable');
 
   const { report, expiresAt } = lookup;
   const host = reportHost(report);
@@ -170,7 +142,7 @@ export default async function SharedReportPage({ params }: Params) {
         </Box>
 
         <Box sx={{ mt: '24px' }}>
-          <ReportView report={report} shared badge={badgeFor(report)} />
+          <ReportView report={report} shared badge={sharedBadgeFor(report)} />
         </Box>
 
         <Box

@@ -207,6 +207,10 @@ export type ShareRunResult =
 
 const SHARE_ERROR_MESSAGES: Record<string, string> = {
   SHARE_EXPIRED: 'This result is too old to share. Scan the site again to get a new one.',
+  SHARE_REPLACED:
+    'This result was replaced by a newer scan, please rescan the site and share the new result.',
+  INVALID_SHARE:
+    'This result can no longer be shared (it is out of date). Scan the site again to share it.',
   SHARE_LIMIT: 'Share link limit reached. Try again tomorrow.',
   RATE_LIMITED_BURST: 'Too many requests. Wait a few seconds and try again.',
   SHARING_OFF: 'Sharing is not available right now.',

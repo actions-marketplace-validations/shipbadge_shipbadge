@@ -70,10 +70,9 @@ describe('/r/[id] page', () => {
     });
   });
 
-  it('a database failure shows a friendly message, not a crash', async () => {
+  it('a database failure is an error (never a cached 200 page): the error boundary answers', async () => {
     db.failWith = unavailable();
-    const el = (await SharedReportPage(params(ID))) as { props: unknown };
-    expect(JSON.stringify(el.props)).toContain('temporarily unavailable');
+    await expect(SharedReportPage(params(ID))).rejects.toThrow(/unavailable/);
   });
 });
 
@@ -83,7 +82,7 @@ describe('/r/[id]/opengraph-image', () => {
     const res = await ogImage(new Request('http://localhost/'), params(ID));
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/png');
-    expect(res.headers.get('cache-control')).toContain('s-maxage=86400');
+    expect(res.headers.get('cache-control')).toMatch(/s-maxage=86400/);
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(Array.from(bytes.slice(1, 4))).toEqual([0x50, 0x4e, 0x47]);
   });
@@ -97,5 +96,37 @@ describe('/r/[id]/opengraph-image', () => {
     const down = await ogImage(new Request('http://localhost/'), params(ID));
     expect(down.status).toBe(503);
     expect(down.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('/r/[id]/opengraph-image details', () => {
+  it('ignores the query string by redirecting to the bare path (one cache entry per id)', async () => {
+    seed();
+    const res = await ogImage(
+      new Request(`http://localhost/r/${ID}/opengraph-image?x=1&y=2`),
+      params(ID),
+    );
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe(`http://localhost/r/${ID}/opengraph-image`);
+  });
+
+  it("is never cached past the share's own expiry", async () => {
+    seed(ID, 120_000); // expires in two minutes
+    const res = await ogImage(new Request('http://localhost/'), params(ID));
+    const cc = res.headers.get('cache-control')!;
+    expect(Number(/s-maxage=(\d+)/.exec(cc)![1])).toBeLessThanOrEqual(120);
+    expect(Number(/max-age=(\d+)/.exec(cc)![1])).toBeLessThanOrEqual(120);
+  });
+
+  it('renders a very long host without failing', async () => {
+    const r = buildMockScanReport('https://example.com/');
+    r.meta.targetUrl = `https://${'a'.repeat(60)}.${'b'.repeat(60)}.example.com/`;
+    db.shared.set(ID, {
+      host: 'example.com',
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 1e9).toISOString(),
+      report: r,
+    });
+    expect((await ogImage(new Request('http://localhost/'), params(ID))).status).toBe(200);
   });
 });

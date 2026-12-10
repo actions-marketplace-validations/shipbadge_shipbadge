@@ -1,3 +1,4 @@
+import { stripUrlQuery, stripUrlQueriesInText } from '@/lib/scanner/stripUrl';
 import type { ScanReport } from '@/lib/ui/types';
 
 /** The id of a shared report: 16 random bytes, base64url. */
@@ -32,4 +33,34 @@ export function isScanReport(value: unknown): value is ScanReport {
       typeof f.evidence === 'string' &&
       typeof f.remediation === 'string',
   );
+}
+
+/** What a shared report shows for a secret finding: no location and no preview of the value. */
+export const SECRET_HIDDEN_EVIDENCE =
+  'Secret detected in a client-side bundle. Location hidden in shared reports.';
+
+/**
+ * What a public page may show about someone else's site, applied again when a shared report is
+ * rendered (the database already did it when the share was created): secret findings lose their
+ * location and preview, and no query string or fragment survives on the scanned URL or in finding
+ * text, because they can carry tokens.
+ */
+export function sanitizeSharedReport(report: ScanReport): ScanReport {
+  const meta = { ...report.meta };
+  if (meta.scannedUrl) meta.scannedUrl = stripUrlQuery(meta.scannedUrl);
+  meta.targetUrl = stripUrlQuery(meta.targetUrl);
+  const findings = report.findings.map((f) => {
+    if (f.category === 'secret') {
+      const { location: _location, ...rest } = f;
+      void _location;
+      return { ...rest, evidence: SECRET_HIDDEN_EVIDENCE };
+    }
+    return {
+      ...f,
+      evidence: stripUrlQueriesInText(f.evidence),
+      description: stripUrlQueriesInText(f.description),
+      ...(f.location ? { location: stripUrlQueriesInText(f.location) } : {}),
+    };
+  });
+  return { ...report, meta, findings };
 }

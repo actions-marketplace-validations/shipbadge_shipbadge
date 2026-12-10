@@ -310,11 +310,11 @@
       "post": {
         "operationId": "createShare",
         "summary": "Create a public share link for a scan result (opt-in)",
-        "description": "Makes one report public at /r/{id} for 30 days, only when this endpoint is called. The body is the `shareToken` from a scan response: a signed, short-lived handle (6 hours) that names a site whose report is in the server's cache. The server copies that cached report itself; a report body from the client is never accepted. Anyone with the link can read the report. Without SHARE_HMAC_KEY configured, scan responses carry no shareToken and this endpoint answers 503 SHARING_OFF.",
+        "description": "Makes one report public at /r/{id} for 30 days, only when this endpoint is called. The body is the `shareToken` from a scan response: a signed handle, valid 6 hours, that names a site and the exact scan (`meta.scanId`) whose report is in the server's cache. The server copies that cached report itself; a report body from the client is never accepted, and a scan that has since been replaced by a newer one answers 410 SHARE_REPLACED. Sharing the same scan again returns the same link. Secret findings are stored without their location or preview, and query strings are removed. Anyone with the link can read the report; the creator cannot revoke it (takedown is on request through the contact link). Send `Content-Type: application/json`; a cross-site `Origin` is refused. Without SHARE_HMAC_KEY configured, scan responses carry no shareToken and this endpoint answers 503 SHARING_OFF.",
         "security": [],
         "x-rate-limit": {
           "burst": "6 requests per 10 seconds per client",
-          "sharesPerDayPerIp": 10
+          "sharesPerDay": "10 per client, 30 per network, 300 for the whole service (UTC day)"
         },
         "requestBody": {
           "required": true,
@@ -328,7 +328,7 @@
         },
         "responses": {
           "201": {
-            "description": "Link created.",
+            "description": "Link created (or the existing link for the same scan).",
             "content": {
               "application/json": {
                 "schema": {
@@ -338,7 +338,7 @@
             }
           },
           "400": {
-            "description": "Not a valid share request (INVALID_SHARE).",
+            "description": "Not a valid share request (INVALID_SHARE): no token, a token that does not verify (for example after a key rotation) or malformed JSON.",
             "content": {
               "application/json": {
                 "schema": {
@@ -346,14 +346,14 @@
                 },
                 "example": {
                   "success": false,
-                  "error": "Not a valid share request (INVALID_SHARE).",
+                  "error": "Not a valid share request.",
                   "code": "INVALID_SHARE"
                 }
               }
             }
           },
-          "410": {
-            "description": "The token expired or the report is no longer cached; scan again (SHARE_EXPIRED).",
+          "403": {
+            "description": "The request came from another site (FORBIDDEN_ORIGIN).",
             "content": {
               "application/json": {
                 "schema": {
@@ -361,14 +361,44 @@
                 },
                 "example": {
                   "success": false,
-                  "error": "The token expired or the report is no longer cached; scan again (SHARE_EXPIRED).",
-                  "code": "SHARE_EXPIRED"
+                  "error": "Cross-site requests are not allowed.",
+                  "code": "FORBIDDEN_ORIGIN"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed (METHOD_NOT_ALLOWED); the Allow header says POST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "Method not allowed.",
+                  "code": "METHOD_NOT_ALLOWED"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "SHARE_EXPIRED (the token is too old or the report is no longer cached) or SHARE_REPLACED (a newer scan replaced the report); scan again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "This result was replaced by a newer scan, please rescan.",
+                  "code": "SHARE_REPLACED"
                 }
               }
             }
           },
           "413": {
-            "description": "Request body too large (PAYLOAD_TOO_LARGE).",
+            "description": "Request body too large (PAYLOAD_TOO_LARGE); the limit is 1024 bytes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -376,14 +406,14 @@
                 },
                 "example": {
                   "success": false,
-                  "error": "Request body too large (PAYLOAD_TOO_LARGE).",
+                  "error": "Request body too large.",
                   "code": "PAYLOAD_TOO_LARGE"
                 }
               }
             }
           },
-          "429": {
-            "description": "RATE_LIMITED_BURST (wait a few seconds) or SHARE_LIMIT (daily share limit).",
+          "415": {
+            "description": "The body is not application/json (UNSUPPORTED_MEDIA_TYPE).",
             "content": {
               "application/json": {
                 "schema": {
@@ -391,14 +421,29 @@
                 },
                 "example": {
                   "success": false,
-                  "error": "RATE_LIMITED_BURST (wait a few seconds) or SHARE_LIMIT (daily share limit).",
+                  "error": "Send the request as application/json.",
+                  "code": "UNSUPPORTED_MEDIA_TYPE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "SHARE_LIMIT (daily limit for the client, network or service; Retry-After to UTC midnight) or RATE_LIMITED_BURST (wait a few seconds).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "Share link limit reached. Try again tomorrow.",
                   "code": "SHARE_LIMIT"
                 }
               }
             }
           },
-          "503": {
-            "description": "SHARING_OFF or SHARE_BUSY.",
+          "500": {
+            "description": "Unexpected failure (SHARE_FAILED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -406,8 +451,23 @@
                 },
                 "example": {
                   "success": false,
-                  "error": "SHARING_OFF or SHARE_BUSY.",
-                  "code": "SHARING_OFF"
+                  "error": "Could not create the link. Please try again.",
+                  "code": "SHARE_FAILED"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SHARING_OFF (not configured, or no client address) or SHARE_BUSY (database unavailable; retry after 5 seconds).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "Sharing is temporarily unavailable. Try again in a moment.",
+                  "code": "SHARE_BUSY"
                 }
               }
             }
@@ -419,7 +479,7 @@
       "get": {
         "operationId": "sharedReportPage",
         "summary": "Public shared report page",
-        "description": "HTML page of a report someone chose to share: host, scan date, both scores, findings with fixes and the badge when one was earned. Read-only, noindex, with its own canonical URL and an Open Graph image at /r/{id}/opengraph-image. Unknown or expired ids (after 30 days) return a 404 page.",
+        "description": "HTML page of a report someone chose to share: host, scan date, both scores, findings with fixes and a note when the site earned the badge. Read-only; always noindex (page meta and X-Robots-Tag), with its own canonical URL and an Open Graph image at /r/{id}/opengraph-image. Secret findings show no location or preview. Unknown or expired ids (after 30 days), taken-down links and opted-out sites return a 404 page. If the database is unreachable the response is an uncached error page.",
         "security": [],
         "parameters": [
           {
@@ -446,6 +506,16 @@
           },
           "404": {
             "description": "Unknown or expired link (HTML page).",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The shared report store could not be read (uncached error page).",
             "content": {
               "text/html": {
                 "schema": {
@@ -501,7 +571,11 @@
               "SHARE_LIMIT",
               "SHARING_OFF",
               "SHARE_BUSY",
-              "SHARE_FAILED"
+              "SHARE_FAILED",
+              "FORBIDDEN_ORIGIN",
+              "UNSUPPORTED_MEDIA_TYPE",
+              "SHARE_REPLACED",
+              "METHOD_NOT_ALLOWED"
             ]
           }
         }
@@ -768,7 +842,7 @@
         "properties": {
           "shareToken": {
             "type": "string",
-            "description": "From the scan response (`shareToken`).",
+            "description": "From the scan response (`shareToken`); binds the request to the exact report that was scanned.",
             "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
           }
         }
