@@ -10,7 +10,7 @@ import { getScannerEnv } from './env';
  */
 
 export type BeginDecision =
-  'allowed' | 'cache_hit' | 'request_ceiling' | 'daily_limit' | 'global_cap';
+  'allowed' | 'cache_hit' | 'request_ceiling' | 'daily_limit' | 'global_cap' | 'target_cap';
 
 export interface BeginArgs {
   ipKey: string;
@@ -23,13 +23,21 @@ export interface BeginArgs {
   requestCeiling: number;
   globalCap: number;
   cacheTtlSec: number;
+  /** Live scans one target may have per UTC day (0 or missing: no cap). */
+  targetCap?: number;
+  /** An example target: never counted, never capped. */
+  targetExempt?: boolean;
+  /** Cache lifetime for a target scanned 3+ times in the last hour (0 or missing: off). */
+  popularTtlSec?: number;
+  /** When the target cap is hit, a stored report up to this old is returned instead (0: none). */
+  staleMaxSec?: number;
 }
 
 export interface BeginResult {
   decision: BeginDecision;
   scanId?: string;
   report?: unknown;
-  /** When the cached report was stored (ISO), on a cache hit. */
+  /** When the cached report was stored (ISO), on a cache hit or a target_cap answer with a report. */
   cachedAt?: string;
   retryAfter: number;
 }
@@ -86,6 +94,10 @@ export interface ScanDb {
   /** Operator takedown: remove a shared report. True when a row was removed. */
   shareDelete(id: string): Promise<boolean>;
   finish(args: FinishArgs): Promise<void>;
+  /** One anonymous "team tier" click: counted, a repeat from the same client today, or over the day's cap. */
+  interestCount(ipKey: string, dailyCap: number): Promise<'counted' | 'duplicate' | 'capped'>;
+  /** Daily interest counts of the last `days` days, newest first. */
+  interestDaily(days: number): Promise<{ day: string; count: number }[]>;
   maintenance(): Promise<Record<string, number>>;
 }
 
@@ -104,12 +116,18 @@ function toIso(value: unknown): string | undefined {
   return Number.isNaN(t.getTime()) ? undefined : t.toISOString();
 }
 
+/** Caps go to SQL as bounded integers (1..100000). */
+function clampCap(n: number): number {
+  return Math.min(Math.max(Math.floor(n) || 1, 1), 100_000);
+}
+
 const DECISIONS = new Set<string>([
   'allowed',
   'cache_hit',
   'request_ceiling',
   'daily_limit',
   'global_cap',
+  'target_cap',
 ]);
 
 type Rpc = (
@@ -158,6 +176,10 @@ export function createScanDb(rpc: Rpc, timeouts: { firstMs: number; callMs: numb
         p_req_ceiling: a.requestCeiling,
         p_global_cap: a.globalCap,
         p_cache_ttl_sec: a.cacheTtlSec,
+        ...(a.targetCap !== undefined && { p_target_cap: clampCap(a.targetCap) }),
+        ...(a.targetExempt !== undefined && { p_target_exempt: a.targetExempt }),
+        ...(a.popularTtlSec !== undefined && { p_popular_ttl_sec: a.popularTtlSec }),
+        ...(a.staleMaxSec !== undefined && { p_stale_max_sec: a.staleMaxSec }),
       })) as {
         decision?: string;
         scan_id?: string;
@@ -244,6 +266,31 @@ export function createScanDb(rpc: Rpc, timeouts: { firstMs: number; callMs: numb
         p_refund: a.refund,
         p_report: a.report,
       });
+    },
+    async interestCount(ipKey, dailyCap) {
+      const data = (await call('interest_count', {
+        p_ip_key: ipKey,
+        p_daily_cap: clampCap(dailyCap),
+      })) as { decision?: string } | null;
+      if (
+        data?.decision === 'counted' ||
+        data?.decision === 'duplicate' ||
+        data?.decision === 'capped'
+      )
+        return data.decision;
+      throw new DbUnavailableError('interest_count returned an unexpected answer');
+    },
+    async interestDaily(days) {
+      const data = await call('interest_daily', {
+        p_days: Math.min(Math.max(Math.floor(days), 1), 365),
+      });
+      if (!Array.isArray(data))
+        throw new DbUnavailableError('interest_daily returned an unexpected answer');
+      return data.flatMap((row: { day?: unknown; count?: unknown }) =>
+        typeof row?.day === 'string' && typeof row.count === 'number'
+          ? [{ day: row.day, count: row.count }]
+          : [],
+      );
     },
     async maintenance() {
       const data = await call('scan_maintenance', {});

@@ -98,7 +98,7 @@ Successful response (HTTP 200):
       "cachedAt": "2026-12-09T12:00:00.000Z"
     }
 
-`cached` and `cachedAt` appear only when a recent report of the same site's home page was returned without using one of your scans.
+`cached` and `cachedAt` appear only when a recent report of the same site's home page was returned without using one of your scans. `stale: true` (always with `cached: true`) means the site reached its daily scan limit and this is its latest stored report, up to 2 days old; your own quota is not spent.
 
 Other endpoints: `GET /api/capabilities` (what is checked, safety properties, link to the spec) and `GET /api/health` (`{"status":"ok"}`). The full machine-readable description is https://shipbadge.com/openapi.json.
 
@@ -122,7 +122,7 @@ Client configs:
     // VS Code: .mcp.json in the workspace
     { "mcpServers": { "shipbadge": { "type": "http", "url": "https://shipbadge.com/api/mcp" } } }
 
-**CLI.** Zero dependencies, Node 18 or newer: `node bin/shipbadge.mjs <url> [--json] [--fail-on critical|high|medium|low|none] [--api https://shipbadge.com]`. From a clone of the repository: `node bin/shipbadge.mjs <url>` (npm package coming soon). Exit codes: 0 ok, 1 a finding at or above `--fail-on` (default `high`), 2 usage or network error, 3 rate limited (the free limit is per IP address).
+**CLI.** Zero dependencies, Node 18 or newer: `node bin/shipbadge.mjs <url> [--json] [--fail-on critical|high|medium|low|none] [--api https://shipbadge.com]`. From a clone of the repository: `node bin/shipbadge.mjs <url>` (npm package coming soon). Exit codes: 0 ok, 1 a finding at or above `--fail-on` (default `high`), 2 usage or network error, 3 rate limited, site limit (`TARGET_LIMIT`) or scanner busy (the free limit is per IP address).
 
 **GitHub Action** (available once the repository is public and tagged):
 
@@ -144,6 +144,7 @@ Errors are JSON: `{"success": false, "error": "...", "code": "..."}`.
 - 403 with an HTML body (not JSON): the managed firewall in front of the API blocked a request body that looks like an attack, for example a URL containing an IP address or a cloud metadata host. Treat it as "this address can't be scanned".
 - 413 `PAYLOAD_TOO_LARGE`: the body is a tiny JSON object; more than 4096 bytes is refused.
 - 429 `RATE_LIMITED`: the daily limit is used up; try again tomorrow (see `Retry-After`).
+- 429 `TARGET_LIMIT`: this site has reached its daily limit of live scans and there is no stored report to show; `Retry-After` is the seconds until UTC midnight. Your own quota is not spent. (When a stored report exists you get it with `stale: true` instead.)
 - 429 `RATE_LIMITED_BURST`: too many requests in a few seconds; wait a few seconds.
 - 503 `SCANNER_BUSY`: the scanner is at capacity; retry after `Retry-After` seconds.
 - 504 `TARGET_TIMEOUT`: the scanned site took too long to respond.
@@ -158,7 +159,9 @@ Errors are JSON: `{"success": false, "error": "...", "code": "..."}`.
 - 3 scans per day per IP address (UTC day) by default; the live value is `pricing.freeQuick.dailyScansPerIp` in `/api/capabilities`.
 - A burst limit of 6 requests per 10 seconds per client.
 - A report of a site's home page is cached for up to 10 minutes (the example sites offered on the scanner, up to 26 hours); asking again in that window returns it with `cached: true` and does not use a scan.
-- The whole service has a daily capacity; when it is reached you get 503 `SCANNER_BUSY`.
+- Each site gets at most 20 live (non-cached) scans per UTC day by default; the example sites are exempt. After that you get its latest stored report with `stale: true`, or 429 `TARGET_LIMIT` when there is none.
+- A site scanned live 3 or more times in the last hour keeps its cached report for 60 minutes instead of 10.
+- The whole service has a daily capacity (300 live scans per UTC day by default); when it is reached you get 503 `SCANNER_BUSY`.
 
 ## Safety model
 

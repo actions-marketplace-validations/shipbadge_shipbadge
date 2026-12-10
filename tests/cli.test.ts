@@ -121,6 +121,23 @@ describe('scan', () => {
     expect(r.err).toContain('600');
   });
 
+  it('exit 3 on TARGET_LIMIT, with a target-specific message', async () => {
+    const r = await run(['x.test'], {
+      status: 429,
+      body: { success: false, code: 'TARGET_LIMIT' },
+      retryAfter: '3600',
+    });
+    expect(r.code).toBe(3);
+    expect(r.err).toMatch(/this site has reached today's scan limit/);
+    expect(r.err).toContain('3600');
+  });
+
+  it('a stale result (target capped, report served) is a normal 200 result', async () => {
+    const r = await run(['x.test'], ok([finding('low')], { stale: true, cached: true }));
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/reached its daily scan limit/);
+  });
+
   it('exit 3 for the burst limit too', async () => {
     const r = await run(['x.test'], {
       status: 429,

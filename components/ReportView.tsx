@@ -297,6 +297,11 @@ export interface ReportViewProps {
   mock?: boolean;
   /** When the report came from the short result cache: how long ago it was made, e.g. "3 minutes ago". */
   cachedAgo?: string | null;
+  /**
+   * When the site reached its daily scan limit and this is its latest stored report: the time that
+   * report was completed, already formatted. Replaces the cached note.
+   */
+  staleAt?: string | null;
   /** Badge token from the scan response; present only when both scores are at least 80. */
   badge?: BadgeInfo | null;
   /** Signed handle from the scan response; shows "Create share link" when present. */
@@ -322,6 +327,7 @@ export const ReportView: React.FC<ReportViewProps> = ({
   report,
   mock,
   cachedAgo,
+  staleAt,
   badge,
   shareToken,
   shared,
@@ -408,7 +414,25 @@ export const ReportView: React.FC<ReportViewProps> = ({
         </Box>
       </ScoreHeader>
 
-      {cachedAgo && (
+      {staleAt && (
+        <Box
+          role="note"
+          data-testid="stale-note"
+          sx={{
+            mt: '18px',
+            p: '12px 16px',
+            borderRadius: '12px',
+            background: TONES.high.bg,
+            border: `1px solid ${TONES.high.fg}`,
+            fontSize: '13.5px',
+            color: SH.text,
+          }}
+        >
+          Showing the latest result from {staleAt}. This site has reached today&apos;s scan limit.
+        </Box>
+      )}
+
+      {cachedAgo && !staleAt && (
         <Box
           role="note"
           data-testid="cached-note"

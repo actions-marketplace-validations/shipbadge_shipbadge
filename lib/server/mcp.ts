@@ -126,6 +126,8 @@ const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2,
 const ERROR_MESSAGES: Record<string, string> = {
   RATE_LIMITED:
     'Free scan limit reached for your IP address (a few scans per day). Try again tomorrow, or scan from another network.',
+  TARGET_LIMIT:
+    "This site has reached today's scan limit and there is no recent report to show. Try again after the UTC day resets.",
   RATE_LIMITED_BURST: 'Too many requests in a short time. Wait a few seconds and try again.',
   SCANNER_BUSY: 'The scanner is busy right now. Try again in a few seconds.',
   INVALID_URL:

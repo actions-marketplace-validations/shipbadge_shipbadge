@@ -151,6 +151,7 @@ describe('OpenAPI spec and LLM docs', () => {
       'report',
       'cached',
       'cachedAt',
+      'stale',
       'badge',
       'shareToken',
     ]);
@@ -288,7 +289,12 @@ describe('Privacy page', () => {
     expect(privacy).toMatch(/aggregate, anonymous statistics/);
     expect(privacy).toMatch(/no accounts/i);
     expect(privacy).toMatch(/no payment data/);
-    expect(privacy).toContain('Last updated: December 9, 2026');
+    expect(privacy).toContain('Last updated: December 10, 2026');
+  });
+
+  it('says the interest button stores only an anonymous daily count', () => {
+    expect(privacy).toMatch(/stores only an anonymous count per day/);
+    expect(privacy).toMatch(/no email address, no IP address, no user agent and no referrer/);
   });
 
   it('does not claim or use Google Analytics', () => {
@@ -325,8 +331,8 @@ describe('Legal and bot pages', () => {
     expect(t).toMatch(/do not follow per-path robots rules/);
   });
 
-  it.each(['terms', 'aup', 'disclaimer'] as const)('%s is dated December 9, 2026', (key) => {
-    expect(text(createElement(pages[key]))).toContain('Last updated: December 9, 2026');
+  it.each(['terms', 'aup', 'disclaimer'] as const)('%s is dated December 10, 2026', (key) => {
+    expect(text(createElement(pages[key]))).toContain('Last updated: December 10, 2026');
   });
 });
 

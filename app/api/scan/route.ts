@@ -17,7 +17,13 @@ import { DbUnavailableError, getScanDb, type FinishArgs } from '../../../lib/ser
 import { logScanRequest, targetHostname } from '../../../lib/server/scanTrail';
 import { mintBadgeToken } from '../../../lib/server/badge';
 import { mintShareToken } from '../../../lib/server/shareToken';
-import { cacheTtlSecFor, scanCacheKey } from '../../../lib/exampleTargets';
+import {
+  POPULAR_CACHE_TTL_SEC,
+  STALE_MAX_AGE_SEC,
+  cacheTtlSecFor,
+  isExampleTarget,
+  scanCacheKey,
+} from '../../../lib/exampleTargets';
 import { badgeBlockers, type BadgeReportLike } from '../../../lib/badge/eligibility';
 
 export const runtime = 'nodejs';
@@ -35,6 +41,8 @@ let inFlight = 0;
 
 const QUOTA_MESSAGE = 'Free scan limit reached. Try again tomorrow.';
 const BURST_MESSAGE = 'Too many requests. Wait a few seconds and try again.';
+const TARGET_LIMIT_MESSAGE =
+  "This site has reached today's scan limit. Try again tomorrow, or scan one of the example sites.";
 const BUSY_MESSAGE = 'The scanner is busy right now. Please try again later.';
 
 /** Stable JSON error for the scan route: never includes stack traces or internal context. */
@@ -292,6 +300,11 @@ async function handle(
         requestCeiling: env.SCAN_DAILY_REQUEST_CEILING,
         globalCap: env.SCAN_GLOBAL_DAILY_CAP,
         cacheTtlSec: cacheable ? cacheTtlSecFor(target, env.SCAN_CACHE_TTL_SEC) : 0,
+        targetCap: env.SCAN_TARGET_DAILY_CAP,
+        targetExempt: isExampleTarget(target),
+        popularTtlSec: cacheable ? POPULAR_CACHE_TTL_SEC : 0,
+        // A capped home page can still be answered with its last stored report.
+        staleMaxSec: cacheable ? STALE_MAX_AGE_SEC : 0,
       });
     } catch (error) {
       if (!(error instanceof DbUnavailableError)) throw error;
@@ -309,6 +322,26 @@ async function handle(
         return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': retryAfter });
       case 'global_cap':
         return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', { 'Retry-After': retryAfter });
+      case 'target_cap':
+        // Nothing was spent for this requester. A stored report (inside the 2-day retention) is
+        // served, marked stale; with none, a 429 that says when the day resets.
+        if (begin.report) {
+          const report = canonicalReport(begin.report, target);
+          return {
+            status: 200,
+            code: 'TARGET_CAPPED_STALE',
+            response: Response.json({
+              success: true,
+              report,
+              cached: true,
+              cachedAt: begin.cachedAt,
+              stale: true,
+              badge: badgeFor(report),
+              shareToken: shareTokenFor(cacheKey, begin.report),
+            }),
+          };
+        }
+        return scanError(429, TARGET_LIMIT_MESSAGE, 'TARGET_LIMIT', { 'Retry-After': retryAfter });
       case 'cache_hit':
         return {
           status: 200,

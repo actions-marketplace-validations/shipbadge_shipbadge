@@ -5,12 +5,14 @@ import { Alert, Box } from '@mui/material';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { CheckRow, ExampleTargetsRow, ScanBar } from '@/components/ScanBar';
+import { EXAMPLE_TARGETS } from '@/lib/ui/siteConfig';
 import { AgentsSection } from '@/components/landing/Agents';
 import { SCAN_CHECKS } from '@/lib/ui/content';
 import { buildMockScanReport } from '@/lib/ui/mockScanReport';
 import { formatRetryAfter } from '@/lib/ui/formatRetryAfter';
 import {
   formatCachedAgo,
+  formatCompletedAt,
   normalizeScanUrl,
   runFreeQuickScan,
   takeScanHandoff,
@@ -24,10 +26,75 @@ import { btnGhostSx, btnSmSx, eyebrowSx, wrapSx } from '@/lib/ui/theme/styles';
 type ScanPhase = 'idle' | 'scanning' | 'done' | 'error';
 
 function errorAlertSeverity(kind: ScanUiError['kind']): 'error' | 'warning' | 'info' {
-  if (kind === 'rate_limit' || kind === 'rate_limit_burst' || kind === 'timeout') return 'warning';
+  if (
+    kind === 'rate_limit' ||
+    kind === 'rate_limit_burst' ||
+    kind === 'target_limit' ||
+    kind === 'timeout'
+  )
+    return 'warning';
   if (kind === 'backend_unavailable' || kind === 'busy') return 'info';
   return 'error';
 }
+
+/** Errors that mean "not now": they get a calm explanation, a retry time and the cached examples. */
+const BUSY_KINDS: ReadonlySet<ScanUiError['kind']> = new Set([
+  'rate_limit',
+  'rate_limit_burst',
+  'target_limit',
+  'busy',
+]);
+
+const BUSY_WHY: Partial<Record<ScanUiError['kind'], string>> = {
+  rate_limit: 'Each network gets a few free scans a day, and yours have all been used.',
+  rate_limit_burst: 'Several requests came from your network within a few seconds.',
+  target_limit:
+    'Many scans of this site were run today, so it has reached its daily limit. This is not a finding about the site.',
+  busy: 'Many scans are running at once, so the scanner is at capacity. This is not a finding about your site.',
+};
+
+/** When to come back, as a sentence computed from Retry-After. */
+function retrySentence(error: ScanUiError): string {
+  const wait = error.retryAfterSeconds;
+  if (wait == null || wait <= 0) return 'Please try again in a little while.';
+  if (error.kind === 'rate_limit') return `Your limit resets in ${formatRetryAfter(wait)}.`;
+  if (error.kind === 'target_limit')
+    return `This site's limit resets in ${formatRetryAfter(wait)} (midnight UTC).`;
+  return `Retry in ${formatRetryAfter(wait)}.`;
+}
+
+/** The explanation under a busy or limit message: why, the example sites, and the cache note. */
+const BusyHelp: React.FC<{ error: ScanUiError; onExample: (url: string) => void }> = ({
+  error,
+  onExample,
+}) => (
+  <Box data-testid="busy-help" sx={{ mt: '10px', fontSize: '14px', lineHeight: 1.55 }}>
+    <Box component="p" sx={{ m: 0 }}>
+      {BUSY_WHY[error.kind]}
+    </Box>
+    <Box component="p" sx={{ m: 0, mt: '8px' }}>
+      You can still look at a real report now. These example sites are already scanned and do not
+      use a scan:
+    </Box>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px', mt: '8px' }}>
+      {EXAMPLE_TARGETS.map((ex) => (
+        <Box
+          component="button"
+          type="button"
+          key={ex.url}
+          onClick={() => onExample(ex.url)}
+          sx={{ ...btnGhostSx, ...btnSmSx, minHeight: 44, fontSize: '13px', maxWidth: '100%' }}
+        >
+          {ex.label}
+        </Box>
+      ))}
+    </Box>
+    <Box component="p" sx={{ m: 0, mt: '8px', color: SH.muted, fontSize: '13px' }}>
+      Results stay cached for 10 minutes, so a site scanned a moment ago opens again without using a
+      scan.
+    </Box>
+  </Box>
+);
 
 const ALERT_TONE = { error: TONES.crit, warning: TONES.high, info: TONES.low } as const;
 
@@ -158,6 +225,7 @@ export const ScanClient: React.FC = () => {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [mock, setMock] = useState(false);
   const [cachedAgo, setCachedAgo] = useState<string | null>(null);
+  const [staleAt, setStaleAt] = useState<string | null>(null);
   const [badge, setBadge] = useState<BadgeInfo | null>(null);
   const [shareToken, setShareToken] = useState<string | null>(null);
   const [uiError, setUiError] = useState<ScanUiError | null>(null);
@@ -170,6 +238,7 @@ export const ScanClient: React.FC = () => {
     setReport(buildMockScanReport(normalized));
     setMock(true);
     setCachedAgo(null);
+    setStaleAt(null);
     setBadge(null);
     setShareToken(null);
     setUiError(null);
@@ -183,6 +252,7 @@ export const ScanClient: React.FC = () => {
     setUiError(null);
     setReport(null);
     setCachedAgo(null);
+    setStaleAt(null);
     setBadge(null);
     setShareToken(null);
     setPhase('scanning');
@@ -194,6 +264,9 @@ export const ScanClient: React.FC = () => {
       setBadge(result.badge ?? null);
       setShareToken(result.shareToken ?? null);
       setCachedAgo(result.cached ? formatCachedAgo(result.cachedAt, Date.now()) : null);
+      setStaleAt(
+        result.stale ? (formatCompletedAt(result.cachedAt) ?? 'an earlier scan today') : null,
+      );
       revealResult.current = true;
       setPhase('done');
       return;
@@ -363,14 +436,21 @@ export const ScanClient: React.FC = () => {
                 ) : undefined
               }
             >
-              {uiError.message}
-              {uiError.retryAfterSeconds != null &&
-                uiError.retryAfterSeconds > 0 &&
-                (uiError.kind === 'rate_limit' ? (
-                  <> Your limit resets in {formatRetryAfter(uiError.retryAfterSeconds)}.</>
-                ) : (
-                  <> Retry in {formatRetryAfter(uiError.retryAfterSeconds)}.</>
-                ))}
+              {uiError.message}{' '}
+              {BUSY_KINDS.has(uiError.kind)
+                ? retrySentence(uiError)
+                : uiError.retryAfterSeconds != null &&
+                  uiError.retryAfterSeconds > 0 &&
+                  `Retry in ${formatRetryAfter(uiError.retryAfterSeconds)}.`}
+              {BUSY_KINDS.has(uiError.kind) && (
+                <BusyHelp
+                  error={uiError}
+                  onExample={(exampleUrl) => {
+                    setUrlInput(exampleUrl);
+                    void scan(exampleUrl);
+                  }}
+                />
+              )}
             </Alert>
           )}
 
@@ -380,6 +460,7 @@ export const ScanClient: React.FC = () => {
                 report={report}
                 mock={mock}
                 cachedAgo={cachedAgo}
+                staleAt={staleAt}
                 badge={badge}
                 shareToken={shareToken}
               />

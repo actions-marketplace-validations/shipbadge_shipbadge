@@ -122,6 +122,8 @@ export interface ScanSuccessResponse {
   cached?: boolean;
   /** ISO time the cached report was produced. */
   cachedAt?: string;
+  /** True when the target reached its daily scan cap and this is its latest stored report. */
+  stale?: boolean;
 }
 
 export interface ShareCreatedResponse {
@@ -144,6 +146,7 @@ export type ScanUiErrorKind =
   | 'invalid_url'
   | 'rate_limit'
   | 'rate_limit_burst'
+  | 'target_limit'
   | 'busy'
   | 'too_large'
   | 'denylisted'

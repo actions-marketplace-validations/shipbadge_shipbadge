@@ -151,7 +151,7 @@ POST /api/scan {url}
 - **Redaction.** Reports hold redacted previews of secrets, never full values.
 - **Caps.** Size and time limits per fetch and per scan (default whole-scan budget 18 s, hard
   request cap 45 s).
-- **Quota and privacy.** 3 free scans per day per IP by default (`SCAN_DAILY_LIMIT`). The IP is stored only as a keyed HMAC hash,
+- **Quota and privacy.** 3 free scans per day per IP by default (`SCAN_IP_DAILY_LIMIT`). The IP is stored only as a keyed HMAC hash,
   with the scanned hostname, for 14 days. Reports are cached up to 10 minutes (the example sites, 26 hours) and stored up to
   2 days. No third-party trackers.
 - **Identity.** The scanner sends `ShipbadgeBot/1.0 (+https://shipbadge.com/bot)` and only runs
@@ -289,31 +289,63 @@ SDK can find.
 
 Names and defaults only; set secrets with `aws amplifygen3 var set NAME --secret`.
 
-| Variable                                          | Required  | Default          | Description                                                                                                                                                      |
-| ------------------------------------------------- | --------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `QUOTA_HMAC_KEY`                                  | yes       |                  | Secret, 48+ characters; keys the HMAC of the client IP                                                                                                           |
-| `AMPLIFY_BACKEND_URL`                             | for scans |                  | Backend URL of the Data API                                                                                                                                      |
-| `MAINTENANCE_TOKEN`                               | no        |                  | Secret, 48+ characters; bearer token for `POST /api/maintenance`. Unset closes that endpoint only                                                                |
-| `BADGE_HMAC_KEY`                                  | no        |                  | Secret; signs badge tokens. Unset means no badges                                                                                                                |
-| `SHARE_HMAC_KEY`                                  | no        |                  | Secret, 48+ characters; signs share tokens. Unset means no share links                                                                                           |
-| `SHARE_DAILY_LIMIT`                               | no        | `10`             | Share links one client may create per UTC day (`SHARE_DAILY_LIMIT_WIDE` 30 per network, `SHARE_GLOBAL_DAILY_CAP` 300 in total)                                   |
-| `SITE_INDEXABLE`                                  | no        | `false`          | `true` at build time lets search engines index the site                                                                                                          |
-| `SCANNER_DENYLIST`                                | no        |                  | Comma-separated hostnames or suffixes the scanner refuses                                                                                                        |
-| `SCAN_DEADLINE_MS`                                | no        | `18000`          | Whole-scan time budget                                                                                                                                           |
-| `SCAN_HARD_TIMEOUT_MS`                            | no        | `45000`          | Hard cap per request (must exceed `SCAN_DEADLINE_MS`)                                                                                                            |
-| `SCAN_DAILY_LIMIT`                                | no        | `3`              | Scans per IP per day. The hero, scanner and final call-to-action copy follow it live (`/api/capabilities`); the FAQ, API docs and `llms` files state the default |
-| `SCAN_DAILY_REQUEST_CEILING`                      | no        | `30`             | Requests per IP per day, refused ones included                                                                                                                   |
-| `SCAN_DAILY_LIMIT_WIDE`                           | no        | `30`             | Scans per day for a whole /24 (IPv4) or /48 (IPv6)                                                                                                               |
-| `SCAN_GLOBAL_DAILY_CAP`                           | no        | `300`            | Scans per UTC day for the whole service                                                                                                                          |
-| `SCAN_CACHE_TTL_SEC`                              | no        | `600`            | How long a report is served again without spending a scan (the example sites keep 26 hours)                                                                      |
-| `SCAN_BURST_MAX` / `SCAN_BURST_WINDOW_SEC`        | no        | `6` / `10`       | Per-instance burst limiter                                                                                                                                       |
-| `SCAN_MAX_INFLIGHT`                               | no        | `8`              | Concurrent scans per server instance                                                                                                                             |
-| `DB_FIRST_CALL_TIMEOUT_MS` / `DB_CALL_TIMEOUT_MS` | no        | `10000` / `5000` | Database call limits (the first call may wake the database)                                                                                                      |
+| Variable                                          | Required  | Default          | Description                                                                                                                                                                                                                                |
+| ------------------------------------------------- | --------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `QUOTA_HMAC_KEY`                                  | yes       |                  | Secret, 48+ characters; keys the HMAC of the client IP                                                                                                                                                                                     |
+| `AMPLIFY_BACKEND_URL`                             | for scans |                  | Backend URL of the Data API                                                                                                                                                                                                                |
+| `MAINTENANCE_TOKEN`                               | no        |                  | Secret, 48+ characters; bearer token for `POST /api/maintenance`. Unset closes that endpoint only                                                                                                                                          |
+| `BADGE_HMAC_KEY`                                  | no        |                  | Secret; signs badge tokens. Unset means no badges                                                                                                                                                                                          |
+| `SHARE_HMAC_KEY`                                  | no        |                  | Secret, 48+ characters; signs share tokens. Unset means no share links                                                                                                                                                                     |
+| `SHARE_DAILY_LIMIT`                               | no        | `10`             | Share links one client may create per UTC day (`SHARE_DAILY_LIMIT_WIDE` 30 per network, `SHARE_GLOBAL_DAILY_CAP` 300 in total)                                                                                                             |
+| `SITE_INDEXABLE`                                  | no        | `false`          | `true` at build time lets search engines index the site                                                                                                                                                                                    |
+| `SCANNER_DENYLIST`                                | no        |                  | Comma-separated hostnames or suffixes the scanner refuses                                                                                                                                                                                  |
+| `SCAN_DEADLINE_MS`                                | no        | `18000`          | Whole-scan time budget                                                                                                                                                                                                                     |
+| `SCAN_HARD_TIMEOUT_MS`                            | no        | `45000`          | Hard cap per request (must exceed `SCAN_DEADLINE_MS`)                                                                                                                                                                                      |
+| `SCAN_IP_DAILY_LIMIT`                             | no        | `3`              | Scans per IP per day (`SCAN_DAILY_LIMIT` is the older name and still works when this is empty). The hero, scanner and final call-to-action copy follow it live (`/api/capabilities`); the FAQ, API docs and `llms` files state the default |
+| `SCAN_DAILY_REQUEST_CEILING`                      | no        | `30`             | Requests per IP per day, refused ones included                                                                                                                                                                                             |
+| `SCAN_DAILY_LIMIT_WIDE`                           | no        | `30`             | Scans per day for a whole /24 (IPv4) or /48 (IPv6)                                                                                                                                                                                         |
+| `SCAN_GLOBAL_DAILY_CAP`                           | no        | `300`            | Live scans per UTC day for the whole service (1 to 100000)                                                                                                                                                                                 |
+| `SCAN_TARGET_DAILY_CAP`                           | no        | `20`             | Live (non-cached) scans of one target host per UTC day (1 to 100000); the four example sites are exempt                                                                                                                                    |
+| `SCAN_CACHE_TTL_SEC`                              | no        | `600`            | How long a report is served again without spending a scan (the example sites keep 26 hours)                                                                                                                                                |
+| `SCAN_BURST_MAX` / `SCAN_BURST_WINDOW_SEC`        | no        | `6` / `10`       | Per-instance burst limiter                                                                                                                                                                                                                 |
+| `SCAN_MAX_INFLIGHT`                               | no        | `8`              | Concurrent scans per server instance                                                                                                                                                                                                       |
+| `DB_FIRST_CALL_TIMEOUT_MS` / `DB_CALL_TIMEOUT_MS` | no        | `10000` / `5000` | Database call limits (the first call may wake the database)                                                                                                                                                                                |
+
+The three capacity settings (`SCAN_IP_DAILY_LIMIT`, `SCAN_GLOBAL_DAILY_CAP`, `SCAN_TARGET_DAILY_CAP`) are
+read on every request and are forgiving: an empty value, text, zero, a negative or fractional number, or
+a number above 100000 is ignored and the default is used, so a typo can never stop scanning. They are
+sent to the database as bounded parameters (no migration is needed to change them).
+
+#### Per-target cap and busy days
+
+- **Per-target cap.** At most `SCAN_TARGET_DAILY_CAP` live scans of the same host per UTC day (cache
+  hits do not count; the example sites are exempt; `host:http` is its own target). The counter is one
+  atomic SQL statement (`scan.target_day`, keyed by the plain normalized host, as the report cache
+  already is: hostnames are not personal data), so concurrent requests cannot exceed it. When a target
+  is capped, its latest stored report (inside the 2-day retention) is served with `cached: true`,
+  `stale: true` and `cachedAt`, and the UI says so; with no stored report the answer is 429
+  `TARGET_LIMIT` with `Retry-After` set to the seconds until UTC midnight. Either way the requester's
+  own per-IP quota is not spent. `/api/scan`, MCP `scan_site`, the CLI and the Action behave the same.
+- **Popular targets.** A target live-scanned at least 3 times in the last hour keeps its cached report
+  for 60 minutes instead of `SCAN_CACHE_TTL_SEC`.
+- **Busy screen.** For 429 (`RATE_LIMITED`, `TARGET_LIMIT`, `RATE_LIMITED_BURST`) and 503
+  (`SCANNER_BUSY`) the scan page explains why, says when to retry (from `Retry-After`), offers the
+  cached example sites and notes that results stay cached for 10 minutes.
+
+#### Team tier interest counter
+
+The landing page asks once whether a team tier would be useful ("Yes, I'd use it"). `POST /api/interest`
+(JSON only, same origin; body `{}` or `{"choice":"team"}`) answers 204 and adds one to an anonymous
+daily count (`scan.interest_day`: a day and a number, nothing else). One click per client per day is
+counted, using the same keyed hash the quota already stores (a flag on its `quota_day` row, purged
+after a day), plus a service-wide cap of 5000 a day. No IP address, user agent or referrer is stored.
+Read the counts with `GET /api/maintenance/interest` and the `MAINTENANCE_TOKEN` bearer token: the last
+60 days, newest first.
 
 #### Raising the limits for a judging window
 
 The defaults do not change. The owner can raise them on production with environment variables and a
-redeploy, no code change: `aws amplifygen3 var set SCAN_DAILY_LIMIT 10 -e production` (and, if one
+redeploy, no code change: `aws amplifygen3 var set SCAN_IP_DAILY_LIMIT 10 -e production` (and, if one
 office or school shares a network, `SCAN_DAILY_LIMIT_WIDE`, `SCAN_DAILY_REQUEST_CEILING` and
 `SCAN_GLOBAL_DAILY_CAP`), then `var unset` afterwards. The wide limit must stay at or above the
 per-IP limit to have any effect. The hero, scanner and closing call-to-action read the live per-IP limit from `/api/capabilities`

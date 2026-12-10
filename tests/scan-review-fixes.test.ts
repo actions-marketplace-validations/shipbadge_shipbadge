@@ -34,10 +34,21 @@ describe('scanner env', () => {
     });
   });
 
-  it('rejects nonsense numbers with a message naming the variable, never exits the process', () => {
-    expect(() => validateScannerEnv({ ...KEYED, SCAN_GLOBAL_DAILY_CAP: 'lots' } as never)).toThrow(
-      /SCAN_GLOBAL_DAILY_CAP/,
-    );
+  it('capacity settings fall back instead of failing; other nonsense numbers still name the variable', () => {
+    for (const bad of ['lots', '0', '-1', '2.5', '100001']) {
+      const env = validateScannerEnv({
+        ...KEYED,
+        SCAN_GLOBAL_DAILY_CAP: bad,
+        SCAN_TARGET_DAILY_CAP: bad,
+        SCAN_IP_DAILY_LIMIT: bad,
+        SCAN_DAILY_LIMIT: bad,
+      } as never);
+      expect(env).toMatchObject({
+        SCAN_GLOBAL_DAILY_CAP: 300,
+        SCAN_TARGET_DAILY_CAP: 20,
+        SCAN_DAILY_LIMIT: 3,
+      });
+    }
     expect(() => validateScannerEnv({ ...KEYED, SCAN_DEADLINE_MS: '-5' } as never)).toThrow(
       /SCAN_DEADLINE_MS/,
     );
@@ -77,7 +88,9 @@ describe('scanner env', () => {
       'SCAN_DEADLINE_MS',
       'SCAN_GLOBAL_DAILY_CAP',
       'SCAN_HARD_TIMEOUT_MS',
+      'SCAN_IP_DAILY_LIMIT',
       'SCAN_MAX_INFLIGHT',
+      'SCAN_TARGET_DAILY_CAP',
     ]);
   });
 });

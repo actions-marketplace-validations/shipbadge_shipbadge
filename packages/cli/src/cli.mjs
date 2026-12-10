@@ -25,7 +25,7 @@ Options:
 Use -- before a URL that starts with a dash.
 
 Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage or network error,
-3 rate limited or scanner busy (the free scan limit is per IP address),
+3 rate limited, target limit or scanner busy (the free scan limit is per IP address),
 4 unexpected internal error.`;
 
 export const MIN_NODE_MAJOR = 18;
@@ -136,7 +136,7 @@ export function formatText(body, apiBase) {
   const s = r.summary;
   const out = [];
   out.push(
-    `Shipbadge scan of ${clean(r.meta?.scannedUrl ?? r.meta?.targetUrl)}${body.cached ? ' (cached result)' : ''}`,
+    `Shipbadge scan of ${clean(r.meta?.scannedUrl ?? r.meta?.targetUrl)}${body.stale ? ' (latest result: this site reached its daily scan limit)' : body.cached ? ' (cached result)' : ''}`,
   );
   out.push(`  Security score: ${Number(s.score)}/100`);
   if (typeof r.aiReadiness?.score === 'number')
@@ -284,12 +284,15 @@ async function run(argv, io) {
   if (status === 429 || status === 503) {
     const busy = status === 503 || body?.code === 'SCANNER_BUSY';
     const burst = body?.code === 'RATE_LIMITED_BURST';
+    const targetLimit = body?.code === 'TARGET_LIMIT';
     stderr(
-      busy
-        ? `shipbadge: the scanner is busy right now${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. This is not a finding; try again shortly.`
-        : burst
-          ? 'shipbadge: too many requests in a short time. Wait a few seconds and try again.'
-          : `shipbadge: rate limited. The free scan limit is per IP address (a few scans per day)${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. CI runners often share an address, so a limit hit there is not always your own usage.`,
+      targetLimit
+        ? `shipbadge: this site has reached today's scan limit and there is no recent report to show${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. This is not a finding; try again after the UTC day resets.`
+        : busy
+          ? `shipbadge: the scanner is busy right now${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. This is not a finding; try again shortly.`
+          : burst
+            ? 'shipbadge: too many requests in a short time. Wait a few seconds and try again.'
+            : `shipbadge: rate limited. The free scan limit is per IP address (a few scans per day)${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. CI runners often share an address, so a limit hit there is not always your own usage.`,
     );
     return 3;
   }

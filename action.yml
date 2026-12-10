@@ -40,7 +40,7 @@ runs:
         if [ "$code" -eq 3 ]; then
           # Rate limited or the scanner is busy. GitHub-hosted runners share IP addresses, so the
           # free per-IP limit can be spent by other users. Not a finding: warn, keep the job green.
-          echo "::warning title=Shipbadge scan skipped::Rate limited or the scanner is busy. The free scan limit is per IP address and GitHub-hosted runners share addresses. Re-run later."
+          echo "::warning title=Shipbadge scan skipped::Rate limited, the site reached its daily scan limit, or the scanner is busy. The free scan limit is per IP address and GitHub-hosted runners share addresses. Re-run later."
           if [ -n "$GITHUB_STEP_SUMMARY" ]; then
             echo "### Shipbadge scan skipped: rate limited or busy" >> "$GITHUB_STEP_SUMMARY"
             echo "The free scan limit is per IP address and GitHub-hosted runners share addresses. Re-run later." >> "$GITHUB_STEP_SUMMARY"

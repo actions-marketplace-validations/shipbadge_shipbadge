@@ -21,4 +21,4 @@ export const BOT_USER_AGENT = `ShipbadgeBot/1.0 (+${SITE_URL}/bot)`;
  */
 export const SITE_INDEXABLE = process.env.SITE_INDEXABLE === 'true';
 
-export const LAST_UPDATED = 'December 9, 2026';
+export const LAST_UPDATED = 'December 10, 2026';

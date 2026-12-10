@@ -45,6 +45,15 @@ export default function PrivacyPage() {
         previous UTC day.
       </P>
 
+      <H2>Team tier interest button</H2>
+      <P>
+        The &quot;Yes, I&apos;d use it&quot; button on the home page stores only an anonymous count
+        per day. There is no personal data in it: no email address, no IP address, no user agent and
+        no referrer. To count one click per visitor per day it uses the same keyed hash as the
+        rate-limit counters, for the current UTC day only. Your browser also remembers that you
+        clicked, in its local storage, so the button can show its thanks message.
+      </P>
+
       <H2>Cached reports</H2>
       <P>
         A finished report of a site&apos;s home page is cached for up to 10 minutes. During that

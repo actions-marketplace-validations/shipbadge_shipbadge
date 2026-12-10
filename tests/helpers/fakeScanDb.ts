@@ -23,6 +23,14 @@ export class FakeScanDb implements ScanDb {
   /** Shared reports by id, and shares created per client (the daily counter). */
   shared = new Map<string, SharedReportRow>();
   shares = new Map<string, number>();
+  /** Live scans per target today (the per-target cap counter) and when each live scan started (for "popular"). */
+  targetScans = new Map<string, number>();
+  liveStarts = new Map<string, number[]>();
+  /** Anonymous interest: clients counted today, and the day's total. */
+  interestClients = new Set<string>();
+  interestTotal = 0;
+  interestCalls: { ipKey: string; dailyCap: number }[] = [];
+  interestDaysAsked = 0;
   calls: {
     begin: BeginArgs[];
     finish: FinishArgs[];
@@ -53,7 +61,12 @@ export class FakeScanDb implements ScanDb {
     if (row.requests > a.requestCeiling) return { decision: 'request_ceiling', retryAfter };
     if (a.cacheTtlSec > 0) {
       const hit = this.cache.get(`${a.host}|${a.mode}`);
-      if (hit && this.now() - hit.at < a.cacheTtlSec * 1000) {
+      const recent = (this.liveStarts.get(a.host) ?? []).filter((t) => this.now() - t < 3_600_000);
+      const ttl =
+        recent.length >= 3 && a.popularTtlSec
+          ? Math.max(a.cacheTtlSec, a.popularTtlSec)
+          : a.cacheTtlSec;
+      if (hit && this.now() - hit.at < ttl * 1000) {
         return {
           decision: 'cache_hit',
           report: hit.report,
@@ -65,7 +78,22 @@ export class FakeScanDb implements ScanDb {
     if (row.scans >= a.dailyLimit) return { decision: 'daily_limit', retryAfter };
     if ((this.wide.get(a.wideKey) ?? 0) >= a.wideLimit)
       return { decision: 'daily_limit', retryAfter };
+    const counted = !!a.targetCap && !a.targetExempt;
+    if (counted && (this.targetScans.get(a.host) ?? 0) >= a.targetCap!) {
+      const stale = this.cache.get(`${a.host}|${a.mode}`);
+      if (stale && a.staleMaxSec && this.now() - stale.at < a.staleMaxSec * 1000) {
+        return {
+          decision: 'target_cap',
+          report: stale.report,
+          cachedAt: new Date(stale.at).toISOString(),
+          retryAfter,
+        };
+      }
+      return { decision: 'target_cap', retryAfter };
+    }
     if (this.globalScans >= a.globalCap) return { decision: 'global_cap', retryAfter };
+    if (counted) this.targetScans.set(a.host, (this.targetScans.get(a.host) ?? 0) + 1);
+    this.liveStarts.set(a.host, [...(this.liveStarts.get(a.host) ?? []), this.now()]);
     this.globalScans += 1;
     row.scans += 1;
     this.wide.set(a.wideKey, (this.wide.get(a.wideKey) ?? 0) + 1);
@@ -161,10 +189,31 @@ export class FakeScanDb implements ScanDb {
       const row = this.quota.get(r.ipKey);
       if (row && row.scans > 0) row.scans -= 1;
       if (this.globalScans > 0) this.globalScans -= 1;
+      const t = this.targetScans.get(r.host);
+      if (t) this.targetScans.set(r.host, t - 1);
       this.wide.set(r.wideKey, Math.max(0, (this.wide.get(r.wideKey) ?? 0) - 1));
     } else if (a.status === 200 && a.report) {
       this.cache.set(`${r.host}|quick`, { report: a.report, at: this.now() });
     }
+  }
+
+  async interestCount(
+    ipKey: string,
+    dailyCap: number,
+  ): Promise<'counted' | 'duplicate' | 'capped'> {
+    if (this.failWith) throw this.failWith;
+    this.interestCalls.push({ ipKey, dailyCap });
+    if (this.interestClients.has(ipKey)) return 'duplicate';
+    if (this.interestTotal >= dailyCap) return 'capped';
+    this.interestClients.add(ipKey);
+    this.interestTotal += 1;
+    return 'counted';
+  }
+
+  async interestDaily(days: number): Promise<{ day: string; count: number }[]> {
+    if (this.failWith) throw this.failWith;
+    this.interestDaysAsked = days;
+    return [{ day: new Date(this.now()).toISOString().slice(0, 10), count: this.interestTotal }];
   }
 
   async maintenance(): Promise<Record<string, number>> {

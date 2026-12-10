@@ -239,6 +239,14 @@ export default function MethodologyPage() {
           call this same passive quick scan: the same checks, scores, guards and per-IP limit as the
           web scanner. They add no new probing.
         </P>
+        <P>
+          Limits: a few free scans a day per IP address, a daily cap on live scans of any one site
+          (20 a day by default, so one site cannot be scanned over and over; the example sites are
+          exempt) and a daily capacity for the whole service. A report of a site&apos;s home page is
+          reused for 10 minutes without using a scan, or for an hour when the site is being scanned
+          a lot. When a site has reached its daily cap you see its latest stored report, marked with
+          the time it was made, or a message saying when to come back.
+        </P>
         <H2>Deliberately out of scope</H2>
         <UL>
           <li>

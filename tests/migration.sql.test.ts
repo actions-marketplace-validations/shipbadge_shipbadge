@@ -85,7 +85,7 @@ async function finish(id: unknown, o: Partial<Record<string, unknown>> = {}): Pr
 }
 async function reset() {
   await db.exec(
-    'truncate scan.quota_day, scan.global_day, scan.scan_request, scan.scan_cache, scan.shared_report',
+    'truncate scan.quota_day, scan.global_day, scan.scan_request, scan.scan_cache, scan.shared_report, scan.target_day, scan.interest_day',
   );
 }
 
@@ -255,6 +255,8 @@ describe('scan_maintenance', () => {
       scan_request: 1,
       scan_cache: 1,
       shared_report: 0,
+      target_day: 0,
+      interest_day: 0,
     });
     expect((await db.query('select 1 from scan.quota_day')).rows).toHaveLength(2);
     expect((await db.query('select 1 from scan.global_day')).rows).toHaveLength(1);
@@ -367,6 +369,8 @@ describe('who may call what', () => {
     `select public.share_create('${'A'.repeat(22)}','${KEY}','${WIDE}','x.test','quick','scan-id-1',10,30,300,30,172800)`,
     `select public.share_get('${'A'.repeat(22)}')`,
     `select public.share_delete('${'A'.repeat(22)}')`,
+    `select public.interest_count('${KEY}', 5000)`,
+    `select public.interest_daily(60)`,
   ];
 
   it.each(['anon', 'authenticated'])(
@@ -383,6 +387,8 @@ describe('who may call what', () => {
           'scan_request',
           'scan_cache',
           'shared_report',
+          'target_day',
+          'interest_day',
         ]) {
           await expect(db.query(`select * from scan.${t}`)).rejects.toThrow(/permission denied/);
         }
@@ -417,7 +423,7 @@ describe('who may call what', () => {
       `select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'scan' and c.relkind = 'r' order by 1`,
     );
-    expect(t.rows).toHaveLength(5);
+    expect(t.rows).toHaveLength(7);
     expect(t.rows.every((r) => r.relrowsecurity)).toBe(true);
     expect(
       (await db.query(`select 1 from pg_policies where schemaname = 'scan'`)).rows,
@@ -691,5 +697,291 @@ describe('purge of shared reports', () => {
     expect(r.rows[0].r).toMatchObject({ shared_report: 1 });
     const left = await db.query<{ id: string }>('select id from scan.shared_report');
     expect(left.rows.map((x) => x.id)).toEqual(['b'.repeat(22)]);
+  });
+});
+
+describe('per-target daily cap (scan_begin v3)', () => {
+  const cap = (o: Partial<Record<string, unknown>> = {}) => ({
+    limit: 100,
+    wideLimit: 1000,
+    ceiling: 1000,
+    ...o,
+  });
+  async function beginT(
+    over: Partial<Record<string, unknown>> = {},
+    t: Partial<Record<string, unknown>> = {},
+  ): Promise<J> {
+    const a = {
+      key: KEY,
+      wide: WIDE,
+      host: 'cap.test',
+      cap: 3,
+      exempt: false,
+      popular: 3600,
+      stale: 172800,
+      ttl: 600,
+      global: 300,
+      ...over,
+      ...t,
+    };
+    const r = await db.query<{ r: J }>(
+      `select public.scan_begin($1,$2,$3,'quick',$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+      [
+        a.key,
+        a.wide,
+        a.host,
+        100,
+        1000,
+        1000,
+        a.global,
+        a.ttl,
+        a.cap,
+        a.exempt,
+        a.popular,
+        a.stale,
+      ],
+    );
+    return r.rows[0].r;
+  }
+  void cap;
+  const ipN = (n: number) => String(n).repeat(64).slice(0, 64);
+
+  it('allows the cap, then target_cap with no report, spending nothing for the requester', async () => {
+    await reset();
+    for (let i = 1; i <= 3; i++) {
+      expect((await beginT({ key: ipN(i), ttl: 0 })).decision).toBe('allowed');
+    }
+    const before = await db.query<{ scans: number }>('select scans from scan.global_day');
+    const r = await beginT({ key: ipN(4), ttl: 0 });
+    expect(r.decision).toBe('target_cap');
+    expect(r.report).toBeUndefined();
+    expect(Number(r.retry_after)).toBeGreaterThan(0);
+    expect(Number(r.retry_after)).toBeLessThanOrEqual(86400);
+    const q = await db.query<{ scans: number }>(
+      'select scans from scan.quota_day where ip_key = $1',
+      [ipN(4)],
+    );
+    expect(q.rows[0].scans).toBe(0);
+    const after = await db.query<{ scans: number }>('select scans from scan.global_day');
+    expect(after.rows[0].scans).toBe(before.rows[0].scans);
+    expect(
+      (
+        await db.query<{ scans: number }>(
+          `select scans from scan.target_day where target_key = 'cap.test'`,
+        )
+      ).rows[0].scans,
+    ).toBe(3);
+  });
+
+  it('serves the stored report (any age within retention) when capped, nothing older', async () => {
+    await reset();
+    const first = await beginT({ key: ipN(1), ttl: 0 });
+    await finish(first.scan_id, { report: { summary: { score: 5 } } });
+    await beginT({ key: ipN(2), ttl: 0 });
+    await beginT({ key: ipN(3), ttl: 0 });
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '30 hours'`);
+    const r = await beginT({ key: ipN(4) });
+    expect(r.decision).toBe('target_cap');
+    expect(r.report).toEqual({ summary: { score: 5 } });
+    expect(typeof r.cached_at).toBe('string');
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '3 days'`);
+    expect((await beginT({ key: ipN(5) })).report).toBeUndefined();
+  });
+
+  it('example targets are exempt: no counter row, never capped', async () => {
+    await reset();
+    for (let i = 1; i <= 6; i++) {
+      expect((await beginT({ key: ipN(i), exempt: true, host: 'ex.test', ttl: 0 })).decision).toBe(
+        'allowed',
+      );
+    }
+    expect((await db.query('select 1 from scan.target_day')).rows).toHaveLength(0);
+  });
+
+  it('p_target_cap of 0 (or omitted) disables the cap; a huge cap is clamped, not an error', async () => {
+    await reset();
+    for (let i = 1; i <= 4; i++)
+      expect((await beginT({ key: ipN(i), cap: 0, ttl: 0 })).decision).toBe('allowed');
+    expect((await beginT({ key: ipN(5), cap: 2_000_000, host: 'big.test', ttl: 0 })).decision).toBe(
+      'allowed',
+    );
+  });
+
+  it('keys by host, and host:http is a different target', async () => {
+    await reset();
+    for (let i = 1; i <= 3; i++) await beginT({ key: ipN(i), ttl: 0, host: 'same.test' });
+    expect((await beginT({ key: ipN(4), ttl: 0, host: 'same.test' })).decision).toBe('target_cap');
+    expect((await beginT({ key: ipN(4), ttl: 0, host: 'same.test:http' })).decision).toBe(
+      'allowed',
+    );
+    expect((await beginT({ key: ipN(4), ttl: 0, host: 'other.test' })).decision).toBe('allowed');
+  });
+
+  it('a cache hit does not count against the target', async () => {
+    await reset();
+    const first = await beginT({ key: ipN(1), host: 'hit.test' });
+    await finish(first.scan_id, { report: { x: 1 } });
+    for (let i = 2; i <= 8; i++)
+      expect((await beginT({ key: ipN(i), host: 'hit.test' })).decision).toBe('cache_hit');
+    expect(
+      (
+        await db.query<{ scans: number }>(
+          `select scans from scan.target_day where target_key = 'hit.test'`,
+        )
+      ).rows[0].scans,
+    ).toBe(1);
+  });
+
+  it('a refund gives the target slot back; so does an abandoned scan', async () => {
+    await reset();
+    const a = await beginT({ key: ipN(1), host: 'ref.test', ttl: 0 });
+    await finish(a.scan_id, { status: 400, code: 'DNS_NOT_FOUND', refund: true });
+    const b = await beginT({ key: ipN(2), host: 'ref.test', ttl: 0 });
+    await db.query(
+      `update scan.scan_request set created_at = now() - interval '6 minutes' where id = $1::uuid`,
+      [b.scan_id],
+    );
+    await db.query('select public.scan_maintenance()');
+    expect(
+      (
+        await db.query<{ scans: number }>(
+          `select scans from scan.target_day where target_key = 'ref.test'`,
+        )
+      ).rows[0].scans,
+    ).toBe(0);
+  });
+
+  it('when the global cap refuses, the target slot is not kept', async () => {
+    await reset();
+    await beginT({ key: ipN(1), host: 'gl1.test', global: 1, ttl: 0 });
+    expect((await beginT({ key: ipN(2), host: 'gl2.test', global: 1, ttl: 0 })).decision).toBe(
+      'global_cap',
+    );
+    const r = await db.query<{ scans: number }>(
+      `select scans from scan.target_day where target_key = 'gl2.test'`,
+    );
+    expect(r.rows[0].scans).toBe(0);
+  });
+
+  it('20 concurrent requests for one target never exceed the cap', async () => {
+    await reset();
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        beginT({
+          key: ipN((i % 9) + 1) + String(i).padStart(2, '0') + 'a'.repeat(0),
+          host: 'race.test',
+          cap: 5,
+          ttl: 0,
+        }),
+      ),
+    );
+    expect(results.filter((r) => r.decision === 'allowed')).toHaveLength(5);
+    expect(results.filter((r) => r.decision === 'target_cap')).toHaveLength(15);
+    expect(
+      (
+        await db.query<{ scans: number }>(
+          `select scans from scan.target_day where target_key = 'race.test'`,
+        )
+      ).rows[0].scans,
+    ).toBe(5);
+  });
+
+  it('maintenance purges old target_day rows only', async () => {
+    await reset();
+    await db.exec(`insert into scan.target_day values ('old.test', (now() at time zone 'utc')::date - 3, 4),
+                                                      ('now.test', (now() at time zone 'utc')::date, 1)`);
+    const r = await db.query<{ r: J }>('select public.scan_maintenance() as r');
+    expect(r.rows[0].r).toMatchObject({ target_day: 1 });
+    expect((await db.query('select 1 from scan.target_day')).rows).toHaveLength(1);
+  });
+});
+
+describe('popular targets (3 live scans in an hour)', () => {
+  const ipN = (n: number) => String(n).repeat(64).slice(0, 64);
+  const call = (n: number, ttl = 600, popular = 3600) =>
+    db
+      .query<{ r: J }>(
+        `select public.scan_begin($1,$2,'pop.test','quick',100,1000,1000,300,$3,0,false,$4,0) as r`,
+        [ipN(n), WIDE, ttl, popular],
+      )
+      .then((x) => x.rows[0].r);
+
+  it('keeps a 30-minute-old report for a popular target, but not for a quiet one', async () => {
+    await reset();
+    const a = await call(1, 0);
+    await finish(a.scan_id, { report: { x: 1 } });
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '30 minutes'`);
+    // only one live scan in the hour: normal 10-minute lifetime, so the report is too old
+    const quiet = await call(2);
+    expect(quiet.decision).toBe('allowed');
+    await finish(quiet.scan_id, { report: { x: 2 } });
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '30 minutes'`);
+    expect((await call(3)).decision).toBe('allowed'); // third live scan in the hour
+    await finish((await call(4, 0)).scan_id);
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '30 minutes'`);
+    const popular = await call(5);
+    expect(popular.decision).toBe('cache_hit');
+    // beyond 60 minutes it is gone again
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '70 minutes'`);
+    expect((await call(6)).decision).not.toBe('cache_hit');
+  });
+});
+
+describe('interest_count / interest_daily', () => {
+  it('counts one click per client per day, enforces the daily cap, stores only day and count', async () => {
+    await reset();
+    await db.exec('truncate scan.interest_day');
+    const c = (k: string, cap = 5000) =>
+      db
+        .query<{ r: J }>('select public.interest_count($1,$2) as r', [k, cap])
+        .then((x) => x.rows[0].r);
+    expect(await c('1'.repeat(64))).toEqual({ decision: 'counted' });
+    expect(await c('1'.repeat(64))).toEqual({ decision: 'duplicate' });
+    expect(await c('2'.repeat(64), 2)).toEqual({ decision: 'counted' });
+    expect(await c('3'.repeat(64), 2)).toEqual({ decision: 'capped' });
+    // a capped client may try again later: its flag was reverted
+    expect(await c('3'.repeat(64), 100)).toEqual({ decision: 'counted' });
+    const rows = await db.query<{ day: string; clicks: number }>('select * from scan.interest_day');
+    expect(rows.rows).toHaveLength(1);
+    expect(rows.rows[0].clicks).toBe(3);
+    // the table shape: nothing but the day and the count
+    const cols = await db.query<{ column_name: string }>(
+      `select column_name from information_schema.columns where table_schema = 'scan' and table_name = 'interest_day' order by 1`,
+    );
+    expect(cols.rows.map((r) => r.column_name)).toEqual(['clicks', 'day']);
+    // the only addition to the client table is the boolean flag
+    const q = await db.query<{ column_name: string }>(
+      `select column_name from information_schema.columns where table_schema = 'scan' and table_name = 'quota_day' order by 1`,
+    );
+    expect(q.rows.map((r) => r.column_name)).toEqual([
+      'day',
+      'interest',
+      'ip_key',
+      'requests',
+      'scans',
+      'shares',
+    ]);
+  });
+
+  it('rejects a missing key, and reads back newest first within the window', async () => {
+    await reset();
+    await db.exec('truncate scan.interest_day');
+    await expect(db.query('select public.interest_count(null, 5000)')).rejects.toThrow(
+      /ip_key required/,
+    );
+    await db.exec(`insert into scan.interest_day values ((now() at time zone 'utc')::date, 4),
+      ((now() at time zone 'utc')::date - 59, 2), ((now() at time zone 'utc')::date - 61, 9)`);
+    const r = await db.query<{ r: { day: string; count: number }[] }>(
+      'select public.interest_daily(60) as r',
+    );
+    expect(r.rows[0].r.map((x) => x.count)).toEqual([4, 2]);
+  });
+
+  it('maintenance purges interest_day after 90 days and the dedupe flag with its quota row', async () => {
+    await reset();
+    await db.exec(`insert into scan.interest_day values ((now() at time zone 'utc')::date - 95, 1),
+                                                       ((now() at time zone 'utc')::date - 10, 1)`);
+    const r = await db.query<{ r: J }>('select public.scan_maintenance() as r');
+    expect(r.rows[0].r).toMatchObject({ interest_day: 1 });
   });
 });
