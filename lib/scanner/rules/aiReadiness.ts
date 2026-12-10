@@ -64,7 +64,12 @@ export const AI_PATHS = {
   apiSchemaQuick: ['/openapi.json'],
   apiSchemaDeep: ['/openapi.json', '/swagger.json', '/v3/api-docs'],
   agentQuick: ['/.well-known/mcp.json'],
-  agentDeep: ['/.well-known/mcp.json', '/.well-known/ai-plugin.json', '/.well-known/agent.json'],
+  agentDeep: [
+    '/.well-known/mcp.json',
+    '/.well-known/ai-plugin.json',
+    '/.well-known/agent.json',
+    '/.well-known/ai-catalog.json',
+  ],
 } as const;
 
 const LLMS_MAX_BYTES = 64_000;
@@ -925,17 +930,51 @@ const IDENTIFYING_KEYS = [
   'skills',
   'protocolVersion',
   'api',
+  // MCP Server Card (remotes) and AI Catalog (entries), deep scans only.
+  'remotes',
+  'entries',
 ];
 
 export interface ManifestAnalysis {
   valid: boolean;
   toolCount: number;
   authDeclared: boolean;
+  /**
+   * The manifest says in so many words that it is public by design (auth type or scheme "none" or
+   * "anonymous", `required: false`, `requiresAuth: false`, `security: []`). Like `security: []` in an
+   * OpenAPI schema (check 6), that is a decision, not an omission. Any site gets the same treatment.
+   */
+  publicDeclared: boolean;
+}
+
+const PUBLIC_WORDS = new Set(['none', 'anonymous', 'public', 'open', 'no']);
+const isPublicWord = (v: unknown) =>
+  typeof v === 'string' && PUBLIC_WORDS.has(v.trim().toLowerCase());
+
+/** One auth value that says, in so many words, that no authentication is needed. */
+function isPublicValue(v: unknown): boolean {
+  if (v === false || isPublicWord(v)) return true;
+  if (!isObject(v)) return false;
+  if (['type', 'scheme', 'mode', 'method', 'kind'].some((f) => isPublicWord(v[f]))) return true;
+  return v.required === false || v.requiresAuth === false;
+}
+
+/** An explicit, positive statement that no authentication is needed. Silence never counts. */
+function declaresPublic(doc: Record<string, unknown>): boolean {
+  if (
+    ['auth', 'authentication', 'authorization', 'oauth', 'oauth2'].some((k) =>
+      isPublicValue(doc[k]),
+    )
+  ) {
+    return true;
+  }
+  if (['requiresAuth', 'auth_required', 'authRequired'].some((k) => doc[k] === false)) return true;
+  return Array.isArray(doc.security) && doc.security.length === 0;
 }
 
 export function analyzeAgentManifest(doc: unknown): ManifestAnalysis {
   if (!isObject(doc) || Object.keys(doc).length === 0) {
-    return { valid: false, toolCount: 0, authDeclared: false };
+    return { valid: false, toolCount: 0, authDeclared: false, publicDeclared: false };
   }
   const tools = Array.isArray(doc.tools)
     ? doc.tools.length
@@ -946,13 +985,15 @@ export function analyzeAgentManifest(doc: unknown): ManifestAnalysis {
     v !== undefined &&
     v !== null &&
     v !== false &&
-    !(isObject(v) && (v.type === 'none' || Object.keys(v).length === 0)) &&
+    !isPublicValue(v) &&
+    !(isObject(v) && Object.keys(v).length === 0) &&
     !(Array.isArray(v) && v.length === 0);
   const authDeclared = AUTH_KEYS.some((k) => authValue(doc[k]));
   return {
     valid: IDENTIFYING_KEYS.some((k) => k in doc),
     toolCount: tools,
     authDeclared,
+    publicDeclared: !authDeclared && declaresPublic(doc),
   };
 }
 
@@ -995,7 +1036,12 @@ function checkAgentDiscovery(probes: { path: string; probe: Probe }[]): {
 
   const findings: ScanFinding[] = [];
   for (const f of found) {
-    if (f.analysis && f.analysis.toolCount > 0 && !f.analysis.authDeclared) {
+    if (
+      f.analysis &&
+      f.analysis.toolCount > 0 &&
+      !f.analysis.authDeclared &&
+      !f.analysis.publicDeclared
+    ) {
       findings.push({
         id: randomUUID(),
         severity: 'medium',
@@ -1040,9 +1086,17 @@ function checkAgentDiscovery(probes: { path: string; probe: Probe }[]): {
       ),
     };
   }
+  const publicByDesign = found.some((f) => f.analysis?.toolCount && f.analysis.publicDeclared);
   return {
     findings: [],
-    check: check('agent_discovery', 'pass', 'Valid agent discovery document found.', paths),
+    check: check(
+      'agent_discovery',
+      'pass',
+      publicByDesign
+        ? 'Valid agent discovery document found. It lists tools and says plainly that no authentication is required, so this is treated as a decision, not a finding (Deploylens does not test whether the endpoint is rate limited).'
+        : 'Valid agent discovery document found.',
+      paths,
+    ),
   };
 }
 

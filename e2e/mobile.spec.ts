@@ -150,3 +150,45 @@ test.describe('mobile tap targets and text size', () => {
     });
   }
 });
+
+test.describe('For AI agents code cards on narrow phones', () => {
+  test.skip(({ isMobile }) => !isMobile, 'mobile project only');
+
+  for (const width of [320, 360]) {
+    test(`header, buttons and text are not clipped at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/#agents');
+      await page.waitForLoadState('networkidle');
+      await expect(page.locator('#agents pre')).toHaveCount(2);
+      const result = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const pre of document.querySelectorAll('#agents pre')) {
+          const card = pre.parentElement!;
+          const box = card.getBoundingClientRect();
+          const header = card.firstElementChild!;
+          const button = header.querySelector('button')!;
+          const name = [...header.querySelectorAll('span')].find((e) =>
+            /\.(sh|txt)$/.test((e.textContent || '').trim()),
+          )!;
+          for (const [what, el] of [
+            ['button', button],
+            ['file name', name],
+          ] as const) {
+            const r = el.getBoundingClientRect();
+            if (r.left < box.left - 0.5 || r.right > box.right + 0.5)
+              out.push(`${what} outside card`);
+            if (parseFloat(getComputedStyle(el).fontSize) < 12.5)
+              out.push(`${what} text under 12.5px`);
+          }
+          const br = button.getBoundingClientRect();
+          if (br.width < 43.5 || br.height < 43.5) out.push('button under 44x44');
+          const hr = header.getBoundingClientRect();
+          if (br.bottom > hr.bottom + 0.5) out.push('button overflows the header');
+          if (card.scrollWidth > card.clientWidth + 1) out.push('card content is clipped');
+        }
+        return out;
+      });
+      expect(result).toEqual([]);
+    });
+  }
+});

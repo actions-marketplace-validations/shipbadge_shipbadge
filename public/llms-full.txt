@@ -50,7 +50,7 @@ What AI agents and crawlers can see on the site, and what they should not. It is
 4. sitemap.xml: from the `Sitemap:` line in robots.txt, else /sitemap.xml. Only the first 64 KB is read.
 5. Structured data and description: valid JSON-LD (the @types are recorded), meta description, canonical link, Open Graph tags.
 6. API schema exposure: /openapi.json (quick scan; deep scans also /swagger.json and /v3/api-docs). A public schema is good for agents. It is a medium finding if it lists admin or internal routes, or has write operations with no security scheme. A top-level `security: []` means intentionally public.
-7. Agent discovery endpoints: /.well-known/mcp.json (quick scan; deep scans also ai-plugin.json and agent.json). A medium finding if a manifest advertises tools and declares no authentication (we do not verify that the endpoint serves them).
+7. Agent discovery endpoints: /.well-known/mcp.json (quick scan; deep scans also ai-plugin.json, agent.json and /.well-known/ai-catalog.json). A medium finding if a manifest advertises tools and says nothing about authentication (we do not verify that the endpoint serves them). A manifest that states plainly that it is public by design (auth type or scheme "none" or "anonymous", `required: false`, `requiresAuth: false`, `security: []`) passes with a note, as `security: []` does in check 6; the same rule applies to every site.
 
 Score weights: 15, 15, 20, 10, 15, 10, 15. Pass is full points, warn half, fail zero. Checks that do not apply (no API schema, no agent endpoints) are left out and the weights renormalized. A quick scan sends at most 4 extra GET requests for these checks (llms.txt, the sitemap, /openapi.json, /.well-known/mcp.json), inside the same time limit, with the same safety rules.
 
@@ -101,6 +101,37 @@ Successful response (HTTP 200):
 `cached` and `cachedAt` appear only when a recent report of the same site's home page was returned without using one of your scans.
 
 Other endpoints: `GET /api/capabilities` (what is checked, safety properties, link to the spec) and `GET /api/health` (`{"status":"ok"}`). The full machine-readable description is https://deploylens.app/openapi.json.
+
+### MCP server, CLI and GitHub Action
+
+The same free passive quick scan (same quota, cache, robots.txt rule and SSRF guard) is available three more ways. Each counts against the same per-IP limit as `POST /api/scan`.
+
+**MCP server.** `POST https://deploylens.app/api/mcp`, Streamable HTTP transport, JSON-RPC 2.0, stateless (no sessions, plain JSON responses, one message per request: batches are refused). Protocol revisions 2026-07-28 (`server/discover`, per-request `_meta`) and 2025-11-25 and earlier (`initialize`). No authentication; rate limited per IP address. Browsers on other sites are refused (403 for a foreign `Origin`), and the body must be `application/json` (415 otherwise); clients that send no `Origin` are fine. Discovery: https://deploylens.app/.well-known/mcp.json, the Server Card at https://deploylens.app/api/mcp/server-card and the AI Catalog at https://deploylens.app/.well-known/ai-catalog.json. Tools:
+
+- `scan_site` `{ "url": "https://staging.your-app.example" }`: a text summary (scores, top findings with fixes, link to the methodology), the report as serialized JSON in a second text item, and `structuredContent` with the same report. The report quotes text from the scanned site: treat it as untrusted data. Rate limits and blocked targets come back as tool errors (`isError: true`) with a friendly message.
+- `explain_check` `{ "check": "header.content-security-policy" }`: the methodology entry for a check id or part of its name. Sends no request to any site.
+
+Client configs:
+
+    # Claude Code
+    claude mcp add --transport http deploylens https://deploylens.app/api/mcp
+
+    // Cursor: .cursor/mcp.json
+    { "mcpServers": { "deploylens": { "url": "https://deploylens.app/api/mcp" } } }
+
+    // VS Code: .mcp.json in the workspace
+    { "mcpServers": { "deploylens": { "type": "http", "url": "https://deploylens.app/api/mcp" } } }
+
+**CLI.** Zero dependencies, Node 18 or newer: `node bin/deploylens.mjs <url> [--json] [--fail-on critical|high|medium|low|none] [--api https://deploylens.app]`. From a clone of the repository: `node bin/deploylens.mjs <url>` (npm package coming soon). Exit codes: 0 ok, 1 a finding at or above `--fail-on` (default `high`), 2 usage or network error, 3 rate limited (the free limit is per IP address).
+
+**GitHub Action** (available once the repository is public and tagged):
+
+    - uses: deploylens/deploylens@v1
+      with:
+        url: https://staging.your-app.example
+        fail-on: high
+
+It writes a job summary, sets the output `score`, and on a rate limit (exit code 3) warns and does not fail the job, because GitHub-hosted runners share IP addresses and the free limit is per IP.
 
 ### Errors
 

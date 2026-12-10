@@ -1,0 +1,27 @@
+{
+  "name": "deploylens",
+  "description": "Free passive exposure scan for public sites, built for AI coding agents: scan_site returns scores and a fix per finding; explain_check explains a check.",
+  "version": "0.1.0",
+  "endpoint": "https://deploylens.app/api/mcp",
+  "transport": "streamable-http",
+  "authentication": {
+    "required": false,
+    "scheme": "anonymous",
+    "rateLimited": true,
+    "note": "No account or key. Free scans are limited per IP address (a few per day); a recent result for a site may be served from cache."
+  },
+  "rate_limited": true,
+  "documentation": "https://deploylens.app/llms-full.txt",
+  "tools": [
+    {
+      "name": "scan_site",
+      "description": "Run a free passive quick scan of a public website and return scores, findings with fixes, and the report JSON."
+    },
+    {
+      "name": "explain_check",
+      "description": "Explain one scan check from the methodology (no request to any site)."
+    }
+  ],
+  "serverCard": "https://deploylens.app/api/mcp/server-card",
+  "protocolVersions": ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+}

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "license": "Apache-2.0",
+  "bin": {
+    "deploylens": "bin/deploylens.mjs"
+  },
   "engines": {
     "node": ">=24"
   },
@@ -34,6 +37,8 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/test": "^1.65.2",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",

@@ -202,8 +202,12 @@ export default function MethodologyPage() {
           <A href="/llms-full.txt">llms-full.txt</A>. Three of them can also raise a security
           finding: a public <Code>llms.txt</Code> that links private paths or holds token-like text,
           an API schema that lists admin routes or unprotected writes, and an agent manifest that
-          advertises tools with no authentication (medium; a live key in <Code>llms.txt</Code> keeps
-          its own critical or high severity).
+          advertises tools and says nothing about authentication (medium; a live key in{' '}
+          <Code>llms.txt</Code> keeps its own critical or high severity). A manifest that states
+          plainly that it is public by design (authentication type <Code>none</Code> or{' '}
+          <Code>anonymous</Code>, <Code>required: false</Code>, <Code>security: []</Code>) passes
+          with a note, the same way <Code>security: []</Code> does in an API schema. The rule is the
+          same for every site.
         </P>
       </section>
 
@@ -230,6 +234,11 @@ export default function MethodologyPage() {
             The whole scan has a hard time limit; slow sites get fewer checks, never longer scans.
           </li>
         </UL>
+        <P>
+          The MCP server (<Code>/api/mcp</Code>), the command-line tool and the GitHub Action all
+          call this same passive quick scan: the same checks, scores, guards and per-IP limit as the
+          web scanner. They add no new probing.
+        </P>
         <H2>Deliberately out of scope</H2>
         <UL>
           <li>

@@ -1,0 +1,50 @@
+name: Deploylens scan
+description: Free passive exposure scan of a public site. Fails the job on findings at or above a level.
+author: Deploylens
+branding:
+  icon: shield
+  color: green
+inputs:
+  url:
+    description: Public site to scan (a staging or live URL you own or may test).
+    required: true
+  fail-on:
+    description: Fail when a finding at or above this level exists (critical, high, medium, low or none).
+    required: false
+    default: high
+  api:
+    description: Deploylens API base URL.
+    required: false
+    default: https://deploylens.app
+outputs:
+  score:
+    description: Security score (0-100) of the scanned site.
+    value: ${{ steps.scan.outputs.score }}
+  ai-score:
+    description: AI-ready score (0-100) of the scanned site, when the report has one.
+    value: ${{ steps.scan.outputs.ai-score }}
+runs:
+  using: composite
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_API: ${{ inputs.api }}
+      run: |
+        # Uses the Node that is already on the runner (18 or newer); the CLI checks the version.
+        set +e
+        node "$GITHUB_ACTION_PATH/bin/deploylens.mjs" --fail-on "$INPUT_FAIL_ON" --api "$INPUT_API" --github -- "$INPUT_URL"
+        code=$?
+        if [ "$code" -eq 3 ]; then
+          # Rate limited or the scanner is busy. GitHub-hosted runners share IP addresses, so the
+          # free per-IP limit can be spent by other users. Not a finding: warn, keep the job green.
+          echo "::warning title=Deploylens scan skipped::Rate limited or the scanner is busy. The free scan limit is per IP address and GitHub-hosted runners share addresses. Re-run later."
+          if [ -n "$GITHUB_STEP_SUMMARY" ]; then
+            echo "### Deploylens scan skipped: rate limited or busy" >> "$GITHUB_STEP_SUMMARY"
+            echo "The free scan limit is per IP address and GitHub-hosted runners share addresses. Re-run later." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 0
+        fi
+        exit "$code"

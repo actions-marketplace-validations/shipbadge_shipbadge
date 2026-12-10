@@ -5,7 +5,8 @@ import {
   SHARE_MAX_REPORT_AGE_SEC,
   SHARE_TTL_DAYS,
 } from '../../../lib/server/shareConfig';
-import { isJsonRequest, isSameOriginRequest } from '../../../lib/server/sameOrigin';
+import { checkJsonPost, GUARD_MESSAGES } from '../../../lib/server/requestGuard';
+import { readCappedBody } from '../scan/route';
 import { quotaKeysForRequest } from '../../../lib/server/quotaKey';
 import { allowBurst } from '../../../lib/server/burst';
 import { DbUnavailableError, getScanDb } from '../../../lib/server/db';
@@ -29,29 +30,6 @@ function fail(
     { success: false, error, code },
     { status, headers: { ...NO_STORE, ...headers } },
   );
-}
-
-/** Read at most `maxBytes` of the body; null when it is longer. */
-async function readCapped(request: Request, maxBytes: number): Promise<string | null> {
-  if (!request.body) return '';
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        return null;
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return '';
-  }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 /**
@@ -80,19 +58,15 @@ async function handle(request: Request): Promise<Response> {
   }
   // A page on another site must not be able to make this endpoint act for a visitor, and a plain
   // form post (text/plain, urlencoded, multipart) is not a JSON API call.
-  if (!isSameOriginRequest(request)) {
-    return fail(403, 'Cross-site requests are not allowed.', 'FORBIDDEN_ORIGIN');
-  }
-  if (!isJsonRequest(request)) {
-    return fail(415, 'Send the request as application/json.', 'UNSUPPORTED_MEDIA_TYPE');
-  }
+  const blocked = checkJsonPost(request);
+  if (blocked) return fail(blocked.status, GUARD_MESSAGES[blocked.code], blocked.code);
   const env = getScannerEnv();
 
   const declared = Number(request.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > MAX_SHARE_BODY_BYTES) {
     return fail(413, 'Request body too large.', 'PAYLOAD_TOO_LARGE');
   }
-  const text = await readCapped(request, MAX_SHARE_BODY_BYTES);
+  const text = await readCappedBody(request, MAX_SHARE_BODY_BYTES);
   if (text === null) return fail(413, 'Request body too large.', 'PAYLOAD_TOO_LARGE');
 
   const keys = quotaKeysForRequest(env.QUOTA_HMAC_KEY, request.headers);

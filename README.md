@@ -45,15 +45,15 @@ A second 0 to 100 score, `report.aiReadiness`, that never changes the security s
 AI-SEO audit. Seven passive checks (weights in brackets; checks that do not apply are dropped and
 the weights renormalized):
 
-| #   | Check                      | Weight | What it looks at                                                                              |
-| --- | -------------------------- | ------ | --------------------------------------------------------------------------------------------- |
-| 1   | AI crawler policy          | 15     | robots.txt policy for GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot |
-| 2   | `llms.txt`                 | 15     | Present, has a title and links, does not link to private paths or contain token-like strings  |
-| 3   | Content without JavaScript | 20     | Visible text in the home page HTML; empty single-page-app shells                              |
-| 4   | `sitemap.xml`              | 10     | From the `Sitemap:` line in robots.txt, else `/sitemap.xml`                                   |
-| 5   | Structured data            | 15     | JSON-LD, meta description, canonical link, Open Graph tags                                    |
-| 6   | API schema exposure        | 10     | `/openapi.json`; flags admin or internal routes and write operations with no security scheme  |
-| 7   | Agent discovery endpoints  | 15     | `/.well-known/mcp.json`; flags tool manifests that declare no authentication                  |
+| #   | Check                      | Weight | What it looks at                                                                                               |
+| --- | -------------------------- | ------ | -------------------------------------------------------------------------------------------------------------- |
+| 1   | AI crawler policy          | 15     | robots.txt policy for GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot                  |
+| 2   | `llms.txt`                 | 15     | Present, has a title and links, does not link to private paths or contain token-like strings                   |
+| 3   | Content without JavaScript | 20     | Visible text in the home page HTML; empty single-page-app shells                                               |
+| 4   | `sitemap.xml`              | 10     | From the `Sitemap:` line in robots.txt, else `/sitemap.xml`                                                    |
+| 5   | Structured data            | 15     | JSON-LD, meta description, canonical link, Open Graph tags                                                     |
+| 6   | API schema exposure        | 10     | `/openapi.json`; flags admin or internal routes and write operations with no security scheme                   |
+| 7   | Agent discovery endpoints  | 15     | `/.well-known/mcp.json`; flags tool manifests that say nothing about authentication (explicit "public" passes) |
 
 Pass is full points, warn half, fail zero. Blocking AI bots is a valid choice and is never a
 failure.
@@ -170,6 +170,7 @@ Free, no key. Full description: [`/openapi.json`](https://deploylens.app/openapi
 | ----------------------- | --------------------------------------------------------------------------- |
 | `POST /api/scan`        | Body `{"url": "https://..."}`; returns `{success, report, badge?, cached?}` |
 | `POST /api/share`       | Body `{"shareToken": "..."}`; returns `{success, id, path, expiresAt}`      |
+| `POST /api/mcp`         | Remote MCP server (see "Agents: MCP, CLI and GitHub Action" below)          |
 | `GET /api/capabilities` | What is checked, safety properties, link to the spec                        |
 | `GET /api/health`       | `{"status":"ok"}`                                                           |
 
@@ -197,6 +198,73 @@ Errors are JSON, `{"success": false, "error": "...", "code": "..."}`:
 **Rate limits (defaults):** 3 scans per day per IP (UTC), 30 per day for a whole IPv4 /24 or IPv6 /48,
 a burst limit of 6 requests per 10 seconds, and a global daily cap of 300. A cached report of the
 same home page is returned without using a scan.
+
+## Agents: MCP, CLI and GitHub Action
+
+All three use the same passive quick scan as `POST /api/scan`: the same quota (per IP), cache,
+robots.txt rule and SSRF guard.
+
+### MCP server
+
+`POST https://deploylens.app/api/mcp` is a remote MCP server (Streamable HTTP, JSON-RPC 2.0,
+stateless, no sessions, plain JSON responses). No authentication; rate limited per IP address, with
+a burst limiter and an 8 KB body cap. Revisions 2026-07-28 (`server/discover`) and 2025-11-25 and earlier (`initialize`) are both served; JSON-RPC batches are refused. A foreign `Origin` gets 403 and a non-JSON `Content-Type` 415 (`/api/scan` too); clients with no `Origin` are unaffected. It is advertised in
+[`/.well-known/mcp.json`](https://deploylens.app/.well-known/mcp.json), by an MCP Server Card at `/api/mcp/server-card` and by `/.well-known/ai-catalog.json`. The handler is hand-written
+(`lib/server/mcp.ts`, about 400 lines, no new runtime dependency) so that it can reuse the scan
+route as is; the 1.x `@modelcontextprotocol/sdk` client and the 2.x `@modelcontextprotocol/client` (auto and pinned to 2026-07-28) are used in `tests/mcp.interop.test.ts`
+to prove it speaks the protocol.
+
+Tools: `scan_site` `{url}` (text summary plus the full report as `structuredContent`; a rate limit or
+blocked target is a tool error) and `explain_check` `{check}` (a methodology entry, no request to any
+site).
+
+```bash
+# Claude Code
+claude mcp add --transport http deploylens https://deploylens.app/api/mcp
+```
+
+```jsonc
+// Cursor: .cursor/mcp.json
+{ "mcpServers": { "deploylens": { "url": "https://deploylens.app/api/mcp" } } }
+```
+
+```jsonc
+// VS Code: .mcp.json in the workspace
+{ "mcpServers": { "deploylens": { "type": "http", "url": "https://deploylens.app/api/mcp" } } }
+```
+
+### CLI
+
+Zero dependencies, Node 18 or newer.
+
+```bash
+node bin/deploylens.mjs https://staging.your-app.example --fail-on high   # from a clone
+```
+
+An npm package is coming soon; until then run the CLI from a clone of the repository.
+
+Options: `--json`, `--fail-on critical|high|medium|low|none` (default `high`), `--api <url>`.
+Exit codes: `0` ok, `1` a finding at or above `--fail-on`, `2` usage or network error, `3` rate
+limited (the free limit is per IP address). The package for npm is prepared in
+[`packages/cli`](packages/cli) ; it is not published to npm yet.
+
+### GitHub Action
+
+Available once the repository is public and tagged `v1`:
+
+```yaml
+- uses: deploylens/deploylens@v1
+  with:
+    url: https://staging.your-app.example
+    fail-on: high # critical, high, medium, low or none
+```
+
+Inputs: `url` (required), `fail-on` (default `high`), `api` (default `https://deploylens.app`).
+Output: `score`. It writes a job summary with the scores and a findings table. **Shared runners:** the
+free limit is per IP address and GitHub-hosted runners share addresses, so a scan can be refused for
+reasons that are not yours. On a rate limit (exit code 3) the action warns (`::warning::`) and does
+not fail the job; re-run later. `.github/workflows/action-selftest.yml` tests the action against a
+mock API (`scripts/mock-scan-server.mjs`), never a live scan.
 
 ## Run locally
 
@@ -343,10 +411,10 @@ ops note in `docs/COST.md`).
 
 ## Testing
 
-| Suite                | Tool                                                 | Count (current)                   |
-| -------------------- | ---------------------------------------------------- | --------------------------------- |
-| Unit and integration | Vitest (the SQL runs on in-process Postgres, PGlite) | 953 passing, 1 skipped (47 files) |
-| End to end           | Playwright, desktop and mobile                       | 103 passing                       |
+| Suite                | Tool                                                 | Count (current)                    |
+| -------------------- | ---------------------------------------------------- | ---------------------------------- |
+| Unit and integration | Vitest (the SQL runs on in-process Postgres, PGlite) | 1336 passing, 1 skipped (63 files) |
+| End to end           | Playwright, desktop and mobile                       | 119 passing                        |
 
 CI (`.github/workflows/ci.yml`) runs four jobs on every push and pull request:
 
