@@ -84,7 +84,9 @@ async function finish(id: unknown, o: Partial<Record<string, unknown>> = {}): Pr
   return r.rows[0].r;
 }
 async function reset() {
-  await db.exec('truncate scan.quota_day, scan.global_day, scan.scan_request, scan.scan_cache');
+  await db.exec(
+    'truncate scan.quota_day, scan.global_day, scan.scan_request, scan.scan_cache, scan.shared_report',
+  );
 }
 
 describe('scan_begin', () => {
@@ -252,6 +254,7 @@ describe('scan_maintenance', () => {
       global_day: 1,
       scan_request: 1,
       scan_cache: 1,
+      shared_report: 0,
     });
     expect((await db.query('select 1 from scan.quota_day')).rows).toHaveLength(2);
     expect((await db.query('select 1 from scan.global_day')).rows).toHaveLength(1);
@@ -361,6 +364,9 @@ describe('who may call what', () => {
     `select public.scan_begin('${KEY}','${WIDE}','x.test','quick',3,30,30,300,0)`,
     `select public.scan_finish('00000000-0000-0000-0000-000000000000',200,'OK',1,1,1,null,false,null)`,
     `select public.scan_maintenance()`,
+    `select public.share_create('${'A'.repeat(22)}','${KEY}','${WIDE}','x.test','quick','scan-id-1',10,30,300,30,172800)`,
+    `select public.share_get('${'A'.repeat(22)}')`,
+    `select public.share_delete('${'A'.repeat(22)}')`,
   ];
 
   it.each(['anon', 'authenticated'])(
@@ -371,7 +377,13 @@ describe('who may call what', () => {
         for (const sql of rpcs) {
           await expect(db.query(sql)).rejects.toThrow(/permission denied/);
         }
-        for (const t of ['quota_day', 'global_day', 'scan_request', 'scan_cache']) {
+        for (const t of [
+          'quota_day',
+          'global_day',
+          'scan_request',
+          'scan_cache',
+          'shared_report',
+        ]) {
           await expect(db.query(`select * from scan.${t}`)).rejects.toThrow(/permission denied/);
         }
       } finally {
@@ -385,6 +397,12 @@ describe('who may call what', () => {
     try {
       await expect(db.query(rpcs[0])).resolves.toBeDefined();
       await expect(db.query(rpcs[2])).resolves.toBeDefined();
+      await expect(db.query(rpcs[4])).resolves.toBeDefined();
+      await expect(db.query(rpcs[5])).resolves.toBeDefined();
+      await expect(db.query(rpcs[6])).resolves.toBeDefined();
+      await expect(db.query('select * from scan.shared_report')).rejects.toThrow(
+        /permission denied/,
+      );
       await expect(db.query('select * from scan.scan_request')).rejects.toThrow(
         /permission denied/,
       );
@@ -399,7 +417,7 @@ describe('who may call what', () => {
       `select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'scan' and c.relkind = 'r' order by 1`,
     );
-    expect(t.rows).toHaveLength(4);
+    expect(t.rows).toHaveLength(5);
     expect(t.rows.every((r) => r.relrowsecurity)).toBe(true);
     expect(
       (await db.query(`select 1 from pg_policies where schemaname = 'scan'`)).rows,
@@ -414,5 +432,264 @@ describe('who may call what', () => {
       expect(r.prosecdef).toBe(true);
       expect(r.proconfig).toContain('search_path=""');
     }
+  });
+});
+
+describe('share_create / share_get / share_delete', () => {
+  const ID = 'AbCdEfGhIjKlMnOpQrStUv';
+  const ID2 = 'ZyXwVuTsRqPoNmLkJiHgFe';
+  const SID = 'scan-aaaa-1111';
+  const rep = (scanId = SID, extra: Record<string, unknown> = {}) => ({
+    meta: {
+      scanId,
+      targetUrl: 'https://shared.test/',
+      scannedUrl: 'https://shared.test/?session=abc123',
+    },
+    summary: { score: 90 },
+    findings: [
+      {
+        id: 's1',
+        category: 'secret',
+        title: 'Likely API key in client bundle',
+        evidence: 'Redacted preview: abcd…wxyz (assigned to api key)',
+        location: 'https://shared.test/static/app.js?v=1',
+      },
+      {
+        id: 'h1',
+        category: 'headers',
+        title: 'Missing header',
+        evidence: 'none',
+        location: 'https://shared.test/page?token=zzz#frag',
+      },
+      { id: 'n1', category: 'tls', title: 'No location', evidence: 'x' },
+    ],
+    ...extra,
+  });
+
+  async function cacheReport(host = 'shared.test', report: unknown = rep()) {
+    const b = await begin({
+      host,
+      key: '5'.repeat(64),
+      limit: 100,
+      wideLimit: 1000,
+      cap: 1000,
+      ceiling: 1000,
+      ttl: 0,
+    });
+    await finish(b.scan_id, { report });
+  }
+  async function create(over: Partial<Record<string, unknown>> = {}): Promise<J> {
+    const a = {
+      id: ID,
+      key: KEY,
+      wide: WIDE,
+      host: 'shared.test',
+      sid: SID,
+      client: 10,
+      wideCap: 30,
+      global: 300,
+      days: 30,
+      maxAge: 172800,
+      ...over,
+    };
+    const r = await db.query<{ r: J }>(
+      `select public.share_create($1,$2,$3,$4,'quick',$5,$6,$7,$8,$9,$10) as r`,
+      [a.id, a.key, a.wide, a.host, a.sid, a.client, a.wideCap, a.global, a.days, a.maxAge],
+    );
+    return r.rows[0].r;
+  }
+  const get = async (id: string) =>
+    (await db.query<{ r: J | null }>('select public.share_get($1) as r', [id])).rows[0].r;
+
+  it('copies the cached report, masks secrets, strips queries and the scan id, returns it by id', async () => {
+    await reset();
+    await cacheReport();
+    const made = await create();
+    expect(made).toMatchObject({ decision: 'created', id: ID });
+    const days = (new Date(String(made.expires_at)).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThanOrEqual(30);
+    const got = await get(ID);
+    expect(got).toMatchObject({ host: 'shared.test' });
+    const report = got!.report as {
+      meta: Record<string, unknown>;
+      findings: Record<string, unknown>[];
+    };
+    expect(report.meta).toEqual({
+      targetUrl: 'https://shared.test/',
+      scannedUrl: 'https://shared.test/',
+    });
+    const [secret, header, bare] = report.findings;
+    expect(secret).toEqual({
+      id: 's1',
+      category: 'secret',
+      title: 'Likely API key in client bundle',
+      evidence: 'Secret detected in a client-side bundle. Location hidden in shared reports.',
+    });
+    expect(header.location).toBe('https://shared.test/page');
+    expect(bare).toEqual({ id: 'n1', category: 'tls', title: 'No location', evidence: 'x' });
+    expect(JSON.stringify(report)).not.toMatch(/abcd|app\.js|abc123|zzz/);
+  });
+
+  it('the cached row is untouched by a share', async () => {
+    await reset();
+    await cacheReport();
+    await create();
+    const c = await db.query<{ report: { meta: { scanId: string } } }>(
+      'select report from scan.scan_cache',
+    );
+    expect(c.rows[0].report.meta.scanId).toBe(SID);
+  });
+
+  it('there is no way to pass a report: only a cached report of that host can be shared', async () => {
+    await reset();
+    expect(await create({ host: 'never-scanned.test' })).toMatchObject({ decision: 'not_found' });
+    expect(await get(ID)).toBeNull();
+    await expect(
+      db.query(`select public.share_create($1,$2,$3,'x','quick','s',1,1,1,1,1,'{"x":1}'::jsonb)`, [
+        ID,
+        KEY,
+        WIDE,
+      ]),
+    ).rejects.toThrow();
+  });
+
+  it('replaced: a cached report with another scan id than the token is refused, and nothing is counted', async () => {
+    await reset();
+    await cacheReport('shared.test', rep('scan-bbbb-2222'));
+    expect(await create({ sid: SID })).toMatchObject({ decision: 'replaced' });
+    expect((await db.query('select 1 from scan.shared_report')).rows).toHaveLength(0);
+    expect(
+      (await db.query(`select 1 from scan.quota_day where ip_key = '${KEY}'`)).rows,
+    ).toHaveLength(0);
+    // a report with no scan id at all can never match
+    await cacheReport('shared.test', { meta: { targetUrl: 'https://shared.test/' } });
+    expect(await create()).toMatchObject({ decision: 'replaced' });
+  });
+
+  it('stale: a cache row older than the maximum age is refused', async () => {
+    await reset();
+    await cacheReport();
+    await db.query(`update scan.scan_cache set created_at = now() - interval '3 days'`);
+    expect(await create()).toMatchObject({ decision: 'not_found' });
+    await db.query(`update scan.scan_cache set created_at = now() - interval '1 hour'`);
+    expect(await create({ maxAge: 60 })).toMatchObject({ decision: 'not_found' });
+    expect(await create({ maxAge: 7200 })).toMatchObject({ decision: 'created' });
+  });
+
+  it('dedupe: the same (host, scan) returns the existing unexpired share and counts nothing', async () => {
+    await reset();
+    await cacheReport();
+    expect(await create()).toMatchObject({ decision: 'created', id: ID });
+    const again = await create({ id: ID2 });
+    expect(again).toMatchObject({ decision: 'created', id: ID, existing: true });
+    expect((await db.query('select 1 from scan.shared_report')).rows).toHaveLength(1);
+    const q = await db.query<{ shares: number }>(
+      `select shares from scan.quota_day where ip_key = '${KEY}'`,
+    );
+    expect(q.rows[0].shares).toBe(1);
+    // once it has expired, a new share is made
+    await db.query(`update scan.shared_report set expires_at = now() - interval '1 second'`);
+    expect(await create({ id: ID2 })).toMatchObject({ decision: 'created', id: ID2 });
+  });
+
+  it('an unknown, malformed or expired id returns null', async () => {
+    await reset();
+    await cacheReport();
+    await create();
+    expect(await get(ID2)).toBeNull();
+    expect(await get('short')).toBeNull();
+    expect(await get("x' or true --")).toBeNull();
+    await db.query(`update scan.shared_report set expires_at = now() - interval '1 second'`);
+    expect(await get(ID)).toBeNull();
+  });
+
+  it('refuses a bad id, ttl, scan id or client key', async () => {
+    await reset();
+    await cacheReport();
+    await expect(create({ id: 'bad id' })).rejects.toThrow(/bad id/);
+    await expect(create({ days: 31 })).rejects.toThrow(/bad ttl/);
+    await expect(create({ days: 0 })).rejects.toThrow(/bad ttl/);
+    await expect(create({ sid: '' })).rejects.toThrow(/bad scan id/);
+    await expect(create({ key: 'short' })).rejects.toThrow(/ip_key and wide_key required/);
+    await expect(create({ wide: KEY })).rejects.toThrow(/ip_key and wide_key required/);
+  });
+
+  it('the per-client daily cap counts attempts, and spends no scan or request', async () => {
+    await reset();
+    await cacheReport();
+    const ids = ['A', 'B', 'C', 'D'].map((c) => c.repeat(22));
+    // each share needs its own scan id to avoid dedupe
+    const results: string[] = [];
+    for (const [i, id] of ids.slice(0, 3).entries()) {
+      await cacheReport('shared.test', rep(`scan-cap-${i}-xxxx`));
+      results.push(String((await create({ id, sid: `scan-cap-${i}-xxxx`, client: 2 })).decision));
+    }
+    expect(results).toEqual(['created', 'created', 'daily_limit']);
+    expect(await get(ids[2])).toBeNull();
+    await cacheReport('shared.test', rep('scan-cap-9-xxxx'));
+    expect(
+      await create({ id: ids[3], sid: 'scan-cap-9-xxxx', client: 2, key: '7'.repeat(64) }),
+    ).toMatchObject({ decision: 'created' });
+    const q = await db.query<{ scans: number; requests: number; shares: number }>(
+      `select scans, requests, shares from scan.quota_day where ip_key = '${KEY}'`,
+    );
+    expect(q.rows[0]).toEqual({ scans: 0, requests: 0, shares: 3 });
+  });
+
+  it('the per-network and the global daily caps stop shares too', async () => {
+    await reset();
+    const run = async (n: number, over: Partial<Record<string, unknown>>) => {
+      await cacheReport('shared.test', rep(`scan-n-${n}-xxxxxx`));
+      return String(
+        (
+          await create({
+            id: String(n).repeat(22),
+            sid: `scan-n-${n}-xxxxxx`,
+            key: String(n).repeat(64),
+            ...over,
+          })
+        ).decision,
+      );
+    };
+    // three different clients in one network (same wide key), network cap 2
+    expect(await run(1, { wideCap: 2 })).toBe('created');
+    expect(await run(2, { wideCap: 2 })).toBe('created');
+    expect(await run(3, { wideCap: 2 })).toBe('daily_limit');
+    // another network is fine; the whole service allows 3 in total
+    expect(await run(4, { wide: 'e'.repeat(64), global: 3 })).toBe('daily_limit');
+    const g = await db.query<{ shares: number }>('select shares from scan.global_day');
+    expect(g.rows[0].shares).toBe(4);
+  });
+
+  it('share_delete removes a share and says whether it did', async () => {
+    await reset();
+    await cacheReport();
+    await create();
+    expect(
+      (await db.query<{ r: J }>('select public.share_delete($1) as r', [ID])).rows[0].r,
+    ).toEqual({ deleted: true });
+    expect(await get(ID)).toBeNull();
+    expect(
+      (await db.query<{ r: J }>('select public.share_delete($1) as r', [ID])).rows[0].r,
+    ).toEqual({ deleted: false });
+    expect(
+      (await db.query<{ r: J }>('select public.share_delete($1) as r', ['nope'])).rows[0].r,
+    ).toEqual({ deleted: false });
+  });
+});
+
+describe('purge of shared reports', () => {
+  it('scan_maintenance deletes expired shared reports only, and reports the count', async () => {
+    await reset();
+    await db.exec(`
+      insert into scan.shared_report (id, host, expires_at, report) values
+        ('${'a'.repeat(22)}', 'old.test', now() - interval '1 minute', '{}'),
+        ('${'b'.repeat(22)}', 'new.test', now() + interval '10 days', '{}');
+    `);
+    const r = await db.query<{ r: J }>('select public.scan_maintenance() as r');
+    expect(r.rows[0].r).toMatchObject({ shared_report: 1 });
+    const left = await db.query<{ id: string }>('select id from scan.shared_report');
+    expect(left.rows.map((x) => x.id)).toEqual(['b'.repeat(22)]);
   });
 });

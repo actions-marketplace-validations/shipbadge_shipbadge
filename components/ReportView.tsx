@@ -13,10 +13,10 @@ import type {
   TlsSummary,
 } from '@/lib/ui/types';
 import { gradeColor, gradeLabel, scoreToGrade } from '@/lib/ui/grade';
-import { buildAiFixPrompt } from '@/lib/ui/fixPrompt';
 import { SH, type SiteTone, TONES } from '@/lib/ui/theme/tokens';
-import { CopyButton } from '@/components/CopyButton';
+import { ReportActions } from '@/components/ReportActions';
 import { InfoTip } from '@/components/InfoTip';
+import { stripUrlQuery } from '@/lib/scanner/stripUrl';
 import { EXAMPLE_SCAN_URLS } from '@/lib/exampleTargets';
 import { badgeBlockers } from '@/lib/badge/eligibility';
 import {
@@ -45,7 +45,7 @@ const FindingRow: React.FC<{ finding: ScanFinding }> = ({ finding }) => (
       sx={{
         mt: '6px',
         fontFamily: SH.mono,
-        fontSize: '12px',
+        fontSize: '12.5px',
         color: SH.faint,
         wordBreak: 'break-word',
       }}
@@ -61,7 +61,7 @@ const FindingRow: React.FC<{ finding: ScanFinding }> = ({ finding }) => (
         mb: 0,
         p: '10px 12px',
         fontFamily: SH.mono,
-        fontSize: '12px',
+        fontSize: '12.5px',
         lineHeight: 1.6,
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
@@ -299,6 +299,10 @@ export interface ReportViewProps {
   cachedAgo?: string | null;
   /** Badge token from the scan response; present only when both scores are at least 80. */
   badge?: BadgeInfo | null;
+  /** Signed handle from the scan response; shows "Create share link" when present. */
+  shareToken?: string | null;
+  /** True on a public /r/<id> page: tagged as a shared report. */
+  shared?: boolean;
 }
 
 const liveTagSx = {
@@ -314,7 +318,14 @@ const liveTagSx = {
   borderRadius: '6px',
 } as const;
 
-export const ReportView: React.FC<ReportViewProps> = ({ report, mock, cachedAgo, badge }) => {
+export const ReportView: React.FC<ReportViewProps> = ({
+  report,
+  mock,
+  cachedAgo,
+  badge,
+  shareToken,
+  shared,
+}) => {
   const grade = scoreToGrade(report.summary.score);
   const color = gradeColor(grade);
   const sorted = useMemo(() => {
@@ -325,10 +336,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ report, mock, cachedAgo,
 
   const { meta, summary } = report;
   const redirectedUrl =
-    meta.scannedUrl && meta.scannedUrl !== meta.targetUrl ? meta.scannedUrl : null;
+    meta.scannedUrl && meta.scannedUrl !== meta.targetUrl ? stripUrlQuery(meta.scannedUrl) : null;
   const isExample = (EXAMPLE_SCAN_URLS as readonly string[]).includes(meta.targetUrl);
-  const fixPrompt = useMemo(() => buildAiFixPrompt(report), [report]);
-  const reportJson = useMemo(() => JSON.stringify(report, null, 2), [report]);
 
   return (
     <ReportFrame
@@ -339,7 +348,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ report, mock, cachedAgo,
           <SampleTag>Sample report</SampleTag>
         ) : (
           <Box component="span" sx={liveTagSx}>
-            Live result
+            {shared ? 'Shared report' : 'Live result'}
           </Box>
         )
       }
@@ -381,8 +390,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ report, mock, cachedAgo,
             mt: '14px',
           }}
         >
-          <CopyButton text={fixPrompt} label="Copy AI fix prompt" accent />
-          <CopyButton text={reportJson} label="Copy JSON" />
+          <ReportActions report={report} shareToken={mock || shared ? null : shareToken} />
           <Box
             component={NextLink}
             href="/methodology"
@@ -449,6 +457,15 @@ export const ReportView: React.FC<ReportViewProps> = ({ report, mock, cachedAgo,
           securityScore={summary.score}
           badge={badge}
           blockers={badgeBlockers(report)}
+          shared={shared}
+          sharedOn={
+            shared
+              ? new Date(meta.completedAt).toLocaleDateString('en-US', {
+                  dateStyle: 'long',
+                  timeZone: 'UTC',
+                })
+              : null
+          }
         />
       )}
 

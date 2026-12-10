@@ -1,6 +1,6 @@
 /** The remote MCP server: protocol handling, both tools, error mapping and the size and burst caps. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { freshIp, resetQuota, uniqueSite } from './helpers/scanRoute';
+import { callScan, freshIp, resetQuota, uniqueSite } from './helpers/scanRoute';
 
 const m = vi.hoisted(() => ({ runScan: vi.fn(), validate: vi.fn() }));
 vi.mock('../lib/scanner/engine', async (importOriginal) => {
@@ -494,6 +494,27 @@ describe('scan_site output', () => {
     });
     const r = await rpc(call('scan_site', { url: `https://${uniqueSite()}/` }));
     expect(JSON.stringify(r.body)).not.toMatch(/tok-top|tok-meta|shareToken/);
+  });
+
+  it('with sharing enabled, the real scan route mints a token but scan_site still returns none', async () => {
+    vi.stubEnv('SHARE_HMAC_KEY', 'k'.repeat(64));
+    try {
+      m.runScan.mockResolvedValueOnce({
+        ...REPORT,
+        meta: { ...REPORT.meta, scanId: 'scan-mcp-share-1' },
+      });
+      const direct = await callScan({ url: `https://${uniqueSite()}/` });
+      expect(typeof direct.body.shareToken).toBe('string'); // the route does issue one
+      m.runScan.mockResolvedValueOnce({
+        ...REPORT,
+        meta: { ...REPORT.meta, scanId: 'scan-mcp-share-2' },
+      });
+      const r = await rpc(call('scan_site', { url: `https://${uniqueSite()}/` }));
+      expect(r.body.result.isError).toBeFalsy();
+      expect(JSON.stringify(r.body)).not.toMatch(/shareToken/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('the tool description warns that results quote untrusted site text', async () => {

@@ -22,6 +22,12 @@ export function GET() {
           dailyScansPerIp: dailyScans,
         },
       },
+      share: {
+        endpoint: 'POST /api/share',
+        optIn:
+          'a report is public only after this call; links expire after 30 days and cannot be revoked by the creator',
+        page: `${SITE_URL}/r/{id}`,
+      },
       agents: {
         mcp: {
           endpoint: `${SITE_URL}/api/mcp`,

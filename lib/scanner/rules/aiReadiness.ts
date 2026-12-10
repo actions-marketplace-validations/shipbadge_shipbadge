@@ -802,7 +802,8 @@ export function analyzeApiSchema(doc: unknown): SchemaAnalysis | null {
   }
   const info = isObject(doc.info) ? doc.info : {};
   return {
-    title: typeof info.title === 'string' ? clip(info.title, 60) : 'API',
+    title:
+      typeof info.title === 'string' ? clip(info.title.replace(/\s+/g, ' ').trim(), 60) : 'API',
     version: kind,
     pathCount: Object.keys(doc.paths).length,
     adminRoutes,

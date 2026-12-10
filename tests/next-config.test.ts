@@ -35,3 +35,17 @@ describe('next.config security headers', () => {
     expect((await headersWith('true'))['X-Robots-Tag']).toBeUndefined();
   });
 });
+
+describe('shared report pages', () => {
+  it('always send X-Robots-Tag: noindex, even when the site is indexable', async () => {
+    vi.resetModules();
+    vi.stubEnv('SITE_INDEXABLE', 'true');
+    const { default: config } = await import('../next.config');
+    const rules = await config.headers!();
+    vi.unstubAllEnvs();
+    const all = Object.fromEntries(rules[0].headers.map((h) => [h.key, h.value]));
+    expect(all['X-Robots-Tag']).toBeUndefined(); // the rest of the site is indexable
+    const rule = rules.find((r) => r.source === '/r/:path*')!;
+    expect(rule.headers).toEqual([{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]);
+  });
+});

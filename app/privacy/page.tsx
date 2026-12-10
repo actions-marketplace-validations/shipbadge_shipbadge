@@ -7,7 +7,7 @@ import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 const PAGE = {
   title: 'Privacy Policy',
   description:
-    'What Deploylens stores when you run a scan: a keyed hash of your IP address with the scanned hostname for 14 days, and cached reports with redacted secrets. No accounts, no payment data.',
+    'What Deploylens stores when you run a scan: a keyed hash of your IP address with the scanned hostname for 14 days, cached reports with redacted secrets, and a public report only if you create a share link. No accounts, no payment data.',
   path: '/privacy',
 };
 
@@ -52,6 +52,19 @@ export default function PrivacyPage() {
         triggering a new scan. Cached reports are stored for up to 2 days and then purged. Reports
         contain only redacted previews of any secrets found, never the full values. We never store
         plaintext secrets found on a scanned site.
+      </P>
+
+      <H2>Shared report links</H2>
+      <P>
+        Shared report links are created only when you click Create share link; they&apos;re public
+        to anyone with the link and expire after 30 days. Until you click, nothing is made public. A
+        shared report is the report you saw, with any secret finding shown without its location or
+        preview, no query strings in URLs, and no internal scan id. It is stored under a random link
+        id. After 30 days the link stops working at once and the stored copy is deleted in the next
+        daily cleanup. You cannot revoke a link yourself; if a report about your site or app should
+        not be public, ask for it to be taken down through the contact link below. A keyed hash of
+        your IP address, and of your network, is counted per day only to limit how many links can be
+        created.
       </P>
 
       <H2>Application and hosting logs</H2>

@@ -133,27 +133,31 @@ describe('report view and fix prompt', () => {
       detail: 'Broken thing.',
     };
     const prompt = buildAiFixPrompt(report);
-    expect(prompt).toMatch(/AI-readiness \(what AI agents can see on this site\): 70\/100/);
-    expect(prompt).toContain('[FAIL] Content visible without JavaScript');
-    expect(prompt).toContain('[WARN] llms.txt');
-    expect(prompt).toContain('[WARN] AI crawler policy');
-    expect(prompt.indexOf('[FAIL]')).toBeLessThan(prompt.indexOf('[WARN] llms.txt'));
+    expect(prompt).toContain('AI-readiness score: 70/100.');
+    expect(prompt).toContain('[HIGH] Content visible without JavaScript');
+    expect(prompt).toContain('llms.txt');
+    expect(prompt).toContain('AI crawler policy');
+    expect(prompt.indexOf('Content visible without JavaScript')).toBeLessThan(
+      prompt.indexOf('llms.txt'),
+    );
     expect(prompt).not.toContain('[PASS]');
     expect(prompt).not.toContain('API schema exposure');
   });
 
   it('the fix prompt has no AI section when every check passes, and works with no aiReadiness', () => {
     const report = buildMockScanReport('https://example.com/');
-    expect(buildAiFixPrompt({ ...report, aiReadiness: undefined })).not.toContain('AI-readiness');
+    expect(buildAiFixPrompt({ ...report, aiReadiness: undefined })).not.toContain(
+      'AI-readiness score',
+    );
     report.aiReadiness!.checks.forEach((c) => (c.status = 'pass'));
-    expect(buildAiFixPrompt(report)).not.toContain('AI-readiness');
+    expect(buildAiFixPrompt(report)).not.toContain('(AI-readiness)');
   });
 
   it('the AI-only issues still reach the prompt when there are no security findings', () => {
     const report = buildMockScanReport('https://example.com/');
     const prompt = buildAiFixPrompt({ ...report, findings: [] });
-    expect(prompt).toContain('No actionable critical');
-    expect(prompt).toContain('[WARN] llms.txt');
+    expect(prompt).toContain('Items to fix');
+    expect(prompt).toContain('llms.txt');
   });
 });
 

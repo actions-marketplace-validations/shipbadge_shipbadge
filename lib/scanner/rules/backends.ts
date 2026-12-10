@@ -39,7 +39,10 @@ export function detectBackendSignals(htmlAndScripts: string): BackendSignals {
     const key = FIREBASE_API_KEY_RE.exec(fb[1]);
     if (key?.[1]) signals.firebaseApiKey = key[1];
     const proj = /projectId\s*:\s*['"]([^'"]+)['"]/.exec(fb[1]);
-    if (proj?.[1]) signals.firebaseProjectId = proj[1];
+    // A Firebase project id is 6-30 lowercase letters, digits and hyphens; anything else is dropped.
+    if (proj?.[1] && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(proj[1])) {
+      signals.firebaseProjectId = proj[1];
+    }
   }
 
   return signals;

@@ -7,7 +7,7 @@ import { A, Code, H2, L, LegalPage, P, Pre, UL } from '@/components/legal/LegalK
 const PAGE = {
   title: 'Acceptable Use',
   description:
-    'Rules for using Deploylens: scan only sites you own or are authorized to test, how site owners can opt out, and how to report abuse.',
+    'Rules for using Deploylens: scan only sites you own or are authorized to test, how site owners can opt out, how reports may be shared, and how to report abuse.',
   path: '/acceptable-use',
 };
 
@@ -40,6 +40,10 @@ export default function AcceptableUsePage() {
           scans in bulk to cause load.
         </li>
         <li>Getting around rate limits or blocks.</li>
+        <li>
+          Sharing a report link to harass, shame or expose someone, or to point attackers at a site
+          you do not own.
+        </li>
         <li>Using Deploylens for anything illegal where you are or where the target is.</li>
       </UL>
 
@@ -48,6 +52,17 @@ export default function AcceptableUsePage() {
         Scans send GET requests only, with a user agent that identifies DeploylensBot. They read
         robots.txt first and stop if the site disallows the scan. They do not run exploits, submit
         forms, or log in. Details are on the <L to="/bot">DeploylensBot page</L>.
+      </P>
+
+      <H2>Sharing reports</H2>
+      <P>
+        A result has a Create share link button. A link makes that report public to anyone who has
+        it for 30 days. Share a report only for a site you own or are allowed to test, or with the
+        site owner&apos;s agreement. Shared reports hide the location and a preview of any secret,
+        but they still describe weaknesses, so do not post a link to a site that is not yours. The
+        person who creates a link cannot revoke it. If a shared report about your site should not be
+        public, or a link is being misused, open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A>{' '}
+        with the link and we will take it down and, if you ask, add your site to our block list.
       </P>
 
       <H2>Blocking</H2>
