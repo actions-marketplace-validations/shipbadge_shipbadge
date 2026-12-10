@@ -28,12 +28,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const host = reportHost(report);
   const title = `${host} exposure report · ${BRAND.name}`;
   const ai = report.aiReadiness ? `, AI-ready ${report.aiReadiness.score}/100` : '';
-  const description = `Passive scan of ${host}: security score ${report.summary.score}/100${ai}. Shared with a Deploylens link.`;
+  const description = `Passive scan of ${host}: security score ${report.summary.score}/100${ai}. Shared with a Shipbadge link.`;
   const image = {
     url: `${path}/opengraph-image`,
     width: 1200,
     height: 630,
-    alt: `${host}: Deploylens report`,
+    alt: `${host}: Shipbadge report`,
   };
   return {
     title: { absolute: title },
@@ -98,7 +98,7 @@ export default async function SharedReportPage({ params }: Params) {
       sx={{ pt: { xs: '44px', sm: '64px' }, pb: '48px' }}
     >
       <Box sx={{ ...wrapSx, maxWidth: 900 }}>
-        <Box sx={eyebrowSx}>Shared Deploylens report</Box>
+        <Box sx={eyebrowSx}>Shared Shipbadge report</Box>
         <Box
           component="h1"
           id="dl-shared-heading"

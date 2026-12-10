@@ -10,7 +10,7 @@ test.describe('every page', () => {
       const response = await page.goto(path);
       expect(response?.status()).toBe(200);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await expect(page.getByRole('banner')).toContainText('Deploylens');
+      await expect(page.getByRole('banner')).toContainText('Shipbadge');
       await expect(page.getByRole('contentinfo')).toBeVisible();
       await page.waitForLoadState('networkidle');
       await expectNoHorizontalOverflow(page);
@@ -77,7 +77,7 @@ test.describe('legal pages', () => {
     await expect(body).toContainText('We do not use Google Analytics');
     await expect(body).toContainText('Last updated: December 9, 2026');
     await expect(
-      page.locator('a[href="https://github.com/deploylens/deploylens/issues"]').first(),
+      page.locator('a[href="https://github.com/shipbadge/shipbadge/issues"]').first(),
     ).toBeVisible();
   });
 
@@ -92,8 +92,8 @@ test.describe('legal pages', () => {
   test('/bot shows the user agent and the opt-out group', async ({ page }) => {
     await page.goto('/bot');
     const main = page.locator('main');
-    await expect(main).toContainText('DeploylensBot/1.0 (+https://deploylens.app/bot)');
-    await expect(main.locator('pre')).toHaveText('User-agent: DeploylensBot\nDisallow: /');
+    await expect(main).toContainText('ShipbadgeBot/1.0 (+https://shipbadge.com/bot)');
+    await expect(main.locator('pre')).toHaveText('User-agent: ShipbadgeBot\nDisallow: /');
     await expect(main).toContainText('GET requests');
   });
 });
@@ -117,26 +117,26 @@ test.describe('headers, metadata and static files', () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
-      /^https:\/\/deploylens\.app\/?$/,
+      /^https:\/\/shipbadge\.com\/?$/,
     );
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
       'content',
       /\/og\.png$/,
     );
-    await expect(page).toHaveTitle(/Deploylens/);
+    await expect(page).toHaveTitle(/Shipbadge/);
   });
 
   test('static files are served', async ({ request }) => {
     const llms = await request.get('/llms.txt');
     expect(llms.status()).toBe(200);
-    expect(await llms.text()).toContain('POST https://deploylens.app/api/scan');
+    expect(await llms.text()).toContain('POST https://shipbadge.com/api/scan');
     const sec = await request.get('/.well-known/security.txt');
     expect(sec.status()).toBe(200);
-    expect(await sec.text()).toContain('Contact: https://github.com/deploylens/deploylens/issues');
+    expect(await sec.text()).toContain('Contact: https://github.com/shipbadge/shipbadge/issues');
     const robots = await request.get('/robots.txt');
     expect(await robots.text()).toMatch(/User-Agent: \*\s+Allow: \//i);
     const map = await request.get('/sitemap.xml');
-    expect(await map.text()).toContain('https://deploylens.app/scan');
+    expect(await map.text()).toContain('https://shipbadge.com/scan');
     const favicon = await request.get('/favicon.ico');
     expect(favicon.status()).toBe(200);
     expect(favicon.headers()['content-type']).toMatch(/image\/(x-icon|vnd\.microsoft\.icon)/);

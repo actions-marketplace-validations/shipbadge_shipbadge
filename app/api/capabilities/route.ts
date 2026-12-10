@@ -11,7 +11,7 @@ export function GET() {
   const dailyScans = scanDailyLimitFromEnv();
   return Response.json(
     {
-      name: 'Deploylens Exposure Scanner',
+      name: 'Shipbadge Exposure Scanner',
       version: '0.1.0-mvp',
       openapi: `${SITE_URL}/openapi.json`,
       methodology: `${SITE_URL}/methodology`,
@@ -40,8 +40,8 @@ export function GET() {
           authentication: 'none',
           rateLimited: 'same per-IP limit as POST /api/scan',
         },
-        cli: 'node bin/deploylens.mjs <url> [--json] [--fail-on high] from a clone of the repository (npm package coming soon)',
-        githubAction: 'deploylens/deploylens@v1 (once the repository is public and tagged)',
+        cli: 'node bin/shipbadge.mjs <url> [--json] [--fail-on high] from a clone of the repository (npm package coming soon)',
+        githubAction: 'shipbadge/shipbadge@v1 (once the repository is public and tagged)',
       },
       safety: {
         ssrfProtection: true,

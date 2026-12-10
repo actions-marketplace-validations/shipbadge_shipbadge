@@ -136,7 +136,7 @@ export const HeroSection: React.FC = () => {
               mb: '34px',
             }}
           >
-            Paste a URL. Deploylens looks for exposed secrets, open .env files, weak headers and
+            Paste a URL. Shipbadge looks for exposed secrets, open .env files, weak headers and
             health-page leaks, and tells you how to fix each one. Built so coding agents can run it
             before every deploy.
           </Box>

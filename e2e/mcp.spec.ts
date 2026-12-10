@@ -27,7 +27,7 @@ test.describe('MCP server', () => {
       },
     });
     expect(init.status()).toBe(200);
-    expect((await init.json()).result.serverInfo.name).toBe('deploylens');
+    expect((await init.json()).result.serverInfo.name).toBe('shipbadge');
 
     const note = await request.post('/api/mcp', {
       headers,
@@ -67,7 +67,7 @@ test.describe('MCP server', () => {
     const res = await request.get('/.well-known/mcp.json');
     expect(res.status()).toBe(200);
     const m = await res.json();
-    expect(m.endpoint).toBe('https://deploylens.app/api/mcp');
+    expect(m.endpoint).toBe('https://shipbadge.com/api/mcp');
     expect(m.transport).toBe('streamable-http');
     expect(m.authentication.required).toBe(false);
     expect(m.rate_limited).toBe(true);
@@ -77,6 +77,6 @@ test.describe('MCP server', () => {
 test('the landing page shows the MCP config and the CLI one-liner', async ({ page }) => {
   await page.goto('/#agents');
   const section = page.locator('#agents');
-  await expect(section).toContainText('claude mcp add --transport http deploylens');
-  await expect(section).toContainText('node bin/deploylens.mjs');
+  await expect(section).toContainText('claude mcp add --transport http shipbadge');
+  await expect(section).toContainText('node bin/shipbadge.mjs');
 });

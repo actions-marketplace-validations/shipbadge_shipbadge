@@ -38,7 +38,7 @@ describe('SiteNav', () => {
 
   it('links the brand to the home page', () => {
     render(<SiteNav />);
-    expect(screen.getByRole('link', { name: 'Deploylens home' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Shipbadge home' })).toHaveAttribute('href', '/');
   });
 
   it('has the section links and "Scan free" in the header, with no marketplace toggle or pricing', () => {

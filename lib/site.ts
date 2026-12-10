@@ -4,16 +4,16 @@
  */
 
 /** Canonical origin used by the sitemap, canonical links, Open Graph and JSON-LD. */
-export const SITE_URL = 'https://deploylens.app';
+export const SITE_URL = 'https://shipbadge.com';
 
 /** Public source repository (private until launch). */
-export const REPO_URL = 'https://github.com/deploylens/deploylens';
+export const REPO_URL = 'https://github.com/shipbadge/shipbadge';
 
 /** Where abuse reports, opt-outs, security reports and questions go. No email, no social handle. */
 export const CONTACT_URL = `${REPO_URL}/issues`;
 
 /** The user agent the scanner sends, with its documentation page. */
-export const BOT_USER_AGENT = `DeploylensBot/1.0 (+${SITE_URL}/bot)`;
+export const BOT_USER_AGENT = `ShipbadgeBot/1.0 (+${SITE_URL}/bot)`;
 
 /**
  * Search engines may index the site only when SITE_INDEXABLE=true at build time. Until launch the

@@ -5,13 +5,13 @@ The ported scanner (`lib/scanner/`) running on the Gen 3 preview compared with t
 
 ## Scores
 
-| Site                   | Old Lambda | Deploylens preview | Delta | Plan's expected score |
-| ---------------------- | ---------- | ------------------ | ----- | --------------------- |
-| example.com            | 69         | 69                 | 0     | about 69              |
-| expired.badssl.com     | 35         | 35                 | 0     | about 35              |
-| self-signed.badssl.com | 40         | 40                 | 0     | about 40              |
-| http.badssl.com        | 51         | 51                 | 0     | about 60              |
-| github.com             | 91         | 91                 | 0     | about 91              |
+| Site                   | Old Lambda | Shipbadge preview | Delta | Plan's expected score |
+| ---------------------- | ---------- | ----------------- | ----- | --------------------- |
+| example.com            | 69         | 69                | 0     | about 69              |
+| expired.badssl.com     | 35         | 35                | 0     | about 35              |
+| self-signed.badssl.com | 40         | 40                | 0     | about 40              |
+| http.badssl.com        | 51         | 51                | 0     | about 60              |
+| github.com             | 91         | 91                | 0     | about 91              |
 
 All five match the old scanner exactly. `http.badssl.com` scores 51 on both, not the plan's "about
 60"; the old scanner gives 51 today, so the plan figure was stale and parity holds.
@@ -67,13 +67,13 @@ by the firewall", not as a parse error.
 
 ## Other proofs on the preview
 
-| Check                                | Result                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| robots.txt disallowed target refused | `https://www.google.com/search?q=...` and `https://github.com/search?q=x` return 400 SSRF_BLOCKED "Disallowed by robots.txt". `tests/robots-before-fetch.test.ts` proves the order: a local target that disallows DeploylensBot gets exactly one request, `/robots.txt`, with the `DeploylensBot/1.0` user agent. |
-| 4th scan from one IP                 | 429 RATE_LIMITED with `Retry-After` (78733 s, to UTC midnight)                                                                                                                                                                                                                                                    |
-| Forged headers                       | Scans 1 to 3 were sent with different forged `X-Forwarded-For`, `True-Client-IP` and `CloudFront-Viewer-Address` values each time. They still shared one bucket, and a 5th request with new forged values got 429. CloudFront overwrote the viewer header.                                                        |
-| DNS rebinding                        | `tests/fetcher-pinning.test.ts`: the request connects to the validated address for a hostname that has no DNS record, with the original Host header.                                                                                                                                                              |
-| Runtime                              | Gen 3 compute runs a long-lived Next.js server (Node), so the in-memory quota survives between requests on one instance. Instances do not share it (M3 moves it to Postgres).                                                                                                                                     |
+| Check                                | Result                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| robots.txt disallowed target refused | `https://www.google.com/search?q=...` and `https://github.com/search?q=x` return 400 SSRF_BLOCKED "Disallowed by robots.txt". `tests/robots-before-fetch.test.ts` proves the order: a local target that disallows ShipbadgeBot gets exactly one request, `/robots.txt`, with the `ShipbadgeBot/1.0` user agent. |
+| 4th scan from one IP                 | 429 RATE_LIMITED with `Retry-After` (78733 s, to UTC midnight)                                                                                                                                                                                                                                                  |
+| Forged headers                       | Scans 1 to 3 were sent with different forged `X-Forwarded-For`, `True-Client-IP` and `CloudFront-Viewer-Address` values each time. They still shared one bucket, and a 5th request with new forged values got 429. CloudFront overwrote the viewer header.                                                      |
+| DNS rebinding                        | `tests/fetcher-pinning.test.ts`: the request connects to the validated address for a hostname that has no DNS record, with the original Host header.                                                                                                                                                            |
+| Runtime                              | Gen 3 compute runs a long-lived Next.js server (Node), so the in-memory quota survives between requests on one instance. Instances do not share it (M3 moves it to Postgres).                                                                                                                                   |
 
 ## Follow-ups (not done in M2)
 

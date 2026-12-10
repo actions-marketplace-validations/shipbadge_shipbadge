@@ -7,7 +7,7 @@ import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 const PAGE = {
   title: 'Terms of Service',
   description:
-    'Terms for Deploylens, the free website exposure scanner: authorization, what a scan is, no warranty, and limited liability.',
+    'Terms for Shipbadge, the free website exposure scanner: authorization, what a scan is, no warranty, and limited liability.',
   path: '/terms',
 };
 
@@ -16,7 +16,7 @@ export const metadata = pageMetadata(PAGE);
 export default function TermsPage() {
   return (
     <LegalPage
-      eyebrow="Deploylens legal"
+      eyebrow="Shipbadge legal"
       title="Terms of Service"
       headingId="dl-terms-heading"
       updated
@@ -25,15 +25,15 @@ export default function TermsPage() {
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
       />
       <P gapTop>
-        These terms cover Deploylens, the website exposure scanner: free scans in the browser and
+        These terms cover Shipbadge, the website exposure scanner: free scans in the browser and
         through the free scan API.
       </P>
 
       <H2>Acceptance</H2>
       <P>
-        By running a scan or calling the Deploylens API you agree to these terms and to our{' '}
+        By running a scan or calling the Shipbadge API you agree to these terms and to our{' '}
         <L to="/acceptable-use">Acceptable Use</L> policy. If you do not agree, do not use
-        Deploylens.
+        Shipbadge.
       </P>
 
       <H2>You must be authorized</H2>
@@ -57,16 +57,16 @@ export default function TermsPage() {
 
       <H2>No warranty, limited liability</H2>
       <P>
-        Deploylens is provided free of charge, &quot;as is&quot; and &quot;as available&quot;,
+        Shipbadge is provided free of charge, &quot;as is&quot; and &quot;as available&quot;,
         without warranties of any kind. To the maximum extent permitted by law, we are not liable
         for indirect or consequential damages, lost profits, or any loss arising from your use of
-        Deploylens or from relying on a scan result, and our liability for any claim is limited to
+        Shipbadge or from relying on a scan result, and our liability for any claim is limited to
         the maximum extent permitted by law.
       </P>
 
       <H2>Availability and changes</H2>
       <P>
-        We may modify, suspend, or discontinue Deploylens or any part of it at any time. We may
+        We may modify, suspend, or discontinue Shipbadge or any part of it at any time. We may
         update these terms; the date at the top shows the latest version.
       </P>
 

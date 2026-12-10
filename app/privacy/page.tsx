@@ -7,7 +7,7 @@ import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 const PAGE = {
   title: 'Privacy Policy',
   description:
-    'What Deploylens stores when you run a scan: a keyed hash of your IP address with the scanned hostname for 14 days, cached reports with redacted secrets, and a public report only if you create a share link. No accounts, no payment data.',
+    'What Shipbadge stores when you run a scan: a keyed hash of your IP address with the scanned hostname for 14 days, cached reports with redacted secrets, and a public report only if you create a share link. No accounts, no payment data.',
   path: '/privacy',
 };
 
@@ -16,7 +16,7 @@ export const metadata = pageMetadata(PAGE);
 export default function PrivacyPage() {
   return (
     <LegalPage
-      eyebrow="Deploylens legal"
+      eyebrow="Shipbadge legal"
       title="Privacy Policy"
       headingId="dl-privacy-heading"
       updated
@@ -25,8 +25,8 @@ export default function PrivacyPage() {
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
       />
       <P gapTop>
-        This page explains what Deploylens, the website scanner, stores when you use it. There are
-        no accounts and nothing to sign up for.
+        This page explains what Shipbadge, the website scanner, stores when you use it. There are no
+        accounts and nothing to sign up for.
       </P>
 
       <H2>Scan logs</H2>
@@ -78,20 +78,20 @@ export default function PrivacyPage() {
 
       <H2>Aggregate statistics</H2>
       <P>
-        We may publish aggregate, anonymous statistics about how Deploylens is used, such as the
+        We may publish aggregate, anonymous statistics about how Shipbadge is used, such as the
         number of scans or common finding types. They are never tied to a person or to your address.
       </P>
 
       <H2>Your browser</H2>
       <P>
-        The Deploylens application sets no cookies. When you start a scan from the home page, the
+        The Shipbadge application sets no cookies. When you start a scan from the home page, the
         address you typed is kept briefly in your browser&apos;s session storage to pass it to the
         scan page, and is removed as soon as it has been read. We do not use Google Analytics or any
         other third-party analytics or tracking scripts.
       </P>
 
       <H2>No accounts or payments</H2>
-      <P>Deploylens needs no signup, and we collect no payment data. It is free to use.</P>
+      <P>Shipbadge needs no signup, and we collect no payment data. It is free to use.</P>
 
       <H2>Contact</H2>
       <P>

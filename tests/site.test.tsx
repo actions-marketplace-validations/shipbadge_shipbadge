@@ -38,7 +38,7 @@ describe('site constants', () => {
   });
 
   it('contact is the issues URL (no email, no social handle)', () => {
-    expect(CONTACT_URL).toBe('https://github.com/deploylens/deploylens/issues');
+    expect(CONTACT_URL).toBe('https://github.com/shipbadge/shipbadge/issues');
   });
 });
 
@@ -48,7 +48,7 @@ describe('static files', () => {
     expect(llms).toContain(`POST ${SITE_URL}/api/scan`);
     expect(llms).toContain('{"url"');
     expect(llms).toMatch(/3 scans per day per IP/);
-    expect(llms).toContain('User-agent: DeploylensBot');
+    expect(llms).toContain('User-agent: ShipbadgeBot');
     expect(llms).toContain(BOT_USER_AGENT);
     expect(llms).toContain(CONTACT_URL);
     expect(llms).not.toMatch(/\$\d|token sale|airdrop|mailto:/i);
@@ -188,7 +188,7 @@ describe('OpenAPI spec and LLM docs', () => {
       `${SITE_URL}/openapi.json`,
       CONTACT_URL,
       BOT_USER_AGENT,
-      'User-agent: DeploylensBot',
+      'User-agent: ShipbadgeBot',
       'RATE_LIMITED_BURST',
       'SCANNER_BUSY',
       'PAYLOAD_TOO_LARGE',
@@ -247,7 +247,7 @@ describe('OpenAPI spec and LLM docs', () => {
     for (const file of ['public/llms.txt', 'public/llms-full.txt']) {
       const t = read(file);
       expect(t).toContain(`${SITE_URL}/api/mcp`);
-      expect(t).toContain('claude mcp add --transport http deploylens');
+      expect(t).toContain('claude mcp add --transport http shipbadge');
       expect(t).toContain(`${SITE_URL}/.well-known/mcp.json`);
     }
     const { GET } = await import('@/app/api/capabilities/route');
@@ -310,7 +310,7 @@ describe('Legal and bot pages', () => {
     '%s has the right brand, contact and no governing-law clause',
     (_n, Page) => {
       const t = text(createElement(Page));
-      expect(t).toContain('Deploylens');
+      expect(t).toContain('Shipbadge');
       expect(t).not.toMatch(/token sale|airdrop|governing law|jurisdiction/i);
       expect(t).not.toMatch(/@\w+\.\w+/);
     },
@@ -319,7 +319,7 @@ describe('Legal and bot pages', () => {
   it('the bot page shows the user agent, and the opt-out group', () => {
     const t = text(createElement(BotPage));
     expect(t).toContain(BOT_USER_AGENT);
-    expect(t).toContain('User-agent: DeploylensBot Disallow: /');
+    expect(t).toContain('User-agent: ShipbadgeBot Disallow: /');
     expect(t).toMatch(/GET requests/);
     expect(t).toMatch(/robots\.txt first/);
     expect(t).toMatch(/do not follow per-path robots rules/);
@@ -343,7 +343,7 @@ describe('hygiene of shipped sources', () => {
 
   it('keeps the owner and the contact route in one place (lib/site.ts)', () => {
     const hits = files.filter(
-      (f) => !f.endsWith('lib/site.ts') && /github\.com\/deploylens/.test(readFileSync(f, 'utf8')),
+      (f) => !f.endsWith('lib/site.ts') && /github\.com\/shipbadge/.test(readFileSync(f, 'utf8')),
     );
     // Static text files cannot import a constant; test/site.test.tsx pins them to CONTACT_URL.
     expect(hits.map((f) => f.replace(root + '/', '')).sort()).toEqual([

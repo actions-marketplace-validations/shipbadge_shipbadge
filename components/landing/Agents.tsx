@@ -65,7 +65,7 @@ function toolingLines(apiBase: string): Line[] {
     [['c', '# MCP: Claude Code (no key; same per-IP limit)']],
     [
       ['k', 'claude'],
-      ['p', ` mcp add --transport http deploylens ${apiBase}/api/mcp`],
+      ['p', ` mcp add --transport http shipbadge ${apiBase}/api/mcp`],
     ],
     [],
     [['c', '# MCP: Cursor (.cursor/mcp.json) or VS Code (.mcp.json)']],
@@ -73,7 +73,7 @@ function toolingLines(apiBase: string): Line[] {
       ['p', '{ '],
       ['v', '"mcpServers"'],
       ['p', ': { '],
-      ['v', '"deploylens"'],
+      ['v', '"shipbadge"'],
       ['p', ': { '],
       ['v', '"type"'],
       ['p', ': '],
@@ -88,7 +88,7 @@ function toolingLines(apiBase: string): Line[] {
     [['c', '# CLI, from a clone (not on npm yet): exit 1 on a high finding']],
     [
       ['k', 'node'],
-      ['p', ' bin/deploylens.mjs https://staging.your-app.com --fail-on high'],
+      ['p', ' bin/shipbadge.mjs https://staging.your-app.com --fail-on high'],
     ],
   ];
 }

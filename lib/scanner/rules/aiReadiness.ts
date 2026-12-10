@@ -1049,7 +1049,7 @@ function checkAgentDiscovery(probes: { path: string; probe: Probe }[]): {
         ruleId: 'ai.agent_manifest_no_auth',
         title: 'Agent manifest advertises tools with no authentication',
         description:
-          'A public agent or MCP manifest lists tools and declares no authentication, so any AI agent that finds it may try to call them. Deploylens does not check whether the endpoint actually serves the tools, so this is medium, not high.',
+          'A public agent or MCP manifest lists tools and declares no authentication, so any AI agent that finds it may try to call them. Shipbadge does not check whether the endpoint actually serves the tools, so this is medium, not high.',
         evidence: clip(
           `${f.url}: ${f.analysis.toolCount} tool${f.analysis.toolCount === 1 ? '' : 's'} listed, no auth declared`,
           280,
@@ -1093,7 +1093,7 @@ function checkAgentDiscovery(probes: { path: string; probe: Probe }[]): {
       'agent_discovery',
       'pass',
       publicByDesign
-        ? 'Valid agent discovery document found. It lists tools and says plainly that no authentication is required, so this is treated as a decision, not a finding (Deploylens does not test whether the endpoint is rate limited).'
+        ? 'Valid agent discovery document found. It lists tools and says plainly that no authentication is required, so this is treated as a decision, not a finding (Shipbadge does not test whether the endpoint is rate limited).'
         : 'Valid agent discovery document found.',
       paths,
     ),

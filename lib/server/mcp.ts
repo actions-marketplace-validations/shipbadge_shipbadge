@@ -16,7 +16,7 @@ import { checkJsonPost, GUARD_MESSAGES } from './requestGuard';
  * interop test instead (a real client handshake), so a protocol mistake here fails CI.
  */
 
-export const MCP_SERVER_NAME = 'deploylens';
+export const MCP_SERVER_NAME = 'shipbadge';
 export const MCP_SERVER_VERSION = '0.1.0';
 /** Newest first. An unknown client version gets the newest. */
 export const MCP_LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -91,7 +91,7 @@ export const MCP_TOOLS = [
     name: 'explain_check',
     title: 'Explain a scan check',
     description:
-      'Explain one Deploylens check from the methodology: what it looks for, its severity and why it matters. Takes a check id (for example header.content-security-policy) or part of its name. Makes no request to any site.',
+      'Explain one Shipbadge check from the methodology: what it looks for, its severity and why it matters. Takes a check id (for example header.content-security-policy) or part of its name. Makes no request to any site.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -321,7 +321,7 @@ async function dispatch(
       return rpcResult(id, {
         protocolVersion: MCP_LEGACY_VERSIONS.includes(asked) ? asked : MCP_LEGACY_VERSIONS[0],
         capabilities: SERVER_CAPABILITIES,
-        serverInfo: { ...SERVER_INFO, title: 'Deploylens' },
+        serverInfo: { ...SERVER_INFO, title: 'Shipbadge' },
         instructions: INSTRUCTIONS,
       });
     }

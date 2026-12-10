@@ -2,8 +2,8 @@ import React from 'react';
 import { SH } from '@/lib/ui/theme/tokens';
 
 /**
- * Deploylens mark: a lens (ring and highlight) with a small focus dot. Decorative: pair it with the
- * visible "Deploylens" text.
+ * Shipbadge mark: a lens (ring and highlight) with a small focus dot. Decorative: pair it with the
+ * visible "Shipbadge" text.
  */
 export const Logo: React.FC<{ size?: number; focusDot?: boolean }> = ({
   size = 28,

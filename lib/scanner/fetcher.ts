@@ -240,7 +240,7 @@ export async function isAllowedByRobots(
   }
 }
 
-/** Product token of a User-Agent string: "DeploylensBot/1.0 (+https://...)" -> "deploylensbot". */
+/** Product token of a User-Agent string: "ShipbadgeBot/1.0 (+https://...)" -> "shipbadgebot". */
 function productToken(ua: string): string {
   return (ua.trim().split(/[\s/(]/)[0] || '').toLowerCase();
 }

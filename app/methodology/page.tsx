@@ -19,7 +19,7 @@ import { scoreToGrade, gradeLabel, type ExposureGrade } from '@/lib/ui/grade';
 const PAGE = {
   title: 'How scoring works',
   description:
-    'Every Deploylens check, how the 0-100 security score and the AI-ready score are computed, the badge rules, and the safety model: passive, GET-only, robots.txt first.',
+    'Every Shipbadge check, how the 0-100 security score and the AI-ready score are computed, the badge rules, and the safety model: passive, GET-only, robots.txt first.',
   path: '/methodology',
 };
 
@@ -60,7 +60,7 @@ export default function MethodologyPage() {
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
       />
       <P>
-        Deploylens reads what a site already serves to the public and reports what it finds. This
+        Shipbadge reads what a site already serves to the public and reports what it finds. This
         page lists every check, how the two scores are computed and what the scanner will never do.
         The numbers below are read from the scanner&apos;s own code, so they are the ones in use.
       </P>
@@ -218,8 +218,8 @@ export default function MethodologyPage() {
             Passive and read-only: GET requests only. No exploits, no logins, no form submissions.
           </li>
           <li>
-            robots.txt is read first. If it disallows DeploylensBot for the page, the scan stops.
-            See <L to="/bot">DeploylensBot</L>.
+            robots.txt is read first. If it disallows ShipbadgeBot for the page, the scan stops. See{' '}
+            <L to="/bot">ShipbadgeBot</L>.
           </li>
           <li>
             Every request to the site goes through one guarded fetcher: private, loopback and
@@ -248,7 +248,7 @@ export default function MethodologyPage() {
             Authenticated testing: anything behind a login, which would need your credentials.
           </li>
           <li>
-            Crawling: Deploylens reads the home page and a few linked files, not the whole site.
+            Crawling: Shipbadge reads the home page and a few linked files, not the whole site.
           </li>
           <li>Anything that needs a guarantee: a clean report is not proof of security.</li>
         </UL>

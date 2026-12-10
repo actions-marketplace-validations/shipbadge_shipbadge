@@ -92,7 +92,7 @@ export function buildAiFixPrompt(report: ScanReport): string {
   if (ai) scores.push(`AI-readiness score: ${ai.score}/100.`);
 
   const lines: string[] = [
-    `Fix everything Deploylens found in its passive scan of ${oneLine(meta.targetUrl, 200)}: security exposure and AI-readiness together.`,
+    `Fix everything Shipbadge found in its passive scan of ${oneLine(meta.targetUrl, 200)}: security exposure and AI-readiness together.`,
   ];
   if (redirected) lines.push(`Scanned URL after redirect: ${oneLine(redirected, 200)}`);
   lines.push(scores.join(' '));

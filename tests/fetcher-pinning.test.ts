@@ -44,7 +44,7 @@ describe('DNS rebinding: the validated IP is pinned', () => {
       timeoutMs: 5000,
       maxBytes: 1000,
       maxRedirects: 0,
-      userAgent: 'DeploylensBot/1.0',
+      userAgent: 'ShipbadgeBot/1.0',
     });
     expect(res.bodyText).toBe('pinned-ok');
     expect(lastHost).toBe(`rebind-victim.invalid:${port}`); // the Host header keeps the original name

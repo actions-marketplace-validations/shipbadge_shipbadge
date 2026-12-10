@@ -113,7 +113,7 @@ const CheckRow: React.FC<{ check: AiReadinessCheck }> = ({ check }) => {
 /** The HTML a site owner pastes into a README or footer. */
 export function badgeEmbedSnippet(token: string, scores: { ai: number; security: number }): string {
   const w = badgeWidth(scores);
-  return `<a href="${SITE_URL}/badge/${token}"><img src="${SITE_URL}/badge/${token}.svg" alt="Deploylens agent-ready badge" width="${w}" height="${BADGE_HEIGHT}"></a>`;
+  return `<a href="${SITE_URL}/badge/${token}"><img src="${SITE_URL}/badge/${token}.svg" alt="Shipbadge agent-ready badge" width="${w}" height="${BADGE_HEIGHT}"></a>`;
 }
 
 const BadgeSection: React.FC<{

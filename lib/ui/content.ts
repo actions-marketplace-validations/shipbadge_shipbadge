@@ -110,7 +110,7 @@ export const STEP_CHIPS = [
 
 /** Homepage meta description. */
 export const LANDING_META_DESCRIPTION =
-  'Paste a URL and Deploylens checks for exposed secrets, open .env files, weak headers, health-page leaks and post-quantum TLS, with a fix for each finding. Free quick scans, no signup.';
+  'Paste a URL and Shipbadge checks for exposed secrets, open .env files, weak headers, health-page leaks and post-quantum TLS, with a fix for each finding. Free quick scans, no signup.';
 
 /** Scan page meta description. */
 export const SCAN_META_DESCRIPTION =
@@ -143,19 +143,19 @@ export const SOURCE_LINKS = {
 
 /** Quantum-band line on P-256. Chrome's announced cutoff is for CA keys, not every P-256 use. */
 export const P256_BAND_COPY =
-  "Still on P-256? NSA's December 2026 guidance points to P-384 and hybrid post-quantum key exchange. Chrome plans to stop trusting P-256 CA keys on March 15, 2027. Deploylens checks your live certificate and TLS in seconds.";
+  "Still on P-256? NSA's December 2026 guidance points to P-384 and hybrid post-quantum key exchange. Chrome plans to stop trusting P-256 CA keys on March 15, 2027. Shipbadge checks your live certificate and TLS in seconds.";
 
 /**
  * Complementary positioning. Names Grok Build only because its own Dec 4, 2026 post
  * confirms the repo audit; this is not a partnership or endorsement.
  */
 export const COMPLEMENTARY_BAND_COPY =
-  "A code audit, such as Grok Build's Post-Quantum Upgrade Project, can fix what's in your repo. Deploylens verifies what's actually deployed: no repo access needed.";
+  "A code audit, such as Grok Build's Post-Quantum Upgrade Project, can fix what's in your repo. Shipbadge verifies what's actually deployed: no repo access needed.";
 
 export const P256_FAQ = {
   question: 'Still on a P-256 certificate?',
   answer:
-    "NSA's December 2026 guidance for national security systems points to P-384 or P-521 and hybrid post-quantum key exchange such as X25519MLKEM768. Chrome has announced it intends to stop trusting P-256 CA keys on March 15, 2027, and recommends migrating server keys off P-256. Mozilla is accelerating its post-quantum work and will prefer P-384 over P-256 where hybrid key exchange isn't available. Deploylens checks the certificate and TLS on your live site in seconds.",
+    "NSA's December 2026 guidance for national security systems points to P-384 or P-521 and hybrid post-quantum key exchange such as X25519MLKEM768. Chrome has announced it intends to stop trusting P-256 CA keys on March 15, 2027, and recommends migrating server keys off P-256. Mozilla is accelerating its post-quantum work and will prefer P-384 over P-256 where hybrid key exchange isn't available. Shipbadge checks the certificate and TLS on your live site in seconds.",
   sources: ['nsaAdvisory', 'chromeP256', 'mozillaPqc'] as const,
 };
 
@@ -170,12 +170,12 @@ export const FAQ_ITEMS: FaqEntry[] = [
   {
     question: 'Is scanning safe for my site?',
     answer:
-      "Yes. Scans are read-only and send only GET requests. DeploylensBot reads robots.txt first and stops if your site disallows it; if robots.txt can't be fetched within a few seconds, the scan proceeds. The free quick scan also checks for commonly exposed files such as /.env, /.git/HEAD and /health. Those checks do not follow per-path robots rules, because that is what a security scan is for; to opt out entirely, use a User-agent: DeploylensBot group with Disallow: /. No exploits, no form submissions, no logins with user credentials.",
+      "Yes. Scans are read-only and send only GET requests. ShipbadgeBot reads robots.txt first and stops if your site disallows it; if robots.txt can't be fetched within a few seconds, the scan proceeds. The free quick scan also checks for commonly exposed files such as /.env, /.git/HEAD and /health. Those checks do not follow per-path robots rules, because that is what a security scan is for; to opt out entirely, use a User-agent: ShipbadgeBot group with Disallow: /. No exploits, no form submissions, no logins with user credentials.",
   },
   {
     question: 'Which sites can I scan?',
     answer:
-      'Only scan sites you own or are authorized to test. See the Acceptable Use page at deploylens.app/acceptable-use.',
+      'Only scan sites you own or are authorized to test. See the Acceptable Use page at shipbadge.com/acceptable-use.',
   },
   {
     question: 'Do you need my code or an account?',
@@ -184,7 +184,7 @@ export const FAQ_ITEMS: FaqEntry[] = [
   },
   {
     question: 'What does it cost?',
-    answer: `Nothing. Deploylens is free: no signup, no account and no payment details. Each visitor gets ${scansADay()} by default, and a recent scan of the same site is shown again without using one.`,
+    answer: `Nothing. Shipbadge is free: no signup, no account and no payment details. Each visitor gets ${scansADay()} by default, and a recent scan of the same site is shown again without using one.`,
   },
   {
     question: 'What does “quantum-safe” mean here?',

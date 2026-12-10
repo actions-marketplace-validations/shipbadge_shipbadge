@@ -1,12 +1,12 @@
 {
-  "name": "deploylens",
+  "name": "shipbadge",
   "version": "0.1.0",
   "description": "Free passive exposure scan for AI-built apps, from the command line and CI.",
   "license": "Apache-2.0",
   "type": "module",
   "private": false,
   "bin": {
-    "deploylens": "bin/deploylens.mjs"
+    "shipbadge": "bin/shipbadge.mjs"
   },
   "files": [
     "bin",
@@ -18,10 +18,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deploylens/deploylens.git",
+    "url": "git+https://github.com/shipbadge/shipbadge.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://deploylens.app",
+  "homepage": "https://shipbadge.com",
   "keywords": [
     "security",
     "scanner",

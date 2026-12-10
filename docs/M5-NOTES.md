@@ -7,8 +7,8 @@ Design notes. The code is in `lib/scanner/rules/aiReadiness.ts`, `lib/server/bad
 
 Quick mode sends **4 extra GETs** (`AI_QUICK_MAX_PROBES`), in parallel, inside the 18 s scan
 deadline, through the same `budgetedFetch` -> pinned `safeFetch` as every other probe (SSRF guard,
-DNS pinning, DeploylensBot user agent, byte and time limits). robots.txt is decided first, so a
-site that disallows DeploylensBot is refused before any of them. The robots.txt text and the home
+DNS pinning, ShipbadgeBot user agent, byte and time limits). robots.txt is decided first, so a
+site that disallows ShipbadgeBot is refused before any of them. The robots.txt text and the home
 page HTML are reused from what the engine already fetched (no refetch).
 
 | Check                 | Quick-mode request                                                     | Deep mode adds                               |

@@ -1,5 +1,5 @@
 /**
- * Deploylens design tokens (dark navy + mint). The only place raw colour
+ * Shipbadge design tokens (dark navy + mint). The only place raw colour
  * values for the site pages live — components import
  * `SH` instead of hard-coding hex values.
  */

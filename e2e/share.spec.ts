@@ -72,12 +72,12 @@ test.describe('create a share link (API mocked)', () => {
       page.waitForEvent('download'),
       page.getByRole('button', { name: /download markdown/i }).click(),
     ]);
-    expect(md.suggestedFilename()).toBe('deploylens-example.com.md');
+    expect(md.suggestedFilename()).toBe('shipbadge-example.com.md');
     const [js] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: /download json/i }).click(),
     ]);
-    expect(js.suggestedFilename()).toBe('deploylens-example.com.json');
+    expect(js.suggestedFilename()).toBe('shipbadge-example.com.json');
   });
 });
 
@@ -106,7 +106,7 @@ test.describe('/r/[id] (seeded through a fake Data API)', () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
-      `https://deploylens.app/r/${SEEDED_ID}`,
+      `https://shipbadge.com/r/${SEEDED_ID}`,
     );
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
       'content',
@@ -117,7 +117,7 @@ test.describe('/r/[id] (seeded through a fake Data API)', () => {
       page.waitForEvent('download'),
       page.getByRole('button', { name: /download markdown/i }).click(),
     ]);
-    expect(md.suggestedFilename()).toBe('deploylens-shared-example.test.md');
+    expect(md.suggestedFilename()).toBe('shipbadge-shared-example.test.md');
     await expect(page.getByRole('button', { name: 'Copy AI fix prompt' })).toBeVisible();
 
     await expectNoHorizontalOverflow(page);

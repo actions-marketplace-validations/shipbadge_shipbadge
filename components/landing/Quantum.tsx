@@ -174,7 +174,7 @@ export const QuantumSection: React.FC = () => (
           >
             Grok Build&apos;s Post-Quantum Upgrade Project
           </Box>
-          , can fix what&apos;s in your repo. Deploylens verifies what&apos;s actually deployed: no
+          , can fix what&apos;s in your repo. Shipbadge verifies what&apos;s actually deployed: no
           repo access needed.
         </Box>
         <Box

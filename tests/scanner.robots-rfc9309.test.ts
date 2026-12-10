@@ -6,32 +6,32 @@ const allowed = (robots: string, path: string, ua = SCANNER_USER_AGENT) =>
   robotsAllows(parseRobotsRules(robots, ua), path);
 
 describe('robots.txt (RFC 9309)', () => {
-  it('consecutive User-agent lines form one group: DeploylensBot + GPTBot sharing Disallow: / blocks DeploylensBot', () => {
-    const txt = 'User-agent: DeploylensBot\nUser-agent: GPTBot\nDisallow: /\n';
+  it('consecutive User-agent lines form one group: ShipbadgeBot + GPTBot sharing Disallow: / blocks ShipbadgeBot', () => {
+    const txt = 'User-agent: ShipbadgeBot\nUser-agent: GPTBot\nDisallow: /\n';
     expect(allowed(txt, '/')).toBe(false);
     expect(allowed(txt, '/anything')).toBe(false);
     // A blank line / comment between the agent lines does not split the group.
     expect(
-      allowed('User-agent: GPTBot\n\n# note\nUser-agent: DeploylensBot\nDisallow: /x\n', '/x/y'),
+      allowed('User-agent: GPTBot\n\n# note\nUser-agent: ShipbadgeBot\nDisallow: /x\n', '/x/y'),
     ).toBe(false);
   });
 
   it('a new User-agent line AFTER rules starts a new group', () => {
-    const txt = 'User-agent: GPTBot\nDisallow: /\nUser-agent: DeploylensBot\nAllow: /\n';
+    const txt = 'User-agent: GPTBot\nDisallow: /\nUser-agent: ShipbadgeBot\nAllow: /\n';
     expect(allowed(txt, '/')).toBe(true);
   });
 
   it('Disallow: /* and Disallow: / block the root', () => {
     expect(allowed('User-agent: *\nDisallow: /*\n', '/')).toBe(false);
     expect(allowed('User-agent: *\nDisallow: /\n', '/')).toBe(false);
-    expect(allowed('User-agent: DeploylensBot\nDisallow: /*\n', '/')).toBe(false);
+    expect(allowed('User-agent: ShipbadgeBot\nDisallow: /*\n', '/')).toBe(false);
   });
 
-  it('a DeploylensBot group (case-insensitive) takes precedence over *', () => {
-    const txt = 'User-agent: *\nDisallow: /\n\nUser-agent: deploylensbot\nDisallow: /private\n';
+  it('a ShipbadgeBot group (case-insensitive) takes precedence over *', () => {
+    const txt = 'User-agent: *\nDisallow: /\n\nUser-agent: shipbadgebot\nDisallow: /private\n';
     expect(allowed(txt, '/public')).toBe(true);
     expect(allowed(txt, '/private/x')).toBe(false);
-    const reverse = 'User-agent: *\nAllow: /\n\nUser-agent: DEPLOYLENSBOT\nDisallow: /\n';
+    const reverse = 'User-agent: *\nAllow: /\n\nUser-agent: SHIPBADGEBOT\nDisallow: /\n';
     expect(allowed(reverse, '/')).toBe(false);
     // Other bots' groups are ignored; * applies when nobody names us.
     expect(allowed('User-agent: GPTBot\nDisallow: /\n', '/')).toBe(true);
@@ -63,7 +63,7 @@ describe('robots.txt (RFC 9309)', () => {
 
   it('an empty Disallow allows everything; no robots rules or no matching rule allows', () => {
     expect(allowed('User-agent: *\nDisallow:\n', '/')).toBe(true);
-    expect(allowed('User-agent: DeploylensBot\nDisallow:\n', '/anything')).toBe(true);
+    expect(allowed('User-agent: ShipbadgeBot\nDisallow:\n', '/anything')).toBe(true);
     expect(allowed('', '/')).toBe(true);
     expect(allowed('User-agent: *\nDisallow: /admin\n', '/')).toBe(true);
   });
@@ -76,8 +76,6 @@ describe('robots.txt (RFC 9309)', () => {
   });
 
   it('matches on the product token of any user agent string', () => {
-    expect(allowed('User-agent: DeploylensBot\nDisallow: /\n', '/', 'DeploylensBot/1.0')).toBe(
-      false,
-    );
+    expect(allowed('User-agent: ShipbadgeBot\nDisallow: /\n', '/', 'ShipbadgeBot/1.0')).toBe(false);
   });
 });

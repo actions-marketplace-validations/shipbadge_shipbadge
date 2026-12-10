@@ -40,15 +40,15 @@ afterAll(() => {
 });
 
 describe('robots.txt is decided before any page request', () => {
-  it('refuses a target that disallows DeploylensBot after fetching only /robots.txt', async () => {
+  it('refuses a target that disallows ShipbadgeBot after fetching only /robots.txt', async () => {
     clearRobotsCache();
     hits.length = 0;
-    robotsTxt = 'User-agent: deploylensbot\nDisallow: /\n';
+    robotsTxt = 'User-agent: shipbadgebot\nDisallow: /\n';
     await expect(runExposureScan(`http://127.0.0.1:${port}/`, { mode: 'quick' })).rejects.toThrow(
       /Disallowed by robots\.txt/,
     );
     expect(hits.map((h) => h.path)).toEqual(['/robots.txt']);
-    expect(hits[0].ua).toBe('DeploylensBot/1.0 (+https://deploylens.app/bot)');
+    expect(hits[0].ua).toBe('ShipbadgeBot/1.0 (+https://shipbadge.com/bot)');
   });
 
   it('scans normally when robots.txt allows us', async () => {
