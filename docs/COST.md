@@ -1,6 +1,6 @@
 # Cost and allowance measurements (M1)
 
-Measured 2026-12-08 on app `deploylens`, `preview` environment, us-east-1, Basic plan, profile
+Measured 2026-12-08 on app `shipbadge`, `preview` environment, us-east-1, Basic plan, profile
 `amplify-ops`. Deployer: macOS arm64, Node 24.21, AWS CLI 2.43.3. Page: the M1 skeleton.
 
 ## (a) Prebuilt deploy vs source-build deploy
@@ -20,26 +20,26 @@ run, as planned.
 
 ## (b) Usage and allowance figures the CLI exposes
 
-| Figure                                                             | Value                                                                                  | Source                                                                              |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Backend BCU-hours this month, after all deploys and Data API calls | 0.00 (sampled 17:50 PST, about 3 minutes after the last call)                          | `app get --app deploylens`, `Backend.DatabaseUsage.MonthlyBackendCapacityUnitHours` |
-| BCU-hours before one call touching the DB                          | 0.00                                                                                   | `app get` before the call                                                           |
-| BCU-hours after                                                    | 0.00 immediately; the service lags use by about an hour                                | see TODO below                                                                      |
-| Branch storage                                                     | 8.0 MiB, then 8.3 MiB                                                                  | `branch get --name source-upload --env preview`                                     |
-| Connections                                                        | 5                                                                                      | same                                                                                |
-| Max backend capacity                                               | 1 BCU, backup retention 1 day (preview)                                                | `app get --output json`, `applied_backend_config.Database`                          |
-| Compute duration (CPU time) used or remaining                      | not exposed by the CLI                                                                 | TODO: read in the console                                                           |
-| Build minutes, requests, data transfer allowances                  | not exposed by the CLI                                                                 | TODO: read in the console                                                           |
-| 100 BCU-hours cap, 5-minute idle sleep, 7-day pause                | not exposed as numbers by the CLI; documented in the skill's `backend-environments.md` | none                                                                                |
+| Figure                                                             | Value                                                                                  | Source                                                                             |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Backend BCU-hours this month, after all deploys and Data API calls | 0.00 (sampled 17:50 PST, about 3 minutes after the last call)                          | `app get --app shipbadge`, `Backend.DatabaseUsage.MonthlyBackendCapacityUnitHours` |
+| BCU-hours before one call touching the DB                          | 0.00                                                                                   | `app get` before the call                                                          |
+| BCU-hours after                                                    | 0.00 immediately; the service lags use by about an hour                                | see TODO below                                                                     |
+| Branch storage                                                     | 8.0 MiB, then 8.3 MiB                                                                  | `branch get --name source-upload --env preview`                                    |
+| Connections                                                        | 5                                                                                      | same                                                                               |
+| Max backend capacity                                               | 1 BCU, backup retention 1 day (preview)                                                | `app get --output json`, `applied_backend_config.Database`                         |
+| Compute duration (CPU time) used or remaining                      | not exposed by the CLI                                                                 | TODO: read in the console                                                          |
+| Build minutes, requests, data transfer allowances                  | not exposed by the CLI                                                                 | TODO: read in the console                                                          |
+| 100 BCU-hours cap, 5-minute idle sleep, 7-day pause                | not exposed as numbers by the CLI; documented in the skill's `backend-environments.md` | none                                                                               |
 
 The "call that touches the DB" was a Data API request with the publishable key to
 `<backend-url>/rest/` and to a nonexistent table (HTTP 200 and PGRST205). `db query` could not run
 because this machine has no Docker and no `psql`.
 
-| TODO                 | What                                                                                                                                                     |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| BCU after a DB call  | Re-run `aws amplifygen3 app get --app deploylens` an hour or more after a DB-touching call and record the delta. Repeat after M3 when real tables exist. |
-| Console-only numbers | Compute duration, requests and transfer.                                                                                                                 |
+| TODO                 | What                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BCU after a DB call  | Re-run `aws amplifygen3 app get --app shipbadge` an hour or more after a DB-touching call and record the delta. Repeat after M3 when real tables exist. |
+| Console-only numbers | Compute duration, requests and transfer.                                                                                                                |
 
 ## (c) Does a prebuilt made on macOS arm64 run on Gen 3?
 
@@ -53,7 +53,7 @@ native dependency without building the prebuilt on Linux x64 (for example in Git
 
 ## M2: scanner CPU and latency on the preview
 
-Measured 2026-12-09 on the `deploylens` preview (prebuilt deploy of the M2 scanner), from one
+Measured 2026-12-09 on the `shipbadge` preview (prebuilt deploy of the M2 scanner), from one
 machine, scans one after another. `cpu_ms` is `process.cpuUsage()` (user plus system) around each
 request, from the `scan_request` log line (`aws amplifygen3 logs get --filter scan_request`).
 For this measurement only, a throwaway deploy raised the per-IP limits so one machine could run
@@ -98,19 +98,19 @@ Prebuilt deploy of the M2 scanner: 18 to 34 s service-side, 26 s CLI wall time f
 
 ## M3: database wake latency and BCU
 
-Measured 2026-12-09 on the `deploylens` preview, Postgres quota through the Data API
+Measured 2026-12-09 on the `shipbadge` preview, Postgres quota through the Data API
 (`scan_begin` / `scan_finish`, SigV4 as `service_role`, no pool).
 
-| Measure                                                                                           | Value                                                                                                                                 |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Latency of a request that needs the database after about 10 minutes idle (database asleep)        | 3.2 s (includes a cold compute instance and the first SigV4 credential lookup, which cost about 340 ms CPU)                           |
-| The same request when warm (next three)                                                           | 281, 157, 190 ms (a cache hit: one `scan_begin` call)                                                                                 |
-| Refused requests (429 or 503 from the database decision)                                          | 23 to 70 ms, 3 to 8 ms CPU                                                                                                            |
-| First scan after a deploy (wake plus scan of example.com)                                         | 4.3 s total, 342 ms CPU                                                                                                               |
-| Time allowed for the first database call / later calls                                            | 10 s / 5 s (`DB_FIRST_CALL_TIMEOUT_MS`, `DB_CALL_TIMEOUT_MS`)                                                                         |
-| Backend BCU-hours this month, before M3 work (before the first M3 deploy, 21:20 PST)              | 0.26                                                                                                                                  |
-| Backend BCU-hours this month, right after the M3 checks (about 60 scan/quota calls and 5 deploys) | 0.26 (sampled 21:42 PST)                                                                                                              |
-| Backend BCU-hours, later                                                                          | TODO: the service lags usage by about an hour; re-run `aws amplifygen3 app get --app deploylens` after 22:45 PST and record the delta |
+| Measure                                                                                           | Value                                                                                                                                |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Latency of a request that needs the database after about 10 minutes idle (database asleep)        | 3.2 s (includes a cold compute instance and the first SigV4 credential lookup, which cost about 340 ms CPU)                          |
+| The same request when warm (next three)                                                           | 281, 157, 190 ms (a cache hit: one `scan_begin` call)                                                                                |
+| Refused requests (429 or 503 from the database decision)                                          | 23 to 70 ms, 3 to 8 ms CPU                                                                                                           |
+| First scan after a deploy (wake plus scan of example.com)                                         | 4.3 s total, 342 ms CPU                                                                                                              |
+| Time allowed for the first database call / later calls                                            | 10 s / 5 s (`DB_FIRST_CALL_TIMEOUT_MS`, `DB_CALL_TIMEOUT_MS`)                                                                        |
+| Backend BCU-hours this month, before M3 work (before the first M3 deploy, 21:20 PST)              | 0.26                                                                                                                                 |
+| Backend BCU-hours this month, right after the M3 checks (about 60 scan/quota calls and 5 deploys) | 0.26 (sampled 21:42 PST)                                                                                                             |
+| Backend BCU-hours, later                                                                          | TODO: the service lags usage by about an hour; re-run `aws amplifygen3 app get --app shipbadge` after 22:45 PST and record the delta |
 
 The 0.26 BCU-hours before M3 came from the M1 and M2 deploys, which start the backend each time.
 The database sleeps after 5 idle minutes, so scattered calls cost a short wake each; the daily
@@ -122,7 +122,7 @@ The backend pauses when its monthly BCU-hours run out, and nothing resumes it by
 (`backend resume` is refused until the month resets). Until an alarm exists, run this once a day:
 
 ```bash
-aws amplifygen3 app get --app deploylens --profile amplify-ops --region us-east-1 | grep -A2 "Database usage"
+aws amplifygen3 app get --app shipbadge --profile amplify-ops --region us-east-1 | grep -A2 "Database usage"
 ```
 
 Read `BCU-hours this month` (it lags use by about an hour). If it passes about 70 percent of the

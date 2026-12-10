@@ -1,7 +1,7 @@
-# Deploylens: free exposure scan for AI-built apps
+# Shipbadge: free exposure scan for AI-built apps
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![CI](https://github.com/deploylens/deploylens/actions/workflows/ci.yml/badge.svg)](https://github.com/deploylens/deploylens/actions/workflows/ci.yml)
+[![CI](https://github.com/shipbadge/shipbadge/actions/workflows/ci.yml/badge.svg)](https://github.com/shipbadge/shipbadge/actions/workflows/ci.yml)
 
 Paste a URL, get a 0 to 100 exposure score and a ready-to-paste fix for every finding. Passive,
 read-only, no signup, no API key. Built on AWS Amplify Gen 3 for the AWS "Amplify Your Ideas"
@@ -11,14 +11,14 @@ hackathon.
 
 > **Screenshot: TODO** (`docs/screenshot.png` is not committed yet).
 
-**Live:** <https://deploylens.app> (live at launch).
+**Live:** <https://shipbadge.com> (live at launch).
 Current preview deployment: TODO (link added once the production deploy is approved).
 
 Only scan sites you own or are authorized to test.
 
 ## What it does
 
-Every check is passive: Deploylens reads what a site already serves publicly.
+Every check is passive: Shipbadge reads what a site already serves publicly.
 
 | Area             | What is checked                                                                                                                |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -105,7 +105,7 @@ POST /api/scan {url}
  validate ------> URL parse, SSRF guard, opt-out denylist, DNS resolve
   |
   v
- robots-first --> fetch robots.txt, stop if DeploylensBot is disallowed
+ robots-first --> fetch robots.txt, stop if ShipbadgeBot is disallowed
   |
   v
  pinned fetch --> GET only, connection pinned to the validated IP,
@@ -135,13 +135,13 @@ POST /api/scan {url}
 ## Safety model
 
 - **Passive and GET-only.** No exploits, form submissions, logins or credential guessing.
-- **robots.txt first.** If the site disallows DeploylensBot (or all crawlers) for the scanned page,
+- **robots.txt first.** If the site disallows ShipbadgeBot (or all crawlers) for the scanned page,
   the scan stops. The probes for commonly exposed files (`/.env`, `/.git/HEAD`) do not follow
   per-path rules, because finding them is the point.
 - **Opt out** with a full disallow:
 
   ```text
-  User-agent: DeploylensBot
+  User-agent: ShipbadgeBot
   Disallow: /
   ```
 
@@ -154,17 +154,17 @@ POST /api/scan {url}
 - **Quota and privacy.** 3 free scans per day per IP by default (`SCAN_DAILY_LIMIT`). The IP is stored only as a keyed HMAC hash,
   with the scanned hostname, for 14 days. Reports are cached up to 10 minutes (the example sites, 26 hours) and stored up to
   2 days. No third-party trackers.
-- **Identity.** The scanner sends `DeploylensBot/1.0 (+https://deploylens.app/bot)` and only runs
+- **Identity.** The scanner sends `ShipbadgeBot/1.0 (+https://shipbadge.com/bot)` and only runs
   when a person or agent asks for a specific URL. It never crawls on its own.
 
-More: [About DeploylensBot](https://deploylens.app/bot),
-[Acceptable Use](https://deploylens.app/acceptable-use), [SECURITY.md](SECURITY.md).
+More: [About ShipbadgeBot](https://shipbadge.com/bot),
+[Acceptable Use](https://shipbadge.com/acceptable-use), [SECURITY.md](SECURITY.md).
 
 ## API
 
-Free, no key. Full description: [`/openapi.json`](https://deploylens.app/openapi.json),
-[`/llms.txt`](https://deploylens.app/llms.txt),
-[`/llms-full.txt`](https://deploylens.app/llms-full.txt).
+Free, no key. Full description: [`/openapi.json`](https://shipbadge.com/openapi.json),
+[`/llms.txt`](https://shipbadge.com/llms.txt),
+[`/llms-full.txt`](https://shipbadge.com/llms-full.txt).
 
 | Endpoint                | Purpose                                                                     |
 | ----------------------- | --------------------------------------------------------------------------- |
@@ -175,7 +175,7 @@ Free, no key. Full description: [`/openapi.json`](https://deploylens.app/openapi
 | `GET /api/health`       | `{"status":"ok"}`                                                           |
 
 ```bash
-curl -X POST https://deploylens.app/api/scan \
+curl -X POST https://shipbadge.com/api/scan \
   -H "content-type: application/json" \
   -d '{"url":"https://staging.your-app.example"}'
 ```
@@ -206,10 +206,10 @@ robots.txt rule and SSRF guard.
 
 ### MCP server
 
-`POST https://deploylens.app/api/mcp` is a remote MCP server (Streamable HTTP, JSON-RPC 2.0,
+`POST https://shipbadge.com/api/mcp` is a remote MCP server (Streamable HTTP, JSON-RPC 2.0,
 stateless, no sessions, plain JSON responses). No authentication; rate limited per IP address, with
 a burst limiter and an 8 KB body cap. Revisions 2026-07-28 (`server/discover`) and 2025-11-25 and earlier (`initialize`) are both served; JSON-RPC batches are refused. A foreign `Origin` gets 403 and a non-JSON `Content-Type` 415 (`/api/scan` too); clients with no `Origin` are unaffected. It is advertised in
-[`/.well-known/mcp.json`](https://deploylens.app/.well-known/mcp.json), by an MCP Server Card at `/api/mcp/server-card` and by `/.well-known/ai-catalog.json`. The handler is hand-written
+[`/.well-known/mcp.json`](https://shipbadge.com/.well-known/mcp.json), by an MCP Server Card at `/api/mcp/server-card` and by `/.well-known/ai-catalog.json`. The handler is hand-written
 (`lib/server/mcp.ts`, about 400 lines, no new runtime dependency) so that it can reuse the scan
 route as is; the 1.x `@modelcontextprotocol/sdk` client and the 2.x `@modelcontextprotocol/client` (auto and pinned to 2026-07-28) are used in `tests/mcp.interop.test.ts`
 to prove it speaks the protocol.
@@ -220,17 +220,17 @@ site).
 
 ```bash
 # Claude Code
-claude mcp add --transport http deploylens https://deploylens.app/api/mcp
+claude mcp add --transport http shipbadge https://shipbadge.com/api/mcp
 ```
 
 ```jsonc
 // Cursor: .cursor/mcp.json
-{ "mcpServers": { "deploylens": { "url": "https://deploylens.app/api/mcp" } } }
+{ "mcpServers": { "shipbadge": { "url": "https://shipbadge.com/api/mcp" } } }
 ```
 
 ```jsonc
 // VS Code: .mcp.json in the workspace
-{ "mcpServers": { "deploylens": { "type": "http", "url": "https://deploylens.app/api/mcp" } } }
+{ "mcpServers": { "shipbadge": { "type": "http", "url": "https://shipbadge.com/api/mcp" } } }
 ```
 
 ### CLI
@@ -238,7 +238,7 @@ claude mcp add --transport http deploylens https://deploylens.app/api/mcp
 Zero dependencies, Node 18 or newer.
 
 ```bash
-node bin/deploylens.mjs https://staging.your-app.example --fail-on high   # from a clone
+node bin/shipbadge.mjs https://staging.your-app.example --fail-on high   # from a clone
 ```
 
 An npm package is coming soon; until then run the CLI from a clone of the repository.
@@ -253,13 +253,13 @@ limited (the free limit is per IP address). The package for npm is prepared in
 Available once the repository is public and tagged `v1`:
 
 ```yaml
-- uses: deploylens/deploylens@v1
+- uses: shipbadge/shipbadge@v1
   with:
     url: https://staging.your-app.example
     fail-on: high # critical, high, medium, low or none
 ```
 
-Inputs: `url` (required), `fail-on` (default `high`), `api` (default `https://deploylens.app`).
+Inputs: `url` (required), `fail-on` (default `high`), `api` (default `https://shipbadge.com`).
 Output: `score`. It writes a job summary with the scores and a findings table. **Shared runners:** the
 free limit is per IP address and GitHub-hosted runners share addresses, so a scan can be refused for
 reasons that are not yours. On a rate limit (exit code 3) the action warns (`::warning::`) and does
@@ -434,7 +434,7 @@ runtime and AI-readiness feature are new, built from December 9 for this project
 ## Contributing and security
 
 Questions, abuse reports, opt-outs and bug reports go to the
-[issue tracker](https://github.com/deploylens/deploylens/issues). Before opening a pull request, run
+[issue tracker](https://github.com/shipbadge/shipbadge/issues). Before opening a pull request, run
 `npm run lint`, `npm run typecheck`, `npm test` and `npm run format:check`. Repo rules for coding
 agents are in [`AGENTS.md`](AGENTS.md).
 

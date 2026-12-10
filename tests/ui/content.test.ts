@@ -68,11 +68,11 @@ describe('copy hygiene', () => {
     expect(LANDING_META_DESCRIPTION).toMatch(/Free quick scans/);
   });
 
-  it('names the bot DeploylensBot and keeps the opt-out and scope claims', () => {
+  it('names the bot ShipbadgeBot and keeps the opt-out and scope claims', () => {
     const safety = FAQ_ITEMS[0].answer;
     expect(safety).toMatch(/GET requests/);
     expect(safety).toMatch(/robots\.txt first and stops/);
     expect(safety).toMatch(/do not follow per-path robots rules/);
-    expect(safety).toMatch(/User-agent: DeploylensBot group with Disallow: \//);
+    expect(safety).toMatch(/User-agent: ShipbadgeBot group with Disallow: \//);
   });
 });

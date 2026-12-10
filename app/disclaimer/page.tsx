@@ -7,7 +7,7 @@ import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 const PAGE = {
   title: 'Disclaimer',
   description:
-    'Deploylens scan results are informational only: they can contain false positives and false negatives and are not security advice or a guarantee.',
+    'Shipbadge scan results are informational only: they can contain false positives and false negatives and are not security advice or a guarantee.',
   path: '/disclaimer',
 };
 
@@ -16,7 +16,7 @@ export const metadata = pageMetadata(PAGE);
 export default function DisclaimerPage() {
   return (
     <LegalPage
-      eyebrow="Deploylens legal"
+      eyebrow="Shipbadge legal"
       title="Disclaimer"
       headingId="dl-disclaimer-heading"
       updated
@@ -25,7 +25,7 @@ export default function DisclaimerPage() {
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
       />
       <P gapTop>
-        Deploylens scan results are informational only. Scans can produce false positives (reporting
+        Shipbadge scan results are informational only. Scans can produce false positives (reporting
         a problem that is not real) and false negatives (missing a real problem).
       </P>
 
@@ -38,8 +38,8 @@ export default function DisclaimerPage() {
 
       <H2>Third-party sites</H2>
       <P>
-        Deploylens reports what it observes on the site you ask it to scan. We do not verify who
-        owns a site and we are not responsible for how scan results are used. See{' '}
+        Shipbadge reports what it observes on the site you ask it to scan. We do not verify who owns
+        a site and we are not responsible for how scan results are used. See{' '}
         <L to="/acceptable-use">Acceptable Use</L> and <L to="/terms">Terms</L>.
       </P>
 

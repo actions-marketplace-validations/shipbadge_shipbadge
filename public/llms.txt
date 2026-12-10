@@ -1,17 +1,17 @@
-# Deploylens
+# Shipbadge
 
-> Free exposure scan for AI-built apps. Deploylens passively checks a public website for exposed
+> Free exposure scan for AI-built apps. Shipbadge passively checks a public website for exposed
 > secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS, and gives
 > a fix for each finding. No signup, no account, free.
 
-Site: https://deploylens.app
-Full documentation: https://deploylens.app/llms-full.txt
-Methodology (every check, scoring, badge rules, safety model): https://deploylens.app/methodology
-OpenAPI 3.1 spec: https://deploylens.app/openapi.json
+Site: https://shipbadge.com
+Full documentation: https://shipbadge.com/llms-full.txt
+Methodology (every check, scoring, badge rules, safety model): https://shipbadge.com/methodology
+OpenAPI 3.1 spec: https://shipbadge.com/openapi.json
 
 ## Free scan API
 
-- Endpoint: `POST https://deploylens.app/api/scan`
+- Endpoint: `POST https://shipbadge.com/api/scan`
 - Body: JSON `{"url": "https://your-app.example"}`
 - Limit: 3 scans per day per IP address by default; the live value is in `/api/capabilities`. A recent result for the same site's home page (for the
   example sites on the scanner, up to 26 hours old) may be
@@ -24,21 +24,21 @@ OpenAPI 3.1 spec: https://deploylens.app/openapi.json
 
 Example:
 
-    curl -X POST https://deploylens.app/api/scan \
+    curl -X POST https://shipbadge.com/api/scan \
       -H "content-type: application/json" \
       -d '{"url":"https://staging.your-app.example"}'
 
-- Spec: [openapi.json](https://deploylens.app/openapi.json), full docs: [llms-full.txt](https://deploylens.app/llms-full.txt)
+- Spec: [openapi.json](https://shipbadge.com/openapi.json), full docs: [llms-full.txt](https://shipbadge.com/llms-full.txt)
 
 ## MCP server, CLI and GitHub Action
 
-- Remote MCP server (Streamable HTTP, no auth, rate limited per IP): `https://deploylens.app/api/mcp`
-  with tools `scan_site` and `explain_check`. Manifest: https://deploylens.app/.well-known/mcp.json.
-  Claude Code: `claude mcp add --transport http deploylens https://deploylens.app/api/mcp`
-- CLI: `node bin/deploylens.mjs <url> [--json] [--fail-on high]` from a clone of the repository (npm package coming soon).
+- Remote MCP server (Streamable HTTP, no auth, rate limited per IP): `https://shipbadge.com/api/mcp`
+  with tools `scan_site` and `explain_check`. Manifest: https://shipbadge.com/.well-known/mcp.json.
+  Claude Code: `claude mcp add --transport http shipbadge https://shipbadge.com/api/mcp`
+- CLI: `node bin/shipbadge.mjs <url> [--json] [--fail-on high]` from a clone of the repository (npm package coming soon).
   Exit codes: 0 ok, 1 findings at or above `--fail-on`, 2 usage or network error, 3 rate limited.
-- GitHub Action: `uses: deploylens/deploylens@v1` with `url:` (available once the repository is public and tagged).
-- Details: https://deploylens.app/llms-full.txt (section "MCP server, CLI and GitHub Action")
+- GitHub Action: `uses: shipbadge/shipbadge@v1` with `url:` (available once the repository is public and tagged).
+- Details: https://shipbadge.com/llms-full.txt (section "MCP server, CLI and GitHub Action")
 
 ## What it checks
 
@@ -58,14 +58,14 @@ Example:
 
 A site gets `badge.token` in the scan response when both the AI-ready score and the security score
 are 80 or above, the report has no critical or high finding, and the scan was of its home page over
-HTTPS (plain `https://host/`, no cross-host redirect, nothing skipped for time). `GET https://deploylens.app/badge/{token}.svg` is the image and
-`GET https://deploylens.app/badge/{token}` a verification page. Tokens are signed, stateless and
+HTTPS (plain `https://host/`, no cross-host redirect, nothing skipped for time). `GET https://shipbadge.com/badge/{token}.svg` is the image and
+`GET https://shipbadge.com/badge/{token}` a verification page. Tokens are signed, stateless and
 valid for 30 days.
 
 ## Share links
 
-`POST https://deploylens.app/api/share` with the `shareToken` from a scan response creates a public
-read-only page at `https://deploylens.app/r/{id}`. It is created only on request and expires after
+`POST https://shipbadge.com/api/share` with the `shareToken` from a scan response creates a public
+read-only page at `https://shipbadge.com/r/{id}`. It is created only on request and expires after
 30 days.
 
 Scans are passive and read-only: GET requests only, no exploits, no form submissions, no logins.
@@ -73,23 +73,23 @@ Only scan sites you own or are authorized to test.
 
 ## Opt-out and the bot
 
-The scanner identifies itself as `DeploylensBot/1.0 (+https://deploylens.app/bot)`. It reads
+The scanner identifies itself as `ShipbadgeBot/1.0 (+https://shipbadge.com/bot)`. It reads
 robots.txt first and stops if the page is disallowed. The checks for commonly exposed files do not
 follow per-path rules. To opt out entirely add this to your robots.txt:
 
-    User-agent: DeploylensBot
+    User-agent: ShipbadgeBot
     Disallow: /
 
 ## Pages
 
-- [Scanner](https://deploylens.app/scan)
-- [How scoring works (methodology)](https://deploylens.app/methodology)
-- [About DeploylensBot](https://deploylens.app/bot)
-- [Acceptable Use](https://deploylens.app/acceptable-use)
-- [Terms](https://deploylens.app/terms)
-- [Privacy](https://deploylens.app/privacy)
-- [Disclaimer](https://deploylens.app/disclaimer)
+- [Scanner](https://shipbadge.com/scan)
+- [How scoring works (methodology)](https://shipbadge.com/methodology)
+- [About ShipbadgeBot](https://shipbadge.com/bot)
+- [Acceptable Use](https://shipbadge.com/acceptable-use)
+- [Terms](https://shipbadge.com/terms)
+- [Privacy](https://shipbadge.com/privacy)
+- [Disclaimer](https://shipbadge.com/disclaimer)
 
 ## Contact
 
-Questions, abuse reports and opt-outs: https://github.com/deploylens/deploylens/issues
+Questions, abuse reports and opt-outs: https://github.com/shipbadge/shipbadge/issues

@@ -82,12 +82,12 @@ jobs:
           echo "checking commits in $range"
           status=0
           mail_ok() {
-            echo "$1" | grep -Eq '^dev@deploylens\.app$|^noreply@github\.com$'
+            echo "$1" | grep -Eq '^dev@shipbadge\.com$|^dev@deploylens\.app$|^noreply@github\.com$'
           }
           while IFS='|' read -r sha an ae cn ce; do
             for name in "$an" "$cn"; do
               case "$name" in
-                Deploylens|GitHub) ;;
+                Shipbadge|Deploylens|GitHub) ;;
                 *) echo "::error::commit $sha has a name that is not allowlisted"; status=1 ;;
               esac
             done
@@ -100,7 +100,7 @@ jobs:
               [ -z "$trailer" ] && continue
               tname=$(echo "$trailer" | sed -E 's/^[^:]*:[[:space:]]*(.*)<.*$/\1/' | sed -E 's/[[:space:]]+$//')
               tmail=$(echo "$trailer" | sed -E 's/^.*<(.*)>.*$/\1/')
-              if mail_ok "$tmail" && { [ "$tname" = "Deploylens" ] || [ "$tname" = "GitHub" ]; }; then continue; fi
+              if mail_ok "$tmail" && { [ "$tname" = "Shipbadge" ] || [ "$tname" = "Deploylens" ] || [ "$tname" = "GitHub" ]; }; then continue; fi
               if [ "$tmail" = "noreply@anthropic.com" ] && echo "$tname" | grep -Eq '^Claude [A-Za-z0-9. ]+$'; then continue; fi
               echo "::error::commit $sha has a trailer identity that is not allowlisted"; status=1
             done < <(git show -s --format=%B "$sha" | grep -iE '^(co-authored-by|signed-off-by):' || true)

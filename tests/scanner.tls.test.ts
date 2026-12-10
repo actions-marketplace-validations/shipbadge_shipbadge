@@ -169,13 +169,13 @@ function makeKey(kind: TestKey): { privateKey: KeyObject; publicKey: KeyObject }
 function selfSignedCert(kind: TestKey, notBefore: Date, notAfter: Date) {
   const { privateKey, publicKey } = makeKey(kind);
   const { alg, hash } = SIG_ALGS[kind];
-  const name = dn('Deploylens Test', 'Test CA R1');
+  const name = dn('Shipbadge Test', 'Test CA R1');
   const tbs = seq(
     der(0x02, Buffer.from([0x01])),
     alg,
     name,
     seq(utcTime(notBefore), utcTime(notAfter)),
-    dn('Deploylens Test', 'tls-probe.test'),
+    dn('Shipbadge Test', 'tls-probe.test'),
     publicKey.export({ type: 'spki', format: 'der' }),
   );
   const signature = sign(hash, tbs, privateKey);
@@ -846,8 +846,8 @@ describe('certificate parsing', () => {
     expect(facts).toMatchObject({
       ...expected,
       subject: 'tls-probe.test',
-      issuer: 'Test CA R1 (Deploylens Test)',
-      issuerOrg: 'Deploylens Test',
+      issuer: 'Test CA R1 (Shipbadge Test)',
+      issuerOrg: 'Shipbadge Test',
     });
     expect(facts.notBefore.toISOString()).toBe(nb.toISOString());
     expect(facts.notAfter.toISOString()).toBe(na.toISOString());

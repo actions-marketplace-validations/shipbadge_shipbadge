@@ -20,8 +20,8 @@ export interface BadgeScores {
 
 const segmentsFor = (scores: BadgeScores | null): [string, string, string] =>
   scores
-    ? ['Deploylens', 'agent-ready', `AI ${scores.ai} · Security ${scores.security}`]
-    : ['Deploylens', 'scan your site', ''];
+    ? ['Shipbadge', 'agent-ready', `AI ${scores.ai} · Security ${scores.security}`]
+    : ['Shipbadge', 'scan your site', ''];
 
 /** Width in px, for the <img width=…> attribute of the embed snippet. */
 export function badgeWidth(scores: BadgeScores | null): number {
@@ -29,7 +29,7 @@ export function badgeWidth(scores: BadgeScores | null): number {
   return parts.reduce((n, p) => n + textWidth(p), 0);
 }
 
-/** Accessible name: "Deploylens · agent-ready · AI 92 · Security 97". */
+/** Accessible name: "Shipbadge · agent-ready · AI 92 · Security 97". */
 export function badgeLabel(scores: BadgeScores | null): string {
   return segmentsFor(scores).filter(Boolean).join(' · ');
 }

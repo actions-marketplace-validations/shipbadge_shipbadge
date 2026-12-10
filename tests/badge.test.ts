@@ -125,9 +125,9 @@ describe('badge SVG', () => {
   it('real badge: accessible, Shields-style, with both scores', () => {
     const svg = renderBadgeSvg({ ai: 92, security: 97 });
     expect(svg).toMatch(/^<svg [^>]*role="img"/);
-    expect(svg).toContain('aria-label="Deploylens · agent-ready · AI 92 · Security 97"');
-    expect(svg).toContain('<title>Deploylens · agent-ready · AI 92 · Security 97</title>');
-    for (const t of ['Deploylens', 'agent-ready', 'AI 92 · Security 97'])
+    expect(svg).toContain('aria-label="Shipbadge · agent-ready · AI 92 · Security 97"');
+    expect(svg).toContain('<title>Shipbadge · agent-ready · AI 92 · Security 97</title>');
+    for (const t of ['Shipbadge', 'agent-ready', 'AI 92 · Security 97'])
       expect(svg).toContain(`>${t}</text>`);
     expect(svg).toContain(
       `width="${badgeWidth({ ai: 92, security: 97 })}" height="${BADGE_HEIGHT}"`,
@@ -135,11 +135,11 @@ describe('badge SVG', () => {
     expect(svg).not.toMatch(/<script|onload|href=/i);
   });
 
-  it('neutral badge: grey, "Deploylens · scan your site"', () => {
+  it('neutral badge: grey, "Shipbadge · scan your site"', () => {
     const svg = renderBadgeSvg(null);
-    expect(svg).toContain('aria-label="Deploylens · scan your site"');
+    expect(svg).toContain('aria-label="Shipbadge · scan your site"');
     expect(svg).toContain('#5b6475');
-    expect(badgeLabel(null)).toBe('Deploylens · scan your site');
+    expect(badgeLabel(null)).toBe('Shipbadge · scan your site');
   });
 });
 

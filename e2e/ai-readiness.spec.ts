@@ -53,9 +53,9 @@ test.describe('AI-ready card', () => {
       .toBe(true);
 
     const snippet = await page.getByTestId('ai-badge-snippet').textContent();
-    expect(snippet).toContain(`<a href="https://deploylens.app/badge/${token}">`);
-    expect(snippet).toContain(`src="https://deploylens.app/badge/${token}.svg"`);
-    expect(snippet).toMatch(/alt="Deploylens agent-ready badge" width="\d+" height="22"/);
+    expect(snippet).toContain(`<a href="https://shipbadge.com/badge/${token}">`);
+    expect(snippet).toContain(`src="https://shipbadge.com/badge/${token}.svg"`);
+    expect(snippet).toMatch(/alt="Shipbadge agent-ready badge" width="\d+" height="22"/);
 
     const copy = box.getByRole('button', { name: /Copy badge embed/ });
     const rect = await copy.boundingBox();
@@ -76,7 +76,7 @@ test.describe('badge routes', () => {
     expect(res.headers()['cache-control']).toBe('public, max-age=3600, s-maxage=3600');
     const svg = await res.text();
     expect(svg).toContain('role="img"');
-    expect(svg).toContain('aria-label="Deploylens · agent-ready · AI 92 · Security 97"');
+    expect(svg).toContain('aria-label="Shipbadge · agent-ready · AI 92 · Security 97"');
   });
 
   test('an invalid, tampered or expired token gets the neutral grey SVG, never an error', async ({
@@ -90,7 +90,7 @@ test.describe('badge routes', () => {
       expect(res.status()).toBe(200);
       expect(res.headers()['content-type']).toMatch(/^image\/svg\+xml/);
       expect(res.headers()['cache-control']).toBe('public, max-age=300, s-maxage=300');
-      expect(await res.text()).toContain('aria-label="Deploylens · scan your site"');
+      expect(await res.text()).toContain('aria-label="Shipbadge · scan your site"');
     }
   });
 
@@ -101,7 +101,7 @@ test.describe('badge routes', () => {
     const res = await page.goto(`/badge/${token}`);
     expect(res?.status()).toBe(200);
     expect(res?.headers()['x-robots-tag']).toMatch(/noindex/);
-    await expect(page.getByRole('heading', { name: 'Deploylens agent-ready badge' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Shipbadge agent-ready badge' })).toBeVisible();
     await expect(page.getByText('my-app.dev', { exact: true })).toBeVisible();
     await expect(page.getByText('97 / 100')).toBeVisible();
     await expect(page.getByText('92 / 100')).toBeVisible();

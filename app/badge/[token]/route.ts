@@ -67,23 +67,23 @@ const CTA = `<p><a class="cta" href="/scan">Scan your own site</a></p>`;
 function verificationPage(token: string, verdict: BadgeVerdict): Response {
   if (!verdict.ok) {
     return page(
-      `<h1>Badge not valid</h1><p>This Deploylens badge is invalid or has expired. Badges last 30 days and are re-issued by a new scan.</p>${CTA}`,
-      'Deploylens badge',
+      `<h1>Badge not valid</h1><p>This Shipbadge badge is invalid or has expired. Badges last 30 days and are re-issued by a new scan.</p>${CTA}`,
+      'Shipbadge badge',
     );
   }
   const { h, a, s, exp } = verdict.claims;
   const until = new Date(exp * 1000).toISOString().slice(0, 10);
-  const img = `<img src="/badge/${escapeXml(token)}.svg" alt="Deploylens agent-ready badge: AI ${a}, Security ${s}" width="${badgeWidth({ ai: a, security: s })}" height="${BADGE_HEIGHT}"/>`;
+  const img = `<img src="/badge/${escapeXml(token)}.svg" alt="Shipbadge agent-ready badge: AI ${a}, Security ${s}" width="${badgeWidth({ ai: a, security: s })}" height="${BADGE_HEIGHT}"/>`;
   return page(
-    `<h1>Deploylens agent-ready badge</h1>` +
-      `<p>This site passed a Deploylens scan with both scores at 80 or above.</p>` +
+    `<h1>Shipbadge agent-ready badge</h1>` +
+      `<p>This site passed a Shipbadge scan with both scores at 80 or above.</p>` +
       `<p>${img}</p>` +
       `<dl><dt>Site</dt><dd>${escapeXml(h)}</dd>` +
       `<dt>AI-ready score</dt><dd>${a} / 100</dd>` +
       `<dt>Security score</dt><dd>${s} / 100</dd>` +
       `<dt>Valid until</dt><dd>${until}</dd></dl>` +
       `<p>Scores come from a passive scan and are not a guarantee of security.</p>${CTA}`,
-    `Deploylens badge for ${h}`,
+    `Shipbadge badge for ${h}`,
   );
 }
 

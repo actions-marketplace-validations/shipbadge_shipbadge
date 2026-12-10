@@ -7,7 +7,7 @@ test.describe('404 page', () => {
     const response = await page.goto('/this-page-does-not-exist');
     expect(response?.status()).toBe(404);
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
-    await expect(page.getByRole('banner')).toContainText('Deploylens');
+    await expect(page.getByRole('banner')).toContainText('Shipbadge');
     await expect(page.getByRole('contentinfo')).toBeVisible();
     const robots = await page
       .locator('meta[name="robots"]')

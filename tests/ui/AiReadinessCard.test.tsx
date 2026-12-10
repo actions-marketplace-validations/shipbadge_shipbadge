@@ -81,7 +81,7 @@ describe('AiReadinessCard', () => {
 
     const box = screen.getByTestId('ai-badge');
     const img = within(box).getByRole('img', {
-      name: 'Deploylens · agent-ready · AI 92 · Security 97',
+      name: 'Shipbadge · agent-ready · AI 92 · Security 97',
     });
     expect(img).toHaveAttribute('src', `/badge/${TOKEN}.svg`);
 
@@ -89,7 +89,7 @@ describe('AiReadinessCard', () => {
     expect(snippet).toBe(badgeEmbedSnippet(TOKEN, { ai: 92, security: 97 }));
     expect(snippet).toMatch(
       new RegExp(
-        `^<a href="${SITE_URL}/badge/${TOKEN}"><img src="${SITE_URL}/badge/${TOKEN}\\.svg" alt="Deploylens agent-ready badge" width="\\d+" height="22"></a>$`,
+        `^<a href="${SITE_URL}/badge/${TOKEN}"><img src="${SITE_URL}/badge/${TOKEN}\\.svg" alt="Shipbadge agent-ready badge" width="\\d+" height="22"></a>$`,
       ),
     );
     fireEvent.click(within(box).getByRole('button', { name: /Copy badge embed/ }));

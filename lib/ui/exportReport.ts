@@ -13,9 +13,9 @@ export function reportHost(report: ScanReport): string {
   }
 }
 
-/** `deploylens-example.com.md`: letters, digits, dots and dashes only. */
+/** `shipbadge-example.com.md`: letters, digits, dots and dashes only. */
 export function reportFilename(report: ScanReport, ext: 'md' | 'json'): string {
-  return `deploylens-${reportHost(report).replace(/[^a-z0-9.-]/gi, '-')}.${ext}`;
+  return `shipbadge-${reportHost(report).replace(/[^a-z0-9.-]/gi, '-')}.${ext}`;
 }
 
 /** The report object as pretty JSON (the same data the API returned). */
@@ -45,7 +45,7 @@ export function reportToMarkdown(report: ScanReport): string {
   );
 
   const lines: string[] = [
-    `# Deploylens report: ${reportHost(report)}`,
+    `# Shipbadge report: ${reportHost(report)}`,
     '',
     `- Scanned: ${meta.completedAt} (${meta.mode} scan, ${meta.pagesFetched} pages)`,
     `- Security exposure score: **${summary.score}/100** (Grade ${grade})`,

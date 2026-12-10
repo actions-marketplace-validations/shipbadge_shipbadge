@@ -43,7 +43,7 @@ describe('Origin', () => {
 
   it('the site itself (SITE_URL, or the request host) and clients with no Origin work', async () => {
     expect(
-      (await callScan({ url: uniqueSite() }, { headers: { origin: 'https://deploylens.app' } }))
+      (await callScan({ url: uniqueSite() }, { headers: { origin: 'https://shipbadge.com' } }))
         .status,
     ).toBe(200);
     expect(

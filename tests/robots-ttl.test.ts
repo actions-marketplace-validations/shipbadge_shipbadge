@@ -1,4 +1,4 @@
-/** robots.txt cache TTL and DeploylensBot-addressed rules (re-imports the fetcher with a stubbed SSRF guard). */
+/** robots.txt cache TTL and ShipbadgeBot-addressed rules (re-imports the fetcher with a stubbed SSRF guard). */
 import { describe, it, expect, vi } from 'vitest';
 import { SCANNER_USER_AGENT } from '../lib/scanner/identity';
 
@@ -24,7 +24,7 @@ describe('robots.txt cache and product token', () => {
     expect(await isAllowedByRobots(url, SCANNER_USER_AGENT, 1000)).toBe(false);
     expect(await isAllowedByRobots(url, SCANNER_USER_AGENT, 1000)).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    // The scanner sends the DeploylensBot identity.
+    // The scanner sends the ShipbadgeBot identity.
     expect(
       (fetchMock.mock.calls[0][1] as { headers: Record<string, string> }).headers['User-Agent'],
     ).toBe(SCANNER_USER_AGENT);
@@ -38,7 +38,7 @@ describe('robots.txt cache and product token', () => {
     vi.doUnmock('../lib/scanner/ssrf');
   });
 
-  it('robots.txt rules addressed to DeploylensBot apply (case-insensitive)', async () => {
+  it('robots.txt rules addressed to ShipbadgeBot apply (case-insensitive)', async () => {
     vi.resetModules();
     vi.doMock('../lib/scanner/ssrf', () => ({
       SsrfBlockedError: class extends Error {},
@@ -49,7 +49,7 @@ describe('robots.txt cache and product token', () => {
     clearRobotsCache();
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response('User-agent: deploylensbot\nDisallow: /\n', { status: 200 })),
+      vi.fn(async () => new Response('User-agent: shipbadgebot\nDisallow: /\n', { status: 200 })),
     );
     expect(await isAllowedByRobots(new URL('https://bot.test/'), SCANNER_USER_AGENT, 1000)).toBe(
       false,

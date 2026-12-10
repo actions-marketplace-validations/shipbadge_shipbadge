@@ -195,12 +195,12 @@ describe('Export', () => {
     });
   });
 
-  it('Download Markdown saves deploylens-<host>.md with the report and the fix prompt', async () => {
+  it('Download Markdown saves shipbadge-<host>.md with the report and the fix prompt', async () => {
     const r = report();
     render(<ReportActions report={r} />);
     fireEvent.click(screen.getByRole('button', { name: /download markdown/i }));
     expect(saved).toHaveLength(1);
-    expect(saved[0].name).toBe('deploylens-example.com.md');
+    expect(saved[0].name).toBe('shipbadge-example.com.md');
     expect(saved[0].blob.type).toContain('text/markdown');
     const text = await saved[0].blob.text();
     expect(text).toBe(reportToMarkdown(r));
@@ -210,14 +210,14 @@ describe('Export', () => {
     const r = report();
     render(<ReportActions report={r} />);
     fireEvent.click(screen.getByRole('button', { name: /download json/i }));
-    expect(saved[0].name).toBe('deploylens-example.com.json');
+    expect(saved[0].name).toBe('shipbadge-example.com.json');
     expect(JSON.parse(await saved[0].blob.text())).toEqual(JSON.parse(reportToJson(r)));
   });
 
   it('the Markdown has the host, scores, severity-ordered findings with fixes and the combined prompt', () => {
     const r = report();
     const md = reportToMarkdown(r);
-    expect(md).toMatch(/^# Deploylens report: example\.com/);
+    expect(md).toMatch(/^# Shipbadge report: example\.com/);
     expect(md).toContain(`**${r.summary.score}/100**`);
     expect(md).toContain('## Security findings');
     expect(md).toContain('## AI-readiness');
@@ -253,6 +253,6 @@ describe('Export', () => {
   it('file names are safe whatever the host looks like', () => {
     const r = report();
     r.meta.targetUrl = 'https://sub.exa_mple.com:8443/';
-    expect(reportFilename(r, 'md')).toBe('deploylens-sub.exa-mple.com-8443.md');
+    expect(reportFilename(r, 'md')).toBe('shipbadge-sub.exa-mple.com-8443.md');
   });
 });

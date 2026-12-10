@@ -97,7 +97,7 @@ export const SiteFooter: React.FC = () => (
             How scoring works
           </SxLink>
           <SxLink href="/bot" sx={linkSx}>
-            DeploylensBot
+            ShipbadgeBot
           </SxLink>
         </Column>
         <Column title="Community">

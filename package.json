@@ -1,10 +1,10 @@
 {
-  "name": "deploylens",
+  "name": "shipbadge",
   "version": "0.1.0",
   "private": true,
   "license": "Apache-2.0",
   "bin": {
-    "deploylens": "bin/deploylens.mjs"
+    "shipbadge": "bin/shipbadge.mjs"
   },
   "engines": {
     "node": ">=24"

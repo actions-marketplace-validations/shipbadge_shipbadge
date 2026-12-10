@@ -180,10 +180,10 @@ describe('isAllowedByRobots time limit', () => {
     vi.stubGlobal('fetch', fetchMock);
     const t = Date.now();
     expect(
-      await isAllowedByRobots(new URL('https://robots-hang.test/'), 'DeploylensBot/1.0', 100),
+      await isAllowedByRobots(new URL('https://robots-hang.test/'), 'ShipbadgeBot/1.0', 100),
     ).toBe(true);
     expect(Date.now() - t).toBeLessThan(1000);
-    await isAllowedByRobots(new URL('https://robots-hang.test/'), 'DeploylensBot/1.0', 50);
+    await isAllowedByRobots(new URL('https://robots-hang.test/'), 'ShipbadgeBot/1.0', 50);
     expect(fetchMock).toHaveBeenCalledTimes(2); // a timeout is not a definitive answer
   });
 
@@ -197,7 +197,7 @@ describe('isAllowedByRobots time limit', () => {
         : new Response('User-agent: *\nDisallow: /admin\n', { status: 200 }),
     );
     vi.stubGlobal('fetch', fetchMock);
-    const ua = 'DeploylensBot/1.0';
+    const ua = 'ShipbadgeBot/1.0';
     expect(await isAllowedByRobots(new URL('http://robots-redirect.test/admin/x'), ua, 1000)).toBe(
       false,
     );
@@ -215,7 +215,7 @@ describe('isAllowedByRobots download cap', () => {
     );
     const allowed = await isAllowedByRobots(
       new URL('https://robots-big.test/page'),
-      'DeploylensBot/1.0',
+      'ShipbadgeBot/1.0',
       5000,
     );
     expect(allowed).toBe(true);
@@ -229,7 +229,7 @@ describe('isAllowedByRobots download cap', () => {
       'fetch',
       vi.fn(async () => new Response(body, { status: 200 })),
     );
-    const ua = 'DeploylensBot/1.0';
+    const ua = 'ShipbadgeBot/1.0';
     expect(await isAllowedByRobots(new URL('https://robots-rules.test/private/x'), ua, 5000)).toBe(
       false,
     );
@@ -245,7 +245,7 @@ describe('isAllowedByRobots download cap', () => {
       vi.fn(async () => new Response(body, { status: 200 })),
     );
     expect(
-      await isAllowedByRobots(new URL('https://robots-late.test/'), 'DeploylensBot/1.0', 5000),
+      await isAllowedByRobots(new URL('https://robots-late.test/'), 'ShipbadgeBot/1.0', 5000),
     ).toBe(true);
   });
 
@@ -256,7 +256,7 @@ describe('isAllowedByRobots download cap', () => {
       vi.fn(async () => new Response(stream, { status: 404 })),
     );
     expect(
-      await isAllowedByRobots(new URL('https://robots-404.test/'), 'DeploylensBot/1.0', 5000),
+      await isAllowedByRobots(new URL('https://robots-404.test/'), 'ShipbadgeBot/1.0', 5000),
     ).toBe(true);
     expect(state.cancelled).toBe(true);
   });
@@ -269,7 +269,7 @@ describe('isAllowedByRobots download cap', () => {
       }),
     );
     expect(
-      await isAllowedByRobots(new URL('https://robots-err.test/'), 'DeploylensBot/1.0', 5000),
+      await isAllowedByRobots(new URL('https://robots-err.test/'), 'ShipbadgeBot/1.0', 5000),
     ).toBe(true);
   });
 });

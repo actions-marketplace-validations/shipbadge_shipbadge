@@ -90,7 +90,7 @@ describe('lifecycle', () => {
     expect(r.body.id).toBe(1);
     expect(r.body.result.protocolVersion).toBe('2025-06-18');
     expect(r.body.result.serverInfo).toMatchObject({
-      name: 'deploylens',
+      name: 'shipbadge',
       version: expect.any(String),
     });
     expect(r.body.result.capabilities.tools).toBeDefined();
@@ -307,7 +307,7 @@ describe('cross-site and content-type guard', () => {
   });
 
   it("the site origin, and the request's own forwarded host, are accepted", async () => {
-    expect((await rpc(ping, { headers: { origin: 'https://deploylens.app' } })).status).toBe(200);
+    expect((await rpc(ping, { headers: { origin: 'https://shipbadge.com' } })).status).toBe(200);
     const own = await rpc(ping, {
       headers: {
         origin: 'https://preview-x.example.app',
@@ -399,7 +399,7 @@ describe('protocol revision 2026-07-28', () => {
     expect(res.capabilities.tools).toBeDefined();
     expect(res.ttlMs).toBeGreaterThan(0);
     expect(res.cacheScope).toBe('public');
-    expect(res._meta['io.modelcontextprotocol/serverInfo']).toMatchObject({ name: 'deploylens' });
+    expect(res._meta['io.modelcontextprotocol/serverInfo']).toMatchObject({ name: 'shipbadge' });
   });
 
   it('server/discover also answers a request with no envelope (a plain probe)', async () => {

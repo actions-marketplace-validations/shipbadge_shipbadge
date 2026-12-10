@@ -64,7 +64,7 @@ describe('MCP client handshake', () => {
   it('the 1.x SDK client (2025 revisions): initialize, tools/list, explain_check', async () => {
     const client = new Client({ name: 'interop-test', version: '1.0.0' });
     await client.connect(new StreamableHTTPClientTransport(url));
-    expect(client.getServerVersion()?.name).toBe('deploylens');
+    expect(client.getServerVersion()?.name).toBe('shipbadge');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(['explain_check', 'scan_site']);
     const res = await client.callTool({ name: 'explain_check', arguments: { check: 'tls.pq' } });
@@ -123,7 +123,7 @@ describe('Server Card and catalog', () => {
     expect(card.name).toMatch(/^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/);
     expect(card).toMatchObject({
       $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
-      remotes: [{ type: 'streamable-http', url: 'https://deploylens.app/api/mcp' }],
+      remotes: [{ type: 'streamable-http', url: 'https://shipbadge.com/api/mcp' }],
     });
     expect(card.remotes[0].supportedProtocolVersions).toContain('2026-07-28');
     expect(card.tools).toBeUndefined();
@@ -136,7 +136,7 @@ describe('Server Card and catalog', () => {
   it('the AI catalog links the card by its media type', () => {
     expect(catalog.entries[0]).toMatchObject({
       type: 'application/mcp-server-card+json',
-      url: 'https://deploylens.app/api/mcp/server-card',
+      url: 'https://shipbadge.com/api/mcp/server-card',
     });
     expect(catalog.entries[0].identifier).toMatch(/^urn:air:/);
   });
@@ -153,6 +153,6 @@ describe('/.well-known/mcp.json', () => {
     expect(manifest.authentication.required).toBe(false);
     expect(manifest.rate_limited).toBe(true);
     expect(manifest.transport).toBe('streamable-http');
-    expect(manifest.endpoint).toBe('https://deploylens.app/api/mcp');
+    expect(manifest.endpoint).toBe('https://shipbadge.com/api/mcp');
   });
 });

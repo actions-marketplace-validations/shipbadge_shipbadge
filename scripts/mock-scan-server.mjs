@@ -1,4 +1,4 @@
-// A tiny local stand-in for the Deploylens API, used by the action self-test (no live scans).
+// A tiny local stand-in for the Shipbadge API, used by the action self-test (no live scans).
 // Usage: node scripts/mock-scan-server.mjs <port> <ok|findings|ratelimit>
 import http from 'node:http';
 

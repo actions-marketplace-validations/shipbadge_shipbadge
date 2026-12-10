@@ -38,7 +38,7 @@ export default function NotFound() {
         Page not found
       </Box>
       <Box component="p" sx={{ color: SH.muted, fontSize: '17px', maxWidth: '52ch', mt: '14px' }}>
-        That address does not lead anywhere on Deploylens. The page may have moved, or the link may
+        That address does not lead anywhere on Shipbadge. The page may have moved, or the link may
         have a typo.
       </Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '12px', mt: '28px' }}>

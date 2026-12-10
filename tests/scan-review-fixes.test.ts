@@ -83,7 +83,7 @@ describe('scanner env', () => {
 });
 
 describe('Supabase deep check', () => {
-  it('sends the DeploylensBot user agent', async () => {
+  it('sends the ShipbadgeBot user agent', async () => {
     const fetchImpl = vi.fn(
       async () => new Response('[]', { status: 200 }),
     ) as unknown as typeof fetch;

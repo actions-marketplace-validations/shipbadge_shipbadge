@@ -110,8 +110,8 @@ describe('free scan quota accounting', () => {
 });
 
 describe('scanner identity and robots.txt cache', () => {
-  it('has one shared DeploylensBot user agent', () => {
-    expect(SCANNER_USER_AGENT).toBe('DeploylensBot/1.0 (+https://deploylens.app/bot)');
+  it('has one shared ShipbadgeBot user agent', () => {
+    expect(SCANNER_USER_AGENT).toBe('ShipbadgeBot/1.0 (+https://shipbadge.com/bot)');
   });
 });
 

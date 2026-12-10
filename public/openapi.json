@@ -1,10 +1,10 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Deploylens API",
+    "title": "Shipbadge API",
     "version": "0.1.0",
     "summary": "Free passive exposure scan for AI-built apps.",
-    "description": "Deploylens passively checks a public website for exposed secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS. Free, no account, no API key. Scans are read-only (GET only), read robots.txt first and stop if the page is disallowed. Only scan sites you own or are authorized to test. Each report also carries an AI-readiness (\"agent exposure\") score and, for a home page that scores 80 or above on both AI-readiness and security with no critical or high finding, a free signed badge. Every check, the scoring formulas and the badge rules are documented at https://deploylens.app/methodology.",
+    "description": "Shipbadge passively checks a public website for exposed secrets, open .env files, weak security headers, health-page leaks and post-quantum TLS. Free, no account, no API key. Scans are read-only (GET only), read robots.txt first and stop if the page is disallowed. Only scan sites you own or are authorized to test. Each report also carries an AI-readiness (\"agent exposure\") score and, for a home page that scores 80 or above on both AI-readiness and security with no critical or high finding, a free signed badge. Every check, the scoring formulas and the badge rules are documented at https://shipbadge.com/methodology.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -12,7 +12,7 @@
   },
   "servers": [
     {
-      "url": "https://deploylens.app"
+      "url": "https://shipbadge.com"
     }
   ],
   "security": [],
@@ -257,7 +257,7 @@
       "post": {
         "operationId": "mcp",
         "summary": "Remote MCP server (JSON-RPC 2.0, Streamable HTTP, stateless)",
-        "description": "Model Context Protocol endpoint for AI agents. Send a JSON-RPC 2.0 message (initialize, ping, tools/list, tools/call). Tools: `scan_site` (same free quick scan, quota and cache as POST /api/scan) and `explain_check` (a methodology entry, no scan). No authentication; rate limited per IP like the scan. Revisions 2026-07-28 (server/discover, per-request _meta) and 2025-11-25 and earlier (initialize). One message per request: JSON-RPC batches are refused. A cross-site Origin gets 403 and a Content-Type other than application/json gets 415. Setup and client configs: https://deploylens.app/llms-full.txt (section \"MCP server\"). Manifest: https://deploylens.app/.well-known/mcp.json.",
+        "description": "Model Context Protocol endpoint for AI agents. Send a JSON-RPC 2.0 message (initialize, ping, tools/list, tools/call). Tools: `scan_site` (same free quick scan, quota and cache as POST /api/scan) and `explain_check` (a methodology entry, no scan). No authentication; rate limited per IP like the scan. Revisions 2026-07-28 (server/discover, per-request _meta) and 2025-11-25 and earlier (initialize). One message per request: JSON-RPC batches are refused. A cross-site Origin gets 403 and a Content-Type other than application/json gets 415. Setup and client configs: https://shipbadge.com/llms-full.txt (section \"MCP server\"). Manifest: https://shipbadge.com/.well-known/mcp.json.",
         "security": [],
         "x-rate-limit": {
           "scansPerDayPerIp": 3,
@@ -353,7 +353,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Always 200: the badge SVG for a valid token, or a neutral grey 'Deploylens · scan your site' SVG for an invalid or expired one.",
+            "description": "Always 200: the badge SVG for a valid token, or a neutral grey 'Shipbadge · scan your site' SVG for an invalid or expired one.",
             "content": {
               "image/svg+xml": {
                 "schema": {
@@ -972,7 +972,7 @@
           },
           "path": {
             "type": "string",
-            "description": "Site-relative page path, https://deploylens.app{path}."
+            "description": "Site-relative page path, https://shipbadge.com{path}."
           },
           "expiresAt": {
             "type": "string",

@@ -7,7 +7,7 @@ export const SCAN_ENDPOINT = '/api/scan';
 export const SHARE_ENDPOINT = '/api/share';
 
 /** sessionStorage key of the one-shot landing-page handoff. */
-export const SCAN_HANDOFF_KEY = 'deploylens:scan-handoff';
+export const SCAN_HANDOFF_KEY = 'shipbadge:scan-handoff';
 
 /** Shown for input that is not a website address (client-side check, INVALID_URL, other 400s). */
 export const INVALID_URL_MESSAGE =
@@ -23,7 +23,7 @@ export const SCAN_ERROR_MESSAGES = {
   rateLimitBurst: 'Too many requests. Wait a few seconds and try again.',
   busy: 'The scanner is busy right now. Please try again in a little while.',
   tooLarge: 'That request was too large. Enter just the website address.',
-  denylisted: 'This site has asked not to be scanned, so Deploylens will not scan it.',
+  denylisted: 'This site has asked not to be scanned, so Shipbadge will not scan it.',
   network: 'Could not reach the scanner. Check your connection or try again later.',
   backendUnavailable:
     'The scanner is temporarily unavailable. Try again in a few minutes, or view a sample report.',

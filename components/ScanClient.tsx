@@ -262,7 +262,7 @@ export const ScanClient: React.FC = () => {
       >
         <Box sx={{ ...wrapSx, maxWidth: 900 }}>
           <Box sx={{ textAlign: 'center' }}>
-            <Box sx={eyebrowSx}>Deploylens scanner</Box>
+            <Box sx={eyebrowSx}>Shipbadge scanner</Box>
             <Box
               component="h1"
               id="dl-scan-heading"

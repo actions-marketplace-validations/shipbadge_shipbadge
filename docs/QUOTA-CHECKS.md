@@ -1,6 +1,6 @@
 # Quota checks on the preview (M3)
 
-Live checks of the Postgres quota against the `deploylens` preview environment, 2026-12-09. The
+Live checks of the Postgres quota against the `shipbadge` preview environment, 2026-12-09. The
 preview URL, the backend URL and every secret are written as placeholders. Each check also has an
 automated test (named in the last column); the SQL itself runs in `tests/migration.sql.test.ts`
 on an in-process Postgres (PGlite) with the real migration file.

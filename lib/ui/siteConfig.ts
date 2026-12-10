@@ -15,9 +15,9 @@ export const sectionHref = (id: string) => `/#${id}`;
 export const SCAN_FORM_NOTE = 'Free quick scan · read-only';
 
 export const BRAND = {
-  name: 'Deploylens',
+  name: 'Shipbadge',
   tagline: 'Free exposure scan for AI-built apps',
-  domain: 'deploylens.app',
+  domain: 'shipbadge.com',
 } as const;
 
 export interface SiteLink {

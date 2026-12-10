@@ -179,7 +179,7 @@ function mint(
 }
 
 const ca = (kind: KeyKind, cn: string, issuer?: Signer) =>
-  mint(kind, { O: 'Deploylens Test', CN: cn }, issuer);
+  mint(kind, { O: 'Shipbadge Test', CN: cn }, issuer);
 const leafOf = (issuer: Signer, kind: KeyKind = 'ec-p256') =>
   mint(kind, { CN: 'chain.test' }, issuer, keyPair(kind), 'leaf');
 const x = (...certs: TestCert[]) => certs.map((c) => c.x509);
@@ -680,7 +680,7 @@ describe('caChainFromServed (real certificates, injected trust store)', () => {
       keyType: 'EC',
       keyBits: 256,
       signatureAlgorithm: 'ecdsa-with-SHA384',
-      issuer: 'Test Root P384 (Deploylens Test)',
+      issuer: 'Test Root P384 (Shipbadge Test)',
       selfSigned: false,
     });
     expect(chain.certs[1].selfSigned).toBe(true);
@@ -770,14 +770,9 @@ describe('caChainFromServed (real certificates, injected trust store)', () => {
   describe('cross-signed roots', () => {
     // "New Root" (RSA) is a trusted root, also cross-signed by "Old Root" (P-256) for older clients.
     const newKeys = keyPair('rsa-2048');
-    const newRoot = mint('rsa-2048', { O: 'Deploylens Test', CN: 'New Root' }, undefined, newKeys);
+    const newRoot = mint('rsa-2048', { O: 'Shipbadge Test', CN: 'New Root' }, undefined, newKeys);
     const oldRoot = ca('ec-p256', 'Old Root P256');
-    const crossSigned = mint(
-      'rsa-2048',
-      { O: 'Deploylens Test', CN: 'New Root' },
-      oldRoot,
-      newKeys,
-    );
+    const crossSigned = mint('rsa-2048', { O: 'Shipbadge Test', CN: 'New Root' }, oldRoot, newKeys);
     const int = ca('rsa-2048', 'Int RSA', newRoot);
     const served = x(leafOf(int), int, crossSigned);
 

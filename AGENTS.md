@@ -1,4 +1,4 @@
-# Agent instructions for Deploylens
+# Agent instructions for Shipbadge
 
 ## Amplify work: load the `aws-amplify` skill
 

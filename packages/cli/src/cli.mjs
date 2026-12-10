@@ -1,15 +1,15 @@
-// Deploylens CLI: scan a public site through the free API and print the result.
+// Shipbadge CLI: scan a public site through the free API and print the result.
 // Zero dependencies, Node 18 or newer. Exit codes: 0 ok, 1 finding at or above --fail-on,
 // 2 usage or network or API error, 3 rate limited or scanner busy, 4 unexpected internal error.
 import { appendFileSync } from 'node:fs';
 
 export const VERSION = '0.1.0';
-export const DEFAULT_API = 'https://deploylens.app';
+export const DEFAULT_API = 'https://shipbadge.com';
 export const LEVELS = ['critical', 'high', 'medium', 'low'];
 const RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 const REQUEST_TIMEOUT_MS = 70_000;
 
-export const USAGE = `Usage: deploylens <url> [options]
+export const USAGE = `Usage: shipbadge <url> [options]
 
 Run a free passive exposure scan of a public site (one you own or may test).
 
@@ -136,7 +136,7 @@ export function formatText(body, apiBase) {
   const s = r.summary;
   const out = [];
   out.push(
-    `Deploylens scan of ${clean(r.meta?.scannedUrl ?? r.meta?.targetUrl)}${body.cached ? ' (cached result)' : ''}`,
+    `Shipbadge scan of ${clean(r.meta?.scannedUrl ?? r.meta?.targetUrl)}${body.cached ? ' (cached result)' : ''}`,
   );
   out.push(`  Security score: ${Number(s.score)}/100`);
   if (typeof r.aiReadiness?.score === 'number')
@@ -170,7 +170,7 @@ export const cell = (t) =>
 export function formatMarkdown(body, apiBase) {
   const r = body.report;
   const s = r.summary;
-  const out = [`### Deploylens scan: ${cell(r.meta?.scannedUrl ?? r.meta?.targetUrl)}`, ''];
+  const out = [`### Shipbadge scan: ${cell(r.meta?.scannedUrl ?? r.meta?.targetUrl)}`, ''];
   out.push('| Security score | AI-ready score | Critical | High | Medium | Low |');
   out.push('| --- | --- | --- | --- | --- | --- |');
   out.push(
@@ -192,7 +192,7 @@ export function formatMarkdown(body, apiBase) {
 async function requestScan(fetchFn, api, url) {
   const res = await fetchFn(scanEndpoint(api).href, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'user-agent': `deploylens-cli/${VERSION}` },
+    headers: { 'content-type': 'application/json', 'user-agent': `shipbadge-cli/${VERSION}` },
     body: JSON.stringify({ url }),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
@@ -233,7 +233,7 @@ export async function main(argv, io = {}) {
     return await run(argv, io);
   } catch (error) {
     stderr(
-      `deploylens: unexpected error (${clean(error instanceof Error ? error.message : error)})`,
+      `shipbadge: unexpected error (${clean(error instanceof Error ? error.message : error)})`,
     );
     return 4;
   }
@@ -248,7 +248,7 @@ async function run(argv, io) {
   const major = Number((io.nodeVersion ?? process.versions.node).split('.')[0]);
   if (!(major >= MIN_NODE_MAJOR) || typeof fetchFn !== 'function') {
     stderr(
-      `deploylens: Node ${MIN_NODE_MAJOR} or newer is required (this is Node ${io.nodeVersion ?? process.versions.node}).`,
+      `shipbadge: Node ${MIN_NODE_MAJOR} or newer is required (this is Node ${io.nodeVersion ?? process.versions.node}).`,
     );
     return 2;
   }
@@ -258,7 +258,7 @@ async function run(argv, io) {
     opts = parseArgs(argv);
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    stderr(`deploylens: ${error.message}\n\n${USAGE}`);
+    stderr(`shipbadge: ${error.message}\n\n${USAGE}`);
     return 2;
   }
   if (opts.help) {
@@ -275,7 +275,7 @@ async function run(argv, io) {
     result = await requestScan(fetchFn, opts.api, opts.url);
   } catch (error) {
     stderr(
-      `deploylens: could not reach ${new URL(opts.api).origin} (${clean(error instanceof Error ? error.message : 'network error')})`,
+      `shipbadge: could not reach ${new URL(opts.api).origin} (${clean(error instanceof Error ? error.message : 'network error')})`,
     );
     return 2;
   }
@@ -286,16 +286,16 @@ async function run(argv, io) {
     const burst = body?.code === 'RATE_LIMITED_BURST';
     stderr(
       busy
-        ? `deploylens: the scanner is busy right now${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. This is not a finding; try again shortly.`
+        ? `shipbadge: the scanner is busy right now${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. This is not a finding; try again shortly.`
         : burst
-          ? 'deploylens: too many requests in a short time. Wait a few seconds and try again.'
-          : `deploylens: rate limited. The free scan limit is per IP address (a few scans per day)${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. CI runners often share an address, so a limit hit there is not always your own usage.`,
+          ? 'shipbadge: too many requests in a short time. Wait a few seconds and try again.'
+          : `shipbadge: rate limited. The free scan limit is per IP address (a few scans per day)${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. CI runners often share an address, so a limit hit there is not always your own usage.`,
     );
     return 3;
   }
   if (status !== 200 || !body?.success || !body.report) {
     stderr(
-      `deploylens: ${clean(body?.error ?? `the API answered HTTP ${status}`)}${body?.code ? ` (${clean(body.code)})` : ''}`,
+      `shipbadge: ${clean(body?.error ?? `the API answered HTTP ${status}`)}${body?.code ? ` (${clean(body.code)})` : ''}`,
     );
     return 2;
   }
@@ -304,7 +304,7 @@ async function run(argv, io) {
   stdout(opts.json ? JSON.stringify(body, null, 2) : formatText(body, opts.api));
   if (opts.failOn !== 'none' && fails.length) {
     stderr(
-      `deploylens: ${fails.length} finding${fails.length === 1 ? '' : 's'} at or above "${opts.failOn}"`,
+      `shipbadge: ${fails.length} finding${fails.length === 1 ? '' : 's'} at or above "${opts.failOn}"`,
     );
   }
 
@@ -313,7 +313,7 @@ async function run(argv, io) {
       writeGithub(body, env, opts.api);
     } catch (error) {
       stderr(
-        `deploylens: could not write the GitHub summary (${clean(error instanceof Error ? error.message : 'error')})`,
+        `shipbadge: could not write the GitHub summary (${clean(error instanceof Error ? error.message : 'error')})`,
       );
     }
   }

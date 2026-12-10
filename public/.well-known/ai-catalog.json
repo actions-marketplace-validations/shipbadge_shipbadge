@@ -2,9 +2,9 @@
   "specVersion": "1.0",
   "entries": [
     {
-      "identifier": "urn:air:deploylens.app:mcp:scanner",
+      "identifier": "urn:air:shipbadge.com:mcp:scanner",
       "type": "application/mcp-server-card+json",
-      "url": "https://deploylens.app/api/mcp/server-card"
+      "url": "https://shipbadge.com/api/mcp/server-card"
     }
   ]
 }

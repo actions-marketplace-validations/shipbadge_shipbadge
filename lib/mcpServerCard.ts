@@ -12,13 +12,13 @@ export const SERVER_CARD_URL = `${SITE_URL}/api/mcp/server-card`;
 export function serverCard() {
   return {
     $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
-    name: 'app.deploylens/scanner',
-    title: 'Deploylens',
+    name: 'app.shipbadge/scanner',
+    title: 'Shipbadge',
     version: MCP_SERVER_VERSION,
     description:
       'Free passive exposure scan for public sites, built for AI coding agents. No account or key; rate limited per IP address.',
     websiteUrl: SITE_URL,
-    repository: { url: 'https://github.com/deploylens/deploylens', source: 'github' },
+    repository: { url: 'https://github.com/shipbadge/shipbadge', source: 'github' },
     remotes: [
       {
         type: 'streamable-http',
