@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box } from '@mui/material';
+import { X_HANDLE, X_URL } from '@/lib/site';
 import { SxLink } from '@/components/SxLink';
 import {
   BRAND,
@@ -113,6 +114,16 @@ export const SiteFooter: React.FC = () => (
               {l.label}
             </Box>
           ))}
+          <Box
+            component="a"
+            href={X_URL}
+            target="_blank"
+            rel="me noopener"
+            aria-label={`Shipbadge on X (${X_HANDLE})`}
+            sx={linkSx}
+          >
+            X ({X_HANDLE})
+          </Box>
         </Column>
         <Column title="Legal">
           <InternalLinks links={LEGAL_LINKS} />
