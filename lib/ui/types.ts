@@ -116,10 +116,20 @@ export interface ScanSuccessResponse {
   report: ScanReport;
   /** Present only when the site earned the badge (AI-ready and security both at least 80). */
   badge?: BadgeInfo;
+  /** Signed handle for POST /api/share; present only when sharing is on and the report is cached. */
+  shareToken?: string;
   /** True when the report was served from the short result cache (no scan was spent). */
   cached?: boolean;
   /** ISO time the cached report was produced. */
   cachedAt?: string;
+}
+
+export interface ShareCreatedResponse {
+  success: true;
+  id: string;
+  /** Site-relative path of the public page, e.g. /r/<id>. */
+  path: string;
+  expiresAt: string;
 }
 
 export interface ScanErrorResponse {

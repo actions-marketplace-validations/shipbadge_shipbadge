@@ -22,6 +22,11 @@ export function GET() {
           dailyScansPerIp: dailyScans,
         },
       },
+      share: {
+        endpoint: 'POST /api/share',
+        optIn: 'a report is public only after this call; links expire after 30 days',
+        page: `${SITE_URL}/r/{id}`,
+      },
       safety: {
         ssrfProtection: true,
         robotsRespect: true,

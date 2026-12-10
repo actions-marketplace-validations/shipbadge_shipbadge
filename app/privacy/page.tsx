@@ -7,7 +7,7 @@ import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 const PAGE = {
   title: 'Privacy Policy',
   description:
-    'What Deploylens stores when you run a scan: a keyed hash of your IP address with the scanned hostname for 14 days, and cached reports with redacted secrets. No accounts, no payment data.',
+    'What Deploylens stores when you run a scan: a keyed hash of your IP address with the scanned hostname for 14 days, cached reports with redacted secrets, and a public report only if you create a share link. No accounts, no payment data.',
   path: '/privacy',
 };
 
@@ -52,6 +52,15 @@ export default function PrivacyPage() {
         triggering a new scan. Cached reports are stored for up to 2 days and then purged. Reports
         contain only redacted previews of any secrets found, never the full values. We never store
         plaintext secrets found on a scanned site.
+      </P>
+
+      <H2>Shared report links</H2>
+      <P>
+        Shared report links are created only when you click Share; they&apos;re public to anyone
+        with the link and expire after 30 days. Until you click, nothing is made public. A shared
+        report is the same redacted report you saw (no secret values and no internal scan id). It is
+        stored with its random link id and deleted when the link expires. A keyed hash of your IP
+        address is counted per day, only to limit how many links one client can create.
       </P>
 
       <H2>Application and hosting logs</H2>

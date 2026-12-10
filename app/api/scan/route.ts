@@ -15,6 +15,7 @@ import { allowBurst } from '../../../lib/server/burst';
 import { DbUnavailableError, getScanDb, type FinishArgs } from '../../../lib/server/db';
 import { logScanRequest, targetHostname } from '../../../lib/server/scanTrail';
 import { mintBadgeToken } from '../../../lib/server/badge';
+import { mintShareToken } from '../../../lib/server/shareToken';
 import { cacheTtlSecFor, scanCacheKey } from '../../../lib/exampleTargets';
 import { badgeBlockers, type BadgeReportLike } from '../../../lib/badge/eligibility';
 
@@ -179,6 +180,19 @@ function badgeFor(report: unknown): { token: string; expiresAt: string } | undef
   }
 }
 
+/**
+ * A signed share token for the cached report of this site, when the scan is cacheable and
+ * SHARE_HMAC_KEY is set; undefined otherwise. Never throws: sharing must not affect a scan.
+ */
+function shareTokenFor(cacheKey: string | null): string | undefined {
+  if (!cacheKey) return undefined;
+  try {
+    return mintShareToken(cacheKey) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function handle(
   request: Request,
   timing: Timing,
@@ -299,10 +313,11 @@ async function handle(
             cached: true,
             cachedAt: begin.cachedAt,
             badge: badgeFor(canonicalReport(begin.report, target)),
+            shareToken: shareTokenFor(cacheKey),
           }),
         };
       case 'allowed':
-        return await scanTarget(url, begin.scanId as string, cacheable, env, timing);
+        return await scanTarget(url, begin.scanId as string, cacheKey, env, timing);
     }
   } finally {
     inFlight -= 1;
@@ -331,10 +346,11 @@ async function finishSafe(
 async function scanTarget(
   url: string,
   scanId: string,
-  cacheable: boolean,
+  cacheKey: string | null,
   env: ReturnType<typeof getScannerEnv>,
   timing: Timing,
 ): Promise<Outcome> {
+  const cacheable = cacheKey !== null;
   const none = { score: null, aiScore: null, report: null } as const;
 
   // Validate the target (DNS included). Rejected before any fetch: the scan is refunded.
@@ -375,7 +391,12 @@ async function scanTarget(
     return {
       status: 200,
       code: 'OK',
-      response: Response.json({ success: true, report, badge: badgeFor(report) }),
+      response: Response.json({
+        success: true,
+        report,
+        badge: badgeFor(report),
+        shareToken: shareTokenFor(cacheKey),
+      }),
     };
   } catch (error) {
     // DNS_NOT_FOUND / SSRF_BLOCKED (a redirect to a private address, or robots.txt) first. The

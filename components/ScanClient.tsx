@@ -159,6 +159,7 @@ export const ScanClient: React.FC = () => {
   const [mock, setMock] = useState(false);
   const [cachedAgo, setCachedAgo] = useState<string | null>(null);
   const [badge, setBadge] = useState<BadgeInfo | null>(null);
+  const [shareToken, setShareToken] = useState<string | null>(null);
   const [uiError, setUiError] = useState<ScanUiError | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   // Set when a scan or sample load produces a result, so the initial ?demo=1 render is left alone.
@@ -170,6 +171,7 @@ export const ScanClient: React.FC = () => {
     setMock(true);
     setCachedAgo(null);
     setBadge(null);
+    setShareToken(null);
     setUiError(null);
     revealResult.current = true;
     preloadReportChunks();
@@ -182,6 +184,7 @@ export const ScanClient: React.FC = () => {
     setReport(null);
     setCachedAgo(null);
     setBadge(null);
+    setShareToken(null);
     setPhase('scanning');
     preloadReportChunks();
     const result = await runFreeQuickScan(target);
@@ -189,6 +192,7 @@ export const ScanClient: React.FC = () => {
       setReport(result.report);
       setMock(false);
       setBadge(result.badge ?? null);
+      setShareToken(result.shareToken ?? null);
       setCachedAgo(result.cached ? formatCachedAgo(result.cachedAt, Date.now()) : null);
       revealResult.current = true;
       setPhase('done');
@@ -372,7 +376,13 @@ export const ScanClient: React.FC = () => {
 
           {phase === 'done' && report && (
             <Box ref={resultRef} sx={{ mt: '32px' }}>
-              <ReportView report={report} mock={mock} cachedAgo={cachedAgo} badge={badge} />
+              <ReportView
+                report={report}
+                mock={mock}
+                cachedAgo={cachedAgo}
+                badge={badge}
+                shareToken={shareToken}
+              />
             </Box>
           )}
         </Box>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PAGES, badgeBody, json, mockScan, okBody } from './helpers';
+import { PAGES, badgeBody, json, mockScan, okBody, shareableBody } from './helpers';
 
 const WIDTHS = [320, 390];
 
@@ -97,6 +97,39 @@ test.describe('mobile tap targets and text size', () => {
         clientWidth: document.documentElement.clientWidth,
       }));
       expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    });
+
+    test(`share panel, shared report page and its 404 at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await mockScan(page, (route) => json(route, 200, shareableBody('https://my-app.dev/')));
+      await page.route('**/api/share', (route) =>
+        json(route, 201, {
+          success: true,
+          id: 'AbCdEfGhIjKlMnOpQrStUv',
+          path: '/r/AbCdEfGhIjKlMnOpQrStUv',
+          expiresAt: '2027-01-08T12:00:00.000Z',
+        }),
+      );
+      await page.goto('/scan');
+      await page.getByLabel('Website URL to scan').fill('my-app.dev');
+      await page.getByRole('button', { name: /Run free quick scan/ }).click();
+      await page.getByRole('button', { name: /create share link/i }).click();
+      await expect(page.getByTestId('share-panel')).toBeVisible();
+      let result = await audit(page);
+      expect(result.smallTargets, 'interactive elements under 44x44').toEqual([]);
+      expect(result.smallText, 'text under 12px').toEqual([]);
+
+      await page.goto(`/r/${process.env.E2E_SHARE_ID}`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('shared-example.test');
+      result = await audit(page);
+      expect(result.smallTargets, 'interactive elements under 44x44').toEqual([]);
+      expect(result.smallText, 'text under 12px').toEqual([]);
+
+      await page.goto('/r/AbCdEfGhIjKlMnOpQrStUv');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      result = await audit(page);
+      expect(result.smallTargets, 'interactive elements under 44x44').toEqual([]);
+      expect(result.smallText, 'text under 12px').toEqual([]);
     });
 
     test(`badge section and badge page at ${width}px`, async ({ page }) => {

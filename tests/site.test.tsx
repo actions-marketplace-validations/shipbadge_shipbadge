@@ -124,8 +124,10 @@ describe('OpenAPI spec and LLM docs', () => {
       '/api/capabilities',
       '/api/health',
       '/api/scan',
+      '/api/share',
       '/badge/{token}',
       '/badge/{token}.svg',
+      '/r/{id}',
     ]);
     const scan = spec.paths['/api/scan'].post;
     expect(Object.keys(scan.responses).sort()).toEqual([
@@ -141,7 +143,14 @@ describe('OpenAPI spec and LLM docs', () => {
     expect(scan.responses['403'].content['text/html']).toBeDefined();
     expect(spec.components.schemas.ScanRequest.required).toEqual(['url']);
     const ok = spec.components.schemas.ScanResponse.properties;
-    expect(Object.keys(ok)).toEqual(['success', 'report', 'cached', 'cachedAt', 'badge']);
+    expect(Object.keys(ok)).toEqual([
+      'success',
+      'report',
+      'cached',
+      'cachedAt',
+      'badge',
+      'shareToken',
+    ]);
     const codes = spec.components.schemas.Error.properties.code.enum;
     for (const c of [
       'RATE_LIMITED',

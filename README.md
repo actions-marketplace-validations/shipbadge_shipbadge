@@ -70,6 +70,18 @@ all of these hold:
 `GET /badge/{token}.svg` returns the image (an invalid or expired token returns a neutral grey
 image); `GET /badge/{token}` is a verification page.
 
+## Share, export and fix prompts
+
+- **Share link (opt-in).** A result offers "Create share link". Only then is the report stored
+  publicly (30 days) and readable at `/r/{id}`: a read-only, `noindex` page with the host, scores,
+  findings with fixes and an Open Graph image. `POST /api/share` takes the signed `shareToken` from
+  the scan response, never a report body, and the server copies the report from its own cache.
+  Without `SHARE_HMAC_KEY` sharing is off and scans are unaffected.
+- **Export.** "Download Markdown" (report plus fix prompt) and "Download JSON" on a result and on
+  `/r/{id}`, generated in the browser.
+- **Copy all fix prompts.** One combined prompt for every security finding and AI-readiness check,
+  ordered by severity.
+
 ## Architecture
 
 - **Next.js 16** App Router, React 19, MUI, Node 24, on **AWS Amplify Gen 3** compute.
@@ -152,6 +164,7 @@ Free, no key. Full description: [`/openapi.json`](https://deploylens.app/openapi
 | Endpoint                | Purpose                                                                     |
 | ----------------------- | --------------------------------------------------------------------------- |
 | `POST /api/scan`        | Body `{"url": "https://..."}`; returns `{success, report, badge?, cached?}` |
+| `POST /api/share`       | Body `{"shareToken": "..."}`; returns `{success, id, path, expiresAt}`      |
 | `GET /api/capabilities` | What is checked, safety properties, link to the spec                        |
 | `GET /api/health`       | `{"status":"ok"}`                                                           |
 
@@ -209,6 +222,8 @@ Names and defaults only; set secrets with `aws amplifygen3 var set NAME --secret
 | `AMPLIFY_BACKEND_URL`                             | for scans |                  | Backend URL of the Data API                                                                                                                                      |
 | `MAINTENANCE_TOKEN`                               | no        |                  | Secret, 48+ characters; bearer token for `POST /api/maintenance`. Unset closes that endpoint only                                                                |
 | `BADGE_HMAC_KEY`                                  | no        |                  | Secret; signs badge tokens. Unset means no badges                                                                                                                |
+| `SHARE_HMAC_KEY`                                  | no        |                  | Secret, 48+ characters; signs share tokens. Unset means no share links                                                                                           |
+| `SHARE_DAILY_LIMIT`                               | no        | `10`             | Share links one client may create per UTC day                                                                                                                    |
 | `SITE_INDEXABLE`                                  | no        | `false`          | `true` at build time lets search engines index the site                                                                                                          |
 | `SCANNER_DENYLIST`                                | no        |                  | Comma-separated hostnames or suffixes the scanner refuses                                                                                                        |
 | `SCAN_DEADLINE_MS`                                | no        | `18000`          | Whole-scan time budget                                                                                                                                           |

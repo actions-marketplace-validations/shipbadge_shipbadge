@@ -52,6 +52,12 @@ HTTPS (plain `https://host/`, no cross-host redirect, nothing skipped for time).
 `GET https://deploylens.app/badge/{token}` a verification page. Tokens are signed, stateless and
 valid for 30 days.
 
+## Share links
+
+`POST https://deploylens.app/api/share` with the `shareToken` from a scan response creates a public
+read-only page at `https://deploylens.app/r/{id}`. It is created only on request and expires after
+30 days.
+
 Scans are passive and read-only: GET requests only, no exploits, no form submissions, no logins.
 Only scan sites you own or are authorized to test.
 

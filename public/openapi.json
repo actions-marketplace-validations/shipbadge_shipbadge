@@ -305,6 +305,157 @@
           }
         }
       }
+    },
+    "/api/share": {
+      "post": {
+        "operationId": "createShare",
+        "summary": "Create a public share link for a scan result (opt-in)",
+        "description": "Makes one report public at /r/{id} for 30 days, only when this endpoint is called. The body is the `shareToken` from a scan response: a signed, short-lived handle (6 hours) that names a site whose report is in the server's cache. The server copies that cached report itself; a report body from the client is never accepted. Anyone with the link can read the report. Without SHARE_HMAC_KEY configured, scan responses carry no shareToken and this endpoint answers 503 SHARING_OFF.",
+        "security": [],
+        "x-rate-limit": {
+          "burst": "6 requests per 10 seconds per client",
+          "sharesPerDayPerIp": 10
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Link created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a valid share request (INVALID_SHARE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "Not a valid share request (INVALID_SHARE).",
+                  "code": "INVALID_SHARE"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The token expired or the report is no longer cached; scan again (SHARE_EXPIRED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "The token expired or the report is no longer cached; scan again (SHARE_EXPIRED).",
+                  "code": "SHARE_EXPIRED"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body too large (PAYLOAD_TOO_LARGE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "Request body too large (PAYLOAD_TOO_LARGE).",
+                  "code": "PAYLOAD_TOO_LARGE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED_BURST (wait a few seconds) or SHARE_LIMIT (daily share limit).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "RATE_LIMITED_BURST (wait a few seconds) or SHARE_LIMIT (daily share limit).",
+                  "code": "SHARE_LIMIT"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SHARING_OFF or SHARE_BUSY.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "error": "SHARING_OFF or SHARE_BUSY.",
+                  "code": "SHARING_OFF"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/r/{id}": {
+      "get": {
+        "operationId": "sharedReportPage",
+        "summary": "Public shared report page",
+        "description": "HTML page of a report someone chose to share: host, scan date, both scores, findings with fixes and the badge when one was earned. Read-only, noindex, with its own canonical URL and an Open Graph image at /r/{id}/opengraph-image. Unknown or expired ids (after 30 days) return a 404 page.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The `id` from POST /api/share.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML report page.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired link (HTML page).",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -344,7 +495,13 @@
               "RATE_LIMITED_BURST",
               "SCANNER_BUSY",
               "TARGET_TIMEOUT",
-              "SCAN_FAILED"
+              "SCAN_FAILED",
+              "INVALID_SHARE",
+              "SHARE_EXPIRED",
+              "SHARE_LIMIT",
+              "SHARING_OFF",
+              "SHARE_BUSY",
+              "SHARE_FAILED"
             ]
           }
         }
@@ -383,6 +540,10 @@
                 "format": "date-time"
               }
             }
+          },
+          "shareToken": {
+            "type": "string",
+            "description": "Present only when the report is of a home page the server caches and sharing is enabled. Send it to POST /api/share to create a public link; nothing is made public until you do."
           }
         }
       },
@@ -598,6 +759,40 @@
           "evidence": {
             "type": "string",
             "description": "What was observed; never a copy of a response body."
+          }
+        }
+      },
+      "ShareRequest": {
+        "type": "object",
+        "required": ["shareToken"],
+        "properties": {
+          "shareToken": {
+            "type": "string",
+            "description": "From the scan response (`shareToken`).",
+            "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+          }
+        }
+      },
+      "ShareResponse": {
+        "type": "object",
+        "required": ["success", "id", "path", "expiresAt"],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "id": {
+            "type": "string",
+            "description": "Random 16-byte base64url id."
+          },
+          "path": {
+            "type": "string",
+            "description": "Site-relative page path, https://deploylens.app{path}."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "30 days after creation."
           }
         }
       }

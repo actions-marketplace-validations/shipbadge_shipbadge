@@ -48,6 +48,9 @@ export const scannerEnvSchema = z.object({
   SCAN_BURST_MAX: intFromEnv(6, 1, 1000),
   SCAN_BURST_WINDOW_SEC: intFromEnv(10, 1, 3600),
 
+  /** Share links one client may create per UTC day. */
+  SHARE_DAILY_LIMIT: intFromEnv(10, 1, 1000),
+
   /** Scans one server instance runs at the same time; beyond it a request gets 503 SCANNER_BUSY. */
   SCAN_MAX_INFLIGHT: intFromEnv(8, 1, 1_000),
 });
@@ -80,6 +83,9 @@ export function validateScannerEnv(env: NodeJS.ProcessEnv = process.env): Scanne
 export function getScannerEnv(): ScannerEnv {
   return validateScannerEnv();
 }
+
+/** How long a shared report stays public. */
+export const SHARE_TTL_DAYS = 30;
 
 /**
  * The bearer token for POST /api/maintenance, validated here and nowhere else: a missing or weak

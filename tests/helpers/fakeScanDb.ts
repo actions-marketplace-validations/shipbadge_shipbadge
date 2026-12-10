@@ -1,4 +1,12 @@
-import type { BeginArgs, BeginResult, FinishArgs, ScanDb } from '../../lib/server/db';
+import type {
+  BeginArgs,
+  BeginResult,
+  FinishArgs,
+  ScanDb,
+  ShareCreateArgs,
+  ShareCreateResult,
+  SharedReportRow,
+} from '../../lib/server/db';
 import { DbUnavailableError } from '../../lib/server/db';
 
 /**
@@ -12,10 +20,21 @@ export class FakeScanDb implements ScanDb {
   cache = new Map<string, { report: unknown; at: number }>();
   /** Per-network scans (the wide bucket). */
   wide = new Map<string, number>();
-  calls: { begin: BeginArgs[]; finish: FinishArgs[]; maintenance: number } = {
+  /** Shared reports by id, and shares created per client (the daily counter). */
+  shared = new Map<string, SharedReportRow>();
+  shares = new Map<string, number>();
+  calls: {
+    begin: BeginArgs[];
+    finish: FinishArgs[];
+    maintenance: number;
+    shareCreate: ShareCreateArgs[];
+    shareGet: string[];
+  } = {
     begin: [],
     finish: [],
     maintenance: 0,
+    shareCreate: [],
+    shareGet: [],
   };
   /** Set to make every call fail the way an unavailable database does. */
   failWith: Error | null = null;
@@ -53,6 +72,36 @@ export class FakeScanDb implements ScanDb {
     return { decision: 'allowed', scanId, retryAfter: 0 };
   }
 
+  async shareCreate(a: ShareCreateArgs): Promise<ShareCreateResult> {
+    this.calls.shareCreate.push(a);
+    if (this.failWith) throw this.failWith;
+    const hit = this.cache.get(`${a.host}|quick`);
+    if (!hit || typeof hit.report !== 'object' || hit.report === null) {
+      return { decision: 'not_found' };
+    }
+    const n = (this.shares.get(a.ipKey) ?? 0) + 1;
+    this.shares.set(a.ipKey, n);
+    if (n > a.dailyCap) return { decision: 'daily_limit', retryAfter: 3600 };
+    const report = structuredClone(hit.report) as { meta?: Record<string, unknown> };
+    if (report.meta) delete report.meta.scanId;
+    const createdAt = new Date(this.now());
+    const expiresAt = new Date(this.now() + a.ttlDays * 86_400_000);
+    this.shared.set(a.id, {
+      host: a.host,
+      createdAt: createdAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      report,
+    });
+    return { decision: 'created', id: a.id, expiresAt: expiresAt.toISOString() };
+  }
+
+  async shareGet(id: string): Promise<SharedReportRow | null> {
+    this.calls.shareGet.push(id);
+    if (this.failWith) throw this.failWith;
+    const row = this.shared.get(id);
+    return row && Date.parse(row.expiresAt) > this.now() ? row : null;
+  }
+
   async finish(a: FinishArgs): Promise<void> {
     this.calls.finish.push(a);
     if (this.failWith) throw this.failWith;
@@ -72,7 +121,14 @@ export class FakeScanDb implements ScanDb {
   async maintenance(): Promise<Record<string, number>> {
     this.calls.maintenance += 1;
     if (this.failWith) throw this.failWith;
-    return { abandoned: 0, quota_day: 0, global_day: 0, scan_request: 0, scan_cache: 0 };
+    return {
+      abandoned: 0,
+      quota_day: 0,
+      global_day: 0,
+      scan_request: 0,
+      scan_cache: 0,
+      shared_report: 0,
+    };
   }
 }
 

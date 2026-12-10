@@ -3,6 +3,9 @@ import type { BadgeInfo, ScanApiResponse, ScanHandoff, ScanReport, ScanUiError }
 /** Same-origin scan endpoint. */
 export const SCAN_ENDPOINT = '/api/scan';
 
+/** Same-origin endpoint that turns a scan result into a public link (only when the user asks). */
+export const SHARE_ENDPOINT = '/api/share';
+
 /** sessionStorage key of the one-shot landing-page handoff. */
 export const SCAN_HANDOFF_KEY = 'deploylens:scan-handoff';
 
@@ -134,7 +137,14 @@ export function mapHttpErrorToUi(
 }
 
 export type ScanRunResult =
-  | { ok: true; report: ScanReport; cached: boolean; cachedAt?: string; badge?: BadgeInfo }
+  | {
+      ok: true;
+      report: ScanReport;
+      cached: boolean;
+      cachedAt?: string;
+      badge?: BadgeInfo;
+      shareToken?: string;
+    }
   | { ok: false; error: ScanUiError };
 
 /** The badge from the API, only when it has the shape the result page needs. */
@@ -178,12 +188,65 @@ export async function runFreeQuickScan(url: string): Promise<ScanRunResult> {
       cached: body.cached === true,
       cachedAt: typeof body.cachedAt === 'string' ? body.cachedAt : undefined,
       badge: validBadge(body.badge),
+      shareToken:
+        typeof body.shareToken === 'string' &&
+        /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(body.shareToken)
+          ? body.shareToken
+          : undefined,
     };
   }
 
   return {
     ok: false,
     error: mapHttpErrorToUi(res.status, body, res.headers.get('retry-after'), jsonBody),
+  };
+}
+
+export type ShareRunResult =
+  { ok: true; path: string; expiresAt: string } | { ok: false; message: string };
+
+const SHARE_ERROR_MESSAGES: Record<string, string> = {
+  SHARE_EXPIRED: 'This result is too old to share. Scan the site again to get a new one.',
+  SHARE_LIMIT: 'Share link limit reached. Try again tomorrow.',
+  RATE_LIMITED_BURST: 'Too many requests. Wait a few seconds and try again.',
+  SHARING_OFF: 'Sharing is not available right now.',
+  SHARE_BUSY: 'Sharing is temporarily unavailable. Try again in a moment.',
+};
+
+/** Create the public link for a scan result. Only called when the user clicks "Create share link". Never throws. */
+export async function createShareLink(shareToken: string): Promise<ShareRunResult> {
+  let res: Response;
+  try {
+    res = await fetch(SHARE_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ shareToken }),
+    });
+  } catch {
+    return { ok: false, message: SCAN_ERROR_MESSAGES.network };
+  }
+  let body: { success?: boolean; path?: unknown; expiresAt?: unknown; code?: unknown } = {};
+  try {
+    body = await res.json();
+  } catch {
+    /* not JSON */
+  }
+  if (
+    res.ok &&
+    body.success === true &&
+    typeof body.path === 'string' &&
+    /^\/r\/[A-Za-z0-9_-]{22}$/.test(body.path)
+  ) {
+    return {
+      ok: true,
+      path: body.path,
+      expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
+    };
+  }
+  const code = typeof body.code === 'string' ? body.code : '';
+  return {
+    ok: false,
+    message: SHARE_ERROR_MESSAGES[code] ?? 'Could not create the link. Please try again.',
   };
 }
 

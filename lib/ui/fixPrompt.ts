@@ -105,3 +105,83 @@ export function buildAiFixPrompt(report: ScanReport): string {
 
   return lines.join('\n');
 }
+
+interface PromptItem {
+  rank: number;
+  tag: string;
+  title: string;
+  where: string;
+  why?: string;
+  evidence?: string;
+  fix: string;
+}
+
+/** An AI-readiness check is ranked with the security findings: a failure counts as high, a warning as medium. */
+const AI_STATUS_RANK = { fail: SEVERITY_RANK.high, warn: SEVERITY_RANK.medium } as const;
+
+/**
+ * One prompt that covers every finding of a report: the security findings and the AI-readiness
+ * checks to fix, in a single list ordered by severity (critical first; an AI-readiness failure
+ * ranks as high and a warning as medium; ties keep security findings first). Uses the same
+ * redacted report data as buildAiFixPrompt.
+ */
+export function buildAllFixPrompts(report: ScanReport): string {
+  const { meta, summary } = report;
+  const grade = scoreToGrade(summary.score);
+  const ai = report.aiReadiness;
+
+  const items: PromptItem[] = [
+    ...[...report.findings]
+      .filter((f) => f.severity !== 'info')
+      .map<PromptItem>((f) => ({
+        rank: SEVERITY_RANK[f.severity] ?? 99,
+        tag: f.severity.toUpperCase(),
+        title: f.title,
+        where: `security · ${f.category.replace(/_/g, ' ')}${f.location ? ` · ${f.location}` : ''}`,
+        why: f.description,
+        evidence: f.evidence,
+        fix: f.remediation,
+      })),
+    ...(ai?.checks ?? [])
+      .filter((c) => c.status === 'fail' || c.status === 'warn')
+      .map<PromptItem>((c) => ({
+        rank: AI_STATUS_RANK[c.status as 'fail' | 'warn'],
+        tag: c.status === 'fail' ? 'HIGH' : 'MEDIUM',
+        title: c.label,
+        where: 'AI-readiness',
+        evidence: c.evidence,
+        fix: c.detail,
+      })),
+  ].sort((a, b) => a.rank - b.rank); // Array.prototype.sort is stable: security stays first on a tie
+
+  const scores = [`Security exposure score ${summary.score}/100 (Grade ${grade})`];
+  if (ai) scores.push(`AI-readiness score ${ai.score}/100`);
+
+  const lines: string[] = [
+    `Fix everything Deploylens found in its passive scan of ${meta.targetUrl}: security exposure and AI-readiness together.`,
+    `${scores.join(' · ')} · ${meta.mode} scan.`,
+  ];
+  if (meta.partial?.message) lines.push(`Note: ${meta.partial.message}`);
+  lines.push('');
+
+  if (items.length === 0) {
+    lines.push('No security findings or AI-readiness checks need fixing in this scan.');
+    lines.push(
+      'Double-check server-side secrets, authentication, and authorization rules that a passive scan cannot observe.',
+    );
+    return lines.join('\n');
+  }
+
+  lines.push(`Items to fix (${items.length}), ranked by severity:`, '');
+  items.forEach((item, i) => {
+    lines.push(`${i + 1}. [${item.tag}] ${item.title} (${item.where})`);
+    if (item.why) lines.push(`   Why: ${item.why}`);
+    if (item.evidence) lines.push(`   Evidence: ${item.evidence}`);
+    lines.push(`   Fix: ${item.fix}`);
+  });
+  lines.push('');
+  lines.push(
+    'Instructions: Fix these in order, highest severity first, without breaking existing app behavior. Keep secrets out of client bundles (move calls server-side if needed), and summarize each change so I can re-scan.',
+  );
+  return lines.join('\n');
+}

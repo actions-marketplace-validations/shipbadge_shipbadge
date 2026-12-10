@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { expect, type Page, type Route } from '@playwright/test';
 import { buildMockScanReport } from '../lib/ui/mockScanReport';
 
@@ -85,4 +85,11 @@ export function badgeBody(url = 'https://my-app.dev/') {
     token,
     body: { success: true, report, badge: { token, expiresAt: '2027-01-01T00:00:00.000Z' } },
   };
+}
+
+/** A scan response that carries a share token, as a server with SHARE_HMAC_KEY set would send. */
+export const E2E_SHARE_TOKEN = `${randomBytes(18).toString('base64url')}.${randomBytes(12).toString('base64url')}`;
+
+export function shareableBody(url = 'https://example.com/') {
+  return { ...okBody(url), shareToken: E2E_SHARE_TOKEN };
 }
