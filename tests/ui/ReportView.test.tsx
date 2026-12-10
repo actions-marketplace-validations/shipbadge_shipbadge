@@ -193,7 +193,7 @@ describe('ReportView', () => {
     const fixBtn = screen.getByRole('button', { name: 'Copy AI fix prompt' });
     fireEvent.click(fixBtn);
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
-    expect(writeText.mock.calls[0][0]).toContain('Fix the security exposure findings');
+    expect(writeText.mock.calls[0][0]).toContain('Fix everything Deploylens found');
     expect(fixBtn).not.toBeDisabled();
     expect(fixBtn).toHaveAttribute('data-copied', '');
 

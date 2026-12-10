@@ -1,4 +1,5 @@
 import 'server-only';
+import { stripUrlQuery } from './stripUrl';
 import { randomUUID } from 'node:crypto';
 import type { ScanEngineOptions, ScanFinding, ScanReport, TlsProbeFn } from './types';
 import {
@@ -256,8 +257,9 @@ export function httpsRedirectFinding(requested: URL, finalUrl: string): ScanFind
     title: 'HTTP redirects to HTTPS',
     description:
       'The http:// address redirects to HTTPS, so the HTTPS site is what was scanned and scored. Visitors who type the http:// address are upgraded automatically.',
-    evidence: `Requested ${requested.toString()}; final URL after redirects: ${finalUrl}`,
-    location: requested.toString(),
+    // No query string or fragment: they can carry tokens, and this text reaches shared reports.
+    evidence: `Requested ${stripUrlQuery(requested.toString())}; final URL after redirects: ${stripUrlQuery(finalUrl)}`,
+    location: stripUrlQuery(requested.toString()),
     remediation:
       'Nothing to fix. To skip the insecure first request entirely, send Strict-Transport-Security on HTTPS responses and consider HSTS preload.',
   };
@@ -323,7 +325,7 @@ export async function runExposureScan(
       meta: {
         scanId,
         targetUrl: target.toString(),
-        scannedUrl: target.toString(),
+        scannedUrl: stripUrlQuery(target.toString()),
         mode,
         startedAt: new Date(started).toISOString(),
         completedAt: new Date().toISOString(),
@@ -625,7 +627,7 @@ export async function runExposureScan(
     meta: {
       scanId,
       targetUrl: target.toString(),
-      scannedUrl: main.url,
+      scannedUrl: stripUrlQuery(main.url),
       mode,
       startedAt: new Date(started).toISOString(),
       completedAt,

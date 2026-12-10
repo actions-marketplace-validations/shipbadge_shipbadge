@@ -26,6 +26,9 @@ export function reportToJson(report: ScanReport): string {
 /** Text inside a table-free Markdown line: keep it on one line. */
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+/** Escape characters that make a link or HTML in Markdown, for text that came from a scanned site. */
+const esc = (text: string) => oneLine(text).replace(/[\\[\]()<>`]/g, '\\$&');
+
 /** A fenced block that cannot be closed early by the text inside it. */
 function fence(text: string): string[] {
   const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((m) => m.length));
@@ -56,9 +59,9 @@ export function reportToMarkdown(report: ScanReport): string {
   lines.push('', '## Security findings', '');
   if (findings.length === 0) lines.push('No issues detected in this pass.');
   findings.forEach((f, i) => {
-    lines.push(`### ${i + 1}. [${f.severity.toUpperCase()}] ${oneLine(f.title)}`, '');
+    lines.push(`### ${i + 1}. [${f.severity.toUpperCase()}] ${esc(f.title)}`, '');
     lines.push(
-      `${f.category.replace(/_/g, ' ')}${f.location ? ` · ${oneLine(f.location)}` : ''}`,
+      `${f.category.replace(/_/g, ' ')}${f.location ? ` · ${esc(f.location)}` : ''}`,
       '',
       f.description,
       '',
@@ -70,7 +73,7 @@ export function reportToMarkdown(report: ScanReport): string {
   if (ai) {
     lines.push('## AI-readiness', '');
     for (const c of ai.checks) {
-      lines.push(`- **${oneLine(c.label)}**: ${c.status.toUpperCase()}. ${oneLine(c.detail)}`);
+      lines.push(`- **${esc(c.label)}**: ${c.status.toUpperCase()}. ${esc(c.detail)}`);
     }
     lines.push('');
   }
