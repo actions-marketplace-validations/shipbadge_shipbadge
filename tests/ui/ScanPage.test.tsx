@@ -276,15 +276,38 @@ describe('ScanClient (the /scan page)', () => {
       expect(alert).toHaveTextContent(whenRe);
       const help = screen.getByTestId('busy-help');
       expect(help).toHaveTextContent(/not a finding|network|within a few seconds|used/);
-      expect(help).toHaveTextContent('already scanned and do not use a scan');
       expect(help).toHaveTextContent('Results stay cached for 10 minutes');
       expect(alert.textContent).not.toMatch(/RATE_LIMITED|TARGET_LIMIT|SCANNER_BUSY|BURST/);
+      const withExamples = kind === 'target_limit' || kind === 'busy';
+      if (!withExamples) {
+        // refused before the cache is looked at: no example chips, and no promise they are free
+        expect(help).not.toHaveTextContent('example');
+        expect(screen.queryByRole('button', { name: 'example.com' })).not.toBeInTheDocument();
+        return;
+      }
+      expect(help).toHaveTextContent('usually served from the cache');
+      expect(help).not.toHaveTextContent(/already scanned/);
       // each example is a real button; choosing one starts a scan of it
       runScan.mockResolvedValue(okReport('https://example.com/'));
       fireEvent.click(screen.getByRole('button', { name: 'example.com' }));
       await waitFor(() => expect(runScan).toHaveBeenLastCalledWith('https://example.com/'));
     },
   );
+
+  it("a busy answer for the service's daily capacity says so, and when live scans start again", async () => {
+    failWith({
+      kind: 'busy',
+      message: "Today's live scan capacity for everyone has been used.",
+      retryAfterSeconds: 7200,
+      busyReason: 'daily_capacity',
+    });
+    renderPage();
+    startScan();
+    const alert = await findScanAlert(/live scan capacity/);
+    expect(alert).toHaveTextContent('Live scans start again in about 2h (midnight UTC)');
+    expect(screen.getByTestId('busy-help')).toHaveTextContent('limited number of live scans a day');
+    expect(screen.getByTestId('busy-help')).not.toHaveTextContent(/scans are running at once/);
+  });
 
   it('without a Retry-After the busy message still says when to try again', async () => {
     failWith({ kind: 'busy', message: 'The scanner is busy right now.' });

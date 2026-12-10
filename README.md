@@ -243,9 +243,13 @@ node bin/shipbadge.mjs https://staging.your-app.example --fail-on high   # from 
 
 An npm package is coming soon; until then run the CLI from a clone of the repository.
 
-Options: `--json`, `--fail-on critical|high|medium|low|none` (default `high`), `--api <url>`.
+Options: `--json`, `--fail-on critical|high|medium|low|none` (default `high`), `--api <url>`,
+`--allow-stale`.
 Exit codes: `0` ok, `1` a finding at or above `--fail-on`, `2` usage or network error, `3` rate
-limited (the free limit is per IP address). The package for npm is prepared in
+limited, the site's daily scan limit, or only a stale stored result available (the free limit is per
+IP address). When a site has reached its daily scan limit the API returns its latest stored report
+marked `stale`; the CLI does not evaluate it by default (exit 3, with its age), `--allow-stale`
+evaluates it anyway. The package for npm is prepared in
 [`packages/cli`](packages/cli) ; it is not published to npm yet.
 
 ### GitHub Action
@@ -259,8 +263,11 @@ Available once the repository is public and tagged `v1`:
     fail-on: high # critical, high, medium, low or none
 ```
 
-Inputs: `url` (required), `fail-on` (default `high`), `api` (default `https://shipbadge.com`).
-Output: `score`. It writes a job summary with the scores and a findings table. **Shared runners:** the
+Inputs: `url` (required), `fail-on` (default `high`), `allow-stale` (default `false`: a stale stored
+result of a site that reached its daily scan limit is skipped with a warning), `api` (default
+`https://shipbadge.com`).
+Output: `score`. It writes a job summary with the scores and a findings table (and the time and age
+of a cached or stale result). **Shared runners:** the
 free limit is per IP address and GitHub-hosted runners share addresses, so a scan can be refused for
 reasons that are not yours. On a rate limit (exit code 3) the action warns (`::warning::`) and does
 not fail the job; re-run later. `.github/workflows/action-selftest.yml` tests the action against a
@@ -319,28 +326,40 @@ sent to the database as bounded parameters (no migration is needed to change the
 #### Per-target cap and busy days
 
 - **Per-target cap.** At most `SCAN_TARGET_DAILY_CAP` live scans of the same host per UTC day (cache
-  hits do not count; the example sites are exempt; `host:http` is its own target). The counter is one
-  atomic SQL statement (`scan.target_day`, keyed by the plain normalized host, as the report cache
-  already is: hostnames are not personal data), so concurrent requests cannot exceed it. When a target
-  is capped, its latest stored report (inside the 2-day retention) is served with `cached: true`,
-  `stale: true` and `cachedAt`, and the UI says so; with no stored report the answer is 429
-  `TARGET_LIMIT` with `Retry-After` set to the seconds until UTC midnight. Either way the requester's
-  own per-IP quota is not spent. `/api/scan`, MCP `scan_site`, the CLI and the Action behave the same.
-- **Popular targets.** A target live-scanned at least 3 times in the last hour keeps its cached report
-  for 60 minutes instead of `SCAN_CACHE_TTL_SEC`.
-- **Busy screen.** For 429 (`RATE_LIMITED`, `TARGET_LIMIT`, `RATE_LIMITED_BURST`) and 503
-  (`SCANNER_BUSY`) the scan page explains why, says when to retry (from `Retry-After`), offers the
-  cached example sites and notes that results stay cached for 10 minutes.
+  hits do not count; only the cacheable pre-warmed example pages are exempt; `host:http` is its own
+  target; a trailing dot and capitals name the same host). The counter is one atomic SQL statement
+  (`scan.target_day`, keyed by the plain normalized host: hostnames are not personal data), so
+  concurrent requests cannot exceed it. When a target is capped, its latest stored report (inside the
+  2-day retention) is served with `cached: true`, `stale: true` and `cachedAt` (no badge is issued
+  for it), and the UI says so; with no stored report the answer is 429 `TARGET_LIMIT` with
+  `Retry-After` set to the seconds until UTC midnight. Either way the requester's own per-IP quota is
+  not spent, and a requester already at their own limit still gets the free stale report.
+- **No owner lockout.** One network (the /24 or /48 behind `wide_key`) can make at most 3 live scans
+  of one target per UTC day, so a few clients cannot use up a target's cap alone. A capped target also
+  lets one live scan through per hour (a "trickle", claimed atomically on `scan.target_day.last_trickle_at`)
+  once its newest stored report is older than 60 minutes, so the owner can always get a fresh result.
+- **Popular targets.** A target live-scanned by at least 3 different networks in the last hour keeps
+  its cached report for 60 minutes instead of `SCAN_CACHE_TTL_SEC`. One client scanning several paths
+  never makes a target popular.
+- **Lock order.** `scan_begin`, `scan_finish`, refunds and maintenance take row locks in one order
+  (quota, then target, then global), with `lock_timeout` 5 s, so they cannot deadlock.
+- **Busy responses.** 503 `SCANNER_BUSY` carries a `reason`: `busy` (many scans running or no client
+  address), `unavailable` (database) or `daily_capacity` (the service's daily live-scan cap).
+- **Busy screen.** For 429 and 503 the scan page explains why and says when to retry (from
+  `Retry-After`). Only `TARGET_LIMIT` and `SCANNER_BUSY` offer the example sites (they can still be
+  answered from the cache); `RATE_LIMITED` and `RATE_LIMITED_BURST` are refused before the cache.
 
 #### Team tier interest counter
 
-The landing page asks once whether a team tier would be useful ("Yes, I'd use it"). `POST /api/interest`
-(JSON only, same origin; body `{}` or `{"choice":"team"}`) answers 204 and adds one to an anonymous
-daily count (`scan.interest_day`: a day and a number, nothing else). One click per client per day is
-counted, using the same keyed hash the quota already stores (a flag on its `quota_day` row, purged
-after a day), plus a service-wide cap of 5000 a day. No IP address, user agent or referrer is stored.
-Read the counts with `GET /api/maintenance/interest` and the `MAINTENANCE_TOKEN` bearer token: the last
-60 days, newest first.
+The landing page asks once whether a team tier would be useful ("Yes, I'd use it" or "Not for us").
+`POST /api/interest` (JSON only, same origin; body `{}`, `{"choice":"team"}` or `{"choice":"no"}`)
+answers 204 and adds one to a daily total (`scan.interest_day`: a day, a yes count and a no count,
+nothing else). One answer per client per day is counted, by a flag on the client's existing
+pseudonymous rate-limit record (a keyed hash of the network address), and at most 2 per network
+(/24 or /48), so rotating IPv6 /64s does not inflate it; there is also a service-wide cap of 5000 a
+day. Those records are deleted with the rate-limit counters after the previous UTC day. No IP address,
+user agent or referrer is stored. Read the counts with `GET /api/maintenance/interest` and the
+`MAINTENANCE_TOKEN` bearer token: the last 60 days, newest first, as `{day, yes, no}`.
 
 #### Raising the limits for a judging window
 

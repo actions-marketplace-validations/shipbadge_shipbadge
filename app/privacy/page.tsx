@@ -1,7 +1,7 @@
 import { JsonLd } from '@/components/JsonLd';
 import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
-import { CONTACT_URL } from '@/lib/site';
+import { CONTACT_URL, LAST_UPDATED_DEC_10 } from '@/lib/site';
 import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 
 const PAGE = {
@@ -19,7 +19,7 @@ export default function PrivacyPage() {
       eyebrow="Shipbadge legal"
       title="Privacy Policy"
       headingId="dl-privacy-heading"
-      updated
+      updated={LAST_UPDATED_DEC_10}
     >
       <JsonLd
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
@@ -45,13 +45,17 @@ export default function PrivacyPage() {
         previous UTC day.
       </P>
 
-      <H2>Team tier interest button</H2>
+      <H2>Team tier interest question</H2>
       <P>
-        The &quot;Yes, I&apos;d use it&quot; button on the home page stores only an anonymous count
-        per day. There is no personal data in it: no email address, no IP address, no user agent and
-        no referrer. To count one click per visitor per day it uses the same keyed hash as the
-        rate-limit counters, for the current UTC day only. Your browser also remembers that you
-        clicked, in its local storage, so the button can show its thanks message.
+        The home page asks whether your team would use a team tier (&quot;Yes, I&apos;d use it&quot;
+        or &quot;Not for us&quot;). Your answer adds one to a daily total, and the total is all the
+        counter stores: a date and two numbers, with no email address, IP address, user agent or
+        referrer. To count one answer per visitor per day, the answer sets a flag on your existing
+        pseudonymous rate-limit record (the keyed hash of your network address that rate limiting
+        already holds), and adds one to a small counter on your network&apos;s record, which limits
+        answers per network. Those records are deleted with the rate-limit counters after the
+        previous UTC day. Your browser also remembers your answer in its local storage so the page
+        can show its thanks message.
       </P>
 
       <H2>Cached reports</H2>

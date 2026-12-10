@@ -16,7 +16,7 @@ function post(body: string | undefined, headers: Record<string, string> = {}, vi
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'cloudfront-viewer-address': viewer ?? `203.0.113.${(n % 200) + 1}:5000`,
+        'cloudfront-viewer-address': viewer ?? `203.0.${n % 250}.1:5000`,
         ...headers,
       },
       body,
@@ -36,11 +36,22 @@ afterEach(() => {
 });
 
 describe('POST /api/interest', () => {
-  it.each([[undefined], ['{}'], ['{"choice":"team"}']])('204 for %j', async (body) => {
-    const res = await post(body);
-    expect(res.status).toBe(204);
-    expect(await res.text()).toBe('');
-    expect(db.interestTotal).toBe(1);
+  it.each([[undefined], ['{}'], ['{"choice":"team"}'], ['{"choice":"no"}']])(
+    '204 for %j',
+    async (body) => {
+      const res = await post(body);
+      expect(res.status).toBe(204);
+      expect(await res.text()).toBe('');
+      expect(db.interestTotal).toBe(1);
+    },
+  );
+
+  it('counts "team" (and an empty body) as yes and "no" as no, in the same aggregate', async () => {
+    await post('{}');
+    await post('{"choice":"team"}');
+    await post('{"choice":"no"}');
+    expect(db.interestCalls.map((c) => c.choice)).toEqual(['team', 'team', 'no']);
+    expect([db.interestYes, db.interestNo]).toEqual([2, 1]);
   });
 
   it('refuses a foreign origin with 403 and a non-JSON type with 415, counting nothing', async () => {
@@ -53,16 +64,13 @@ describe('POST /api/interest', () => {
     expect((await post('{}', { origin: 'http://localhost' })).status).toBe(204);
   });
 
-  it.each([
-    '{"choice":"enterprise"}',
-    '{"choice":"team","email":"a@b.test"}',
-    '[]',
-    'nope',
-    '"team"',
-  ])('400 for the body %j and nothing is counted', async (body) => {
-    expect((await post(body)).status).toBe(400);
-    expect(db.interestTotal).toBe(0);
-  });
+  it.each(['{"choice":"maybe"}', '{"choice":"team","email":"a@b.test"}', '[]', 'nope', '"team"'])(
+    '400 for the body %j and nothing is counted',
+    async (body) => {
+      expect((await post(body)).status).toBe(400);
+      expect(db.interestTotal).toBe(0);
+    },
+  );
 
   it('413 for a large body', async () => {
     expect((await post(JSON.stringify({ choice: 'team', pad: 'x'.repeat(1000) }))).status).toBe(
@@ -78,11 +86,22 @@ describe('POST /api/interest', () => {
     expect(db.interestTotal).toBe(2);
   });
 
-  it('sends the HMAC client key and the 5000 daily cap, never the address', async () => {
+  it('a whole IPv6 /48 (rotating /64s) counts at most 2 answers a day', async () => {
+    const v = (n: number) => `[2001:db8:abcd:${n}::1]:5000`;
+    for (let i = 1; i <= 5; i++) expect((await post('{}', {}, v(i))).status).toBe(204);
+    expect(db.interestTotal).toBe(2);
+    // another /48 is counted
+    expect((await post('{}', {}, '[2001:db8:ffff:1::1]:5000')).status).toBe(204);
+    expect(db.interestTotal).toBe(3);
+  });
+
+  it('sends the HMAC client and network keys and the 5000 daily cap, never the address', async () => {
     await post('{}', {}, '198.51.100.9:1234');
     const call = db.interestCalls[0];
     expect(call.dailyCap).toBe(5000);
     expect(call.ipKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(call.wideKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(call.wideKey).not.toBe(call.ipKey);
     expect(JSON.stringify(call)).not.toContain('198.51.100');
   });
 
@@ -145,8 +164,8 @@ describe('GET /api/maintenance/interest', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
     const body = await res.json();
-    expect(body).toMatchObject({ success: true, days: [{ count: 1 }] });
-    expect(Object.keys(body.days[0]).sort()).toEqual(['count', 'day']);
+    expect(body).toMatchObject({ success: true, days: [{ yes: 1, no: 0 }] });
+    expect(Object.keys(body.days[0]).sort()).toEqual(['day', 'no', 'yes']);
     expect(db.interestDaysAsked).toBe(60);
   });
 

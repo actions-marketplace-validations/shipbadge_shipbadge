@@ -53,11 +53,23 @@ const BUSY_WHY: Partial<Record<ScanUiError['kind'], string>> = {
   busy: 'Many scans are running at once, so the scanner is at capacity. This is not a finding about your site.',
 };
 
+/** For a busy answer that says the whole service used its daily live-scan capacity. */
+const BUSY_DAILY_WHY =
+  "Shipbadge runs a limited number of live scans a day for everyone, and today's have all been used. It starts again at midnight UTC. This is not a finding about your site.";
+
+/**
+ * Only these two can still be answered from the cache (the others are refused before the cache is
+ * looked at), so only they offer the example sites.
+ */
+const EXAMPLES_KINDS: ReadonlySet<ScanUiError['kind']> = new Set(['target_limit', 'busy']);
+
 /** When to come back, as a sentence computed from Retry-After. */
 function retrySentence(error: ScanUiError): string {
   const wait = error.retryAfterSeconds;
   if (wait == null || wait <= 0) return 'Please try again in a little while.';
   if (error.kind === 'rate_limit') return `Your limit resets in ${formatRetryAfter(wait)}.`;
+  if (error.kind === 'busy' && error.busyReason === 'daily_capacity')
+    return `Live scans start again in ${formatRetryAfter(wait)} (midnight UTC).`;
   if (error.kind === 'target_limit')
     return `This site's limit resets in ${formatRetryAfter(wait)} (midnight UTC).`;
   return `Retry in ${formatRetryAfter(wait)}.`;
@@ -70,27 +82,33 @@ const BusyHelp: React.FC<{ error: ScanUiError; onExample: (url: string) => void 
 }) => (
   <Box data-testid="busy-help" sx={{ mt: '10px', fontSize: '14px', lineHeight: 1.55 }}>
     <Box component="p" sx={{ m: 0 }}>
-      {BUSY_WHY[error.kind]}
+      {error.kind === 'busy' && error.busyReason === 'daily_capacity'
+        ? BUSY_DAILY_WHY
+        : BUSY_WHY[error.kind]}
     </Box>
-    <Box component="p" sx={{ m: 0, mt: '8px' }}>
-      You can still look at a real report now. These example sites are already scanned and do not
-      use a scan:
-    </Box>
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px', mt: '8px' }}>
-      {EXAMPLE_TARGETS.map((ex) => (
-        <Box
-          component="button"
-          type="button"
-          key={ex.url}
-          onClick={() => onExample(ex.url)}
-          sx={{ ...btnGhostSx, ...btnSmSx, minHeight: 44, fontSize: '13px', maxWidth: '100%' }}
-        >
-          {ex.label}
+    {EXAMPLES_KINDS.has(error.kind) && (
+      <>
+        <Box component="p" sx={{ m: 0, mt: '8px' }}>
+          You can try an example site. They are usually served from the cache, so they open without
+          using a scan:
         </Box>
-      ))}
-    </Box>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px', mt: '8px' }}>
+          {EXAMPLE_TARGETS.map((ex) => (
+            <Box
+              component="button"
+              type="button"
+              key={ex.url}
+              onClick={() => onExample(ex.url)}
+              sx={{ ...btnGhostSx, ...btnSmSx, minHeight: 44, fontSize: '13px', maxWidth: '100%' }}
+            >
+              {ex.label}
+            </Box>
+          ))}
+        </Box>
+      </>
+    )}
     <Box component="p" sx={{ m: 0, mt: '8px', color: SH.muted, fontSize: '13px' }}>
-      Results stay cached for 10 minutes, so a site scanned a moment ago opens again without using a
+      Results stay cached for 10 minutes, so a repeat scan of the same site does not use another
       scan.
     </Box>
   </Box>
@@ -264,9 +282,8 @@ export const ScanClient: React.FC = () => {
       setBadge(result.badge ?? null);
       setShareToken(result.shareToken ?? null);
       setCachedAgo(result.cached ? formatCachedAgo(result.cachedAt, Date.now()) : null);
-      setStaleAt(
-        result.stale ? (formatCompletedAt(result.cachedAt) ?? 'an earlier scan today') : null,
-      );
+      // '' = stale but its time is unusable (the note then drops the time instead of guessing one)
+      setStaleAt(result.stale ? (formatCompletedAt(result.cachedAt) ?? '') : null);
       revealResult.current = true;
       setPhase('done');
       return;

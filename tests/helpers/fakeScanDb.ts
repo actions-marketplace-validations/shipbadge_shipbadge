@@ -1,4 +1,5 @@
 import type {
+  InterestChoice,
   BeginArgs,
   BeginResult,
   FinishArgs,
@@ -16,7 +17,10 @@ import { DbUnavailableError } from '../../lib/server/db';
 export class FakeScanDb implements ScanDb {
   quota = new Map<string, { scans: number; requests: number }>();
   globalScans = 0;
-  requests = new Map<string, { host: string; ipKey: string; wideKey: string; done: boolean }>();
+  requests = new Map<
+    string,
+    { host: string; ipKey: string; wideKey: string; done: boolean; targetCounted: boolean }
+  >();
   cache = new Map<string, { report: unknown; at: number }>();
   /** Per-network scans (the wide bucket). */
   wide = new Map<string, number>();
@@ -25,11 +29,14 @@ export class FakeScanDb implements ScanDb {
   shares = new Map<string, number>();
   /** Live scans per target today (the per-target cap counter) and when each live scan started (for "popular"). */
   targetScans = new Map<string, number>();
-  liveStarts = new Map<string, number[]>();
+  liveStarts = new Map<string, { t: number; wide: string }[]>();
+  /** When each capped target last let its hourly trickle scan through. */
+  trickleAt = new Map<string, number>();
   /** Anonymous interest: clients counted today, and the day's total. */
   interestClients = new Set<string>();
   interestTotal = 0;
-  interestCalls: { ipKey: string; dailyCap: number }[] = [];
+  interestCalls: { ipKey: string; wideKey: string; choice: InterestChoice; dailyCap: number }[] =
+    [];
   interestDaysAsked = 0;
   calls: {
     begin: BeginArgs[];
@@ -55,50 +62,84 @@ export class FakeScanDb implements ScanDb {
     this.calls.begin.push(a);
     if (this.failWith) throw this.failWith;
     const retryAfter = 3600;
+    const now = this.now();
     const row = this.quota.get(a.ipKey) ?? { scans: 0, requests: 0 };
     this.quota.set(a.ipKey, row);
     row.requests += 1;
     if (row.requests > a.requestCeiling) return { decision: 'request_ceiling', retryAfter };
+    const hit = this.cache.get(`${a.host}|${a.mode}`);
+    const fresh = (maxSec: number) => !!hit && now - hit.at < maxSec * 1000;
+    const cached = (): BeginResult => ({
+      decision: 'cache_hit',
+      report: hit!.report,
+      cachedAt: new Date(hit!.at).toISOString(),
+      retryAfter: 0,
+    });
     if (a.cacheTtlSec > 0) {
-      const hit = this.cache.get(`${a.host}|${a.mode}`);
-      const recent = (this.liveStarts.get(a.host) ?? []).filter((t) => this.now() - t < 3_600_000);
-      const ttl =
-        recent.length >= 3 && a.popularTtlSec
-          ? Math.max(a.cacheTtlSec, a.popularTtlSec)
-          : a.cacheTtlSec;
-      if (hit && this.now() - hit.at < ttl * 1000) {
-        return {
-          decision: 'cache_hit',
-          report: hit.report,
-          cachedAt: new Date(hit.at).toISOString(),
-          retryAfter: 0,
-        };
-      }
+      if (fresh(a.cacheTtlSec)) return cached();
+      // popular: 3 or more different networks live-scanned it in the last hour
+      const networks = new Set(
+        (this.liveStarts.get(a.host) ?? []).filter((l) => now - l.t < 3_600_000).map((l) => l.wide),
+      );
+      if (
+        a.popularTtlSec &&
+        a.popularTtlSec > a.cacheTtlSec &&
+        networks.size >= 3 &&
+        fresh(a.popularTtlSec)
+      )
+        return cached();
     }
-    if (row.scans >= a.dailyLimit) return { decision: 'daily_limit', retryAfter };
+    const apply = !!a.targetCap && !a.targetExempt;
+    const capped = apply && (this.targetScans.get(a.host) ?? 0) >= a.targetCap!;
+    const staleRow = hit && a.staleMaxSec && now - hit.at < a.staleMaxSec * 1000 ? hit : undefined;
+    const stale = (): BeginResult => ({
+      decision: 'target_cap',
+      ...(staleRow
+        ? { report: staleRow.report, cachedAt: new Date(staleRow.at).toISOString() }
+        : {}),
+      retryAfter,
+    });
+    if (capped && staleRow && now - staleRow.at < 3_600_000) return stale();
+    if (row.scans >= a.dailyLimit)
+      return capped && staleRow ? stale() : { decision: 'daily_limit', retryAfter };
     if ((this.wide.get(a.wideKey) ?? 0) >= a.wideLimit)
-      return { decision: 'daily_limit', retryAfter };
-    const counted = !!a.targetCap && !a.targetExempt;
-    if (counted && (this.targetScans.get(a.host) ?? 0) >= a.targetCap!) {
-      const stale = this.cache.get(`${a.host}|${a.mode}`);
-      if (stale && a.staleMaxSec && this.now() - stale.at < a.staleMaxSec * 1000) {
-        return {
-          decision: 'target_cap',
-          report: stale.report,
-          cachedAt: new Date(stale.at).toISOString(),
-          retryAfter,
-        };
+      return capped && staleRow ? stale() : { decision: 'daily_limit', retryAfter };
+    let counted = false;
+    if (apply) {
+      const dayStart = new Date(now).setUTCHours(0, 0, 0, 0);
+      const mine = (this.liveStarts.get(a.host) ?? []).filter(
+        (l) => l.wide === a.wideKey && l.t >= dayStart,
+      ).length;
+      if (mine >= 3) return stale();
+      if ((this.targetScans.get(a.host) ?? 0) >= a.targetCap!) {
+        const last = this.trickleAt.get(a.host);
+        const old = !staleRow || now - staleRow.at >= 3_600_000;
+        if (a.staleMaxSec && old && (last === undefined || now - last >= 3_600_000)) {
+          this.trickleAt.set(a.host, now); // the trickle: one live scan, not a counted slot
+        } else {
+          return stale();
+        }
+      } else {
+        counted = true;
       }
-      return { decision: 'target_cap', retryAfter };
     }
     if (this.globalScans >= a.globalCap) return { decision: 'global_cap', retryAfter };
     if (counted) this.targetScans.set(a.host, (this.targetScans.get(a.host) ?? 0) + 1);
-    this.liveStarts.set(a.host, [...(this.liveStarts.get(a.host) ?? []), this.now()]);
+    this.liveStarts.set(a.host, [
+      ...(this.liveStarts.get(a.host) ?? []),
+      { t: now, wide: a.wideKey },
+    ]);
     this.globalScans += 1;
     row.scans += 1;
     this.wide.set(a.wideKey, (this.wide.get(a.wideKey) ?? 0) + 1);
     const scanId = `scan-${++this.seq}`;
-    this.requests.set(scanId, { host: a.host, ipKey: a.ipKey, wideKey: a.wideKey, done: false });
+    this.requests.set(scanId, {
+      host: a.host,
+      ipKey: a.ipKey,
+      wideKey: a.wideKey,
+      done: false,
+      targetCounted: counted,
+    });
     return { decision: 'allowed', scanId, retryAfter: 0 };
   }
 
@@ -190,30 +231,47 @@ export class FakeScanDb implements ScanDb {
       if (row && row.scans > 0) row.scans -= 1;
       if (this.globalScans > 0) this.globalScans -= 1;
       const t = this.targetScans.get(r.host);
-      if (t) this.targetScans.set(r.host, t - 1);
+      if (r.targetCounted && t) this.targetScans.set(r.host, t - 1);
       this.wide.set(r.wideKey, Math.max(0, (this.wide.get(r.wideKey) ?? 0) - 1));
     } else if (a.status === 200 && a.report) {
       this.cache.set(`${r.host}|quick`, { report: a.report, at: this.now() });
     }
   }
 
+  /** Anonymous answers: clients and networks counted today, and the day's totals. */
+  interestWide = new Map<string, number>();
+  interestYes = 0;
+  interestNo = 0;
+
   async interestCount(
     ipKey: string,
+    wideKey: string,
+    choice: InterestChoice,
     dailyCap: number,
   ): Promise<'counted' | 'duplicate' | 'capped'> {
     if (this.failWith) throw this.failWith;
-    this.interestCalls.push({ ipKey, dailyCap });
+    this.interestCalls.push({ ipKey, wideKey, choice, dailyCap });
     if (this.interestClients.has(ipKey)) return 'duplicate';
+    if ((this.interestWide.get(wideKey) ?? 0) >= 2) return 'duplicate';
     if (this.interestTotal >= dailyCap) return 'capped';
     this.interestClients.add(ipKey);
+    this.interestWide.set(wideKey, (this.interestWide.get(wideKey) ?? 0) + 1);
     this.interestTotal += 1;
+    if (choice === 'team') this.interestYes += 1;
+    else this.interestNo += 1;
     return 'counted';
   }
 
-  async interestDaily(days: number): Promise<{ day: string; count: number }[]> {
+  async interestDaily(days: number): Promise<{ day: string; yes: number; no: number }[]> {
     if (this.failWith) throw this.failWith;
     this.interestDaysAsked = days;
-    return [{ day: new Date(this.now()).toISOString().slice(0, 10), count: this.interestTotal }];
+    return [
+      {
+        day: new Date(this.now()).toISOString().slice(0, 10),
+        yes: this.interestYes,
+        no: this.interestNo,
+      },
+    ];
   }
 
   async maintenance(): Promise<Record<string, number>> {

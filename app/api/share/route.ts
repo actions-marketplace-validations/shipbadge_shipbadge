@@ -6,7 +6,7 @@ import {
   SHARE_TTL_DAYS,
 } from '../../../lib/server/shareConfig';
 import { checkJsonPost, GUARD_MESSAGES } from '../../../lib/server/requestGuard';
-import { readCappedBody } from '../scan/route';
+import { readCappedBody } from '../../../lib/server/body';
 import { quotaKeysForRequest } from '../../../lib/server/quotaKey';
 import { allowBurst } from '../../../lib/server/burst';
 import { DbUnavailableError, getScanDb } from '../../../lib/server/db';

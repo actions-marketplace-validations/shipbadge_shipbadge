@@ -1,3 +1,5 @@
+import { normalizeHostname } from './hostname';
+
 /**
  * The example sites offered as one-click chips on the scanner (see EXAMPLE_TARGETS in
  * lib/ui/siteConfig.ts), and how their reports are cached. This is the one allowlist: only these
@@ -39,7 +41,7 @@ export function isExampleTarget(target: URL): boolean {
 function isExample(target: URL): boolean {
   return EXAMPLE_SCAN_URLS.some((u) => {
     const e = new URL(u);
-    return e.protocol === target.protocol && e.hostname === target.hostname.toLowerCase();
+    return e.protocol === target.protocol && e.hostname === normalizeHostname(target.hostname);
   });
 }
 
@@ -51,7 +53,7 @@ function isExample(target: URL): boolean {
  */
 export function scanCacheKey(target: URL): string | null {
   if (!isPlainHome(target)) return null;
-  const host = target.hostname.toLowerCase();
+  const host = normalizeHostname(target.hostname);
   if (target.protocol === 'https:') return host;
   if (target.protocol === 'http:' && isExample(target)) return `${host}:http`;
   return null;

@@ -23,7 +23,7 @@ export interface BeginArgs {
   requestCeiling: number;
   globalCap: number;
   cacheTtlSec: number;
-  /** Live scans one target may have per UTC day (0 or missing: no cap). */
+  /** Live scans one target may have per UTC day (0 or missing: no cap; otherwise clamped 1..100000). */
   targetCap?: number;
   /** An example target: never counted, never capped. */
   targetExempt?: boolean;
@@ -85,6 +85,8 @@ export interface SharedReportRow {
   report: unknown;
 }
 
+export type InterestChoice = 'team' | 'no';
+
 export interface ScanDb {
   begin(args: BeginArgs): Promise<BeginResult>;
   /** Copy the newest cached report of a host into a shared report (never takes a report body). */
@@ -95,9 +97,14 @@ export interface ScanDb {
   shareDelete(id: string): Promise<boolean>;
   finish(args: FinishArgs): Promise<void>;
   /** One anonymous "team tier" click: counted, a repeat from the same client today, or over the day's cap. */
-  interestCount(ipKey: string, dailyCap: number): Promise<'counted' | 'duplicate' | 'capped'>;
-  /** Daily interest counts of the last `days` days, newest first. */
-  interestDaily(days: number): Promise<{ day: string; count: number }[]>;
+  interestCount(
+    ipKey: string,
+    wideKey: string,
+    choice: InterestChoice,
+    dailyCap: number,
+  ): Promise<'counted' | 'duplicate' | 'capped'>;
+  /** Daily interest answers (yes = "team", no) of the last `days` days, newest first. */
+  interestDaily(days: number): Promise<{ day: string; yes: number; no: number }[]>;
   maintenance(): Promise<Record<string, number>>;
 }
 
@@ -176,7 +183,10 @@ export function createScanDb(rpc: Rpc, timeouts: { firstMs: number; callMs: numb
         p_req_ceiling: a.requestCeiling,
         p_global_cap: a.globalCap,
         p_cache_ttl_sec: a.cacheTtlSec,
-        ...(a.targetCap !== undefined && { p_target_cap: clampCap(a.targetCap) }),
+        // 0 means "no cap"; anything else is a bounded integer.
+        ...(a.targetCap !== undefined && {
+          p_target_cap: a.targetCap === 0 ? 0 : clampCap(a.targetCap),
+        }),
         ...(a.targetExempt !== undefined && { p_target_exempt: a.targetExempt }),
         ...(a.popularTtlSec !== undefined && { p_popular_ttl_sec: a.popularTtlSec }),
         ...(a.staleMaxSec !== undefined && { p_stale_max_sec: a.staleMaxSec }),
@@ -267,9 +277,11 @@ export function createScanDb(rpc: Rpc, timeouts: { firstMs: number; callMs: numb
         p_report: a.report,
       });
     },
-    async interestCount(ipKey, dailyCap) {
+    async interestCount(ipKey, wideKey, choice, dailyCap) {
       const data = (await call('interest_count', {
         p_ip_key: ipKey,
+        p_wide_key: wideKey,
+        p_choice: choice,
         p_daily_cap: clampCap(dailyCap),
       })) as { decision?: string } | null;
       if (
@@ -286,9 +298,9 @@ export function createScanDb(rpc: Rpc, timeouts: { firstMs: number; callMs: numb
       });
       if (!Array.isArray(data))
         throw new DbUnavailableError('interest_daily returned an unexpected answer');
-      return data.flatMap((row: { day?: unknown; count?: unknown }) =>
-        typeof row?.day === 'string' && typeof row.count === 'number'
-          ? [{ day: row.day, count: row.count }]
+      return data.flatMap((row: { day?: unknown; yes?: unknown; no?: unknown }) =>
+        typeof row?.day === 'string' && typeof row.yes === 'number' && typeof row.no === 'number'
+          ? [{ day: row.day, yes: row.yes, no: row.no }]
           : [],
       );
     },

@@ -84,7 +84,7 @@ test.describe('legal pages', () => {
   test('terms, acceptable use and disclaimer render with the date', async ({ page }) => {
     for (const path of ['/terms', '/acceptable-use', '/disclaimer']) {
       await page.goto(path);
-      await expect(page.locator('main')).toContainText('Last updated: December 10, 2026');
+      await expect(page.locator('main')).toContainText('Last updated: December 9, 2026');
       await expect(page.locator('main')).not.toContainText(/governing law/i);
     }
   });

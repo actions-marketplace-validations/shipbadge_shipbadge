@@ -414,7 +414,7 @@ export const ReportView: React.FC<ReportViewProps> = ({
         </Box>
       </ScoreHeader>
 
-      {staleAt && (
+      {staleAt != null && (
         <Box
           role="note"
           data-testid="stale-note"
@@ -428,11 +428,14 @@ export const ReportView: React.FC<ReportViewProps> = ({
             color: SH.text,
           }}
         >
-          Showing the latest result from {staleAt}. This site has reached today&apos;s scan limit.
+          {staleAt
+            ? `Showing the latest result from ${staleAt}.`
+            : 'Showing the latest stored result.'}{' '}
+          This site has reached today&apos;s scan limit.
         </Box>
       )}
 
-      {cachedAgo && !staleAt && (
+      {cachedAgo && staleAt == null && (
         <Box
           role="note"
           data-testid="cached-note"

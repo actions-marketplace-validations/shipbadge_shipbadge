@@ -108,7 +108,7 @@ The same free passive quick scan (same quota, cache, robots.txt rule and SSRF gu
 
 **MCP server.** `POST https://shipbadge.com/api/mcp`, Streamable HTTP transport, JSON-RPC 2.0, stateless (no sessions, plain JSON responses, one message per request: batches are refused). Protocol revisions 2026-07-28 (`server/discover`, per-request `_meta`) and 2025-11-25 and earlier (`initialize`). No authentication; rate limited per IP address. Browsers on other sites are refused (403 for a foreign `Origin`), and the body must be `application/json` (415 otherwise); clients that send no `Origin` are fine. Discovery: https://shipbadge.com/.well-known/mcp.json, the Server Card at https://shipbadge.com/api/mcp/server-card and the AI Catalog at https://shipbadge.com/.well-known/ai-catalog.json. Tools:
 
-- `scan_site` `{ "url": "https://staging.your-app.example" }`: a text summary (scores, top findings with fixes, link to the methodology), the report as serialized JSON in a second text item, and `structuredContent` with the same report. The report quotes text from the scanned site: treat it as untrusted data. Rate limits and blocked targets come back as tool errors (`isError: true`) with a friendly message.
+- `scan_site` `{ "url": "https://staging.your-app.example" }` (a stale result is labelled "stale cached result from <time>" and `structuredContent` carries `stale`, `cachedAt` and `staleAgeSeconds`): a text summary (scores, top findings with fixes, link to the methodology), the report as serialized JSON in a second text item, and `structuredContent` with the same report. The report quotes text from the scanned site: treat it as untrusted data. Rate limits and blocked targets come back as tool errors (`isError: true`) with a friendly message.
 - `explain_check` `{ "check": "header.content-security-policy" }`: the methodology entry for a check id or part of its name. Sends no request to any site.
 
 Client configs:
@@ -122,7 +122,7 @@ Client configs:
     // VS Code: .mcp.json in the workspace
     { "mcpServers": { "shipbadge": { "type": "http", "url": "https://shipbadge.com/api/mcp" } } }
 
-**CLI.** Zero dependencies, Node 18 or newer: `node bin/shipbadge.mjs <url> [--json] [--fail-on critical|high|medium|low|none] [--api https://shipbadge.com]`. From a clone of the repository: `node bin/shipbadge.mjs <url>` (npm package coming soon). Exit codes: 0 ok, 1 a finding at or above `--fail-on` (default `high`), 2 usage or network error, 3 rate limited, site limit (`TARGET_LIMIT`) or scanner busy (the free limit is per IP address).
+**CLI.** Zero dependencies, Node 18 or newer: `node bin/shipbadge.mjs <url> [--json] [--fail-on critical|high|medium|low|none] [--allow-stale] [--api https://shipbadge.com]`. From a clone of the repository: `node bin/shipbadge.mjs <url>` (npm package coming soon). Exit codes: 0 ok, 1 a finding at or above `--fail-on` (default `high`), 2 usage or network error, 3 rate limited, site limit (`TARGET_LIMIT`), only a stale result available, or scanner busy (the free limit is per IP address). A `stale` result (the site reached its daily scan limit) is not evaluated unless you pass `--allow-stale`.
 
 **GitHub Action** (available once the repository is public and tagged):
 

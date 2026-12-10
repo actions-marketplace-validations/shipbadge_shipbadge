@@ -369,7 +369,7 @@ describe('who may call what', () => {
     `select public.share_create('${'A'.repeat(22)}','${KEY}','${WIDE}','x.test','quick','scan-id-1',10,30,300,30,172800)`,
     `select public.share_get('${'A'.repeat(22)}')`,
     `select public.share_delete('${'A'.repeat(22)}')`,
-    `select public.interest_count('${KEY}', 5000)`,
+    `select public.interest_count('${KEY}','${WIDE}','team', 5000)`,
     `select public.interest_daily(60)`,
   ];
 
@@ -700,20 +700,16 @@ describe('purge of shared reports', () => {
   });
 });
 
-describe('per-target daily cap (scan_begin v3)', () => {
-  const cap = (o: Partial<Record<string, unknown>> = {}) => ({
-    limit: 100,
-    wideLimit: 1000,
-    ceiling: 1000,
-    ...o,
-  });
+describe('per-target daily cap (scan_begin)', () => {
+  const ipN = (n: number) => String(n).repeat(64).slice(0, 64);
+  /** Each client gets its own network unless a test says otherwise. */
+  const wideN = (n: number) => 'w' + String(n).repeat(63).slice(0, 63);
   async function beginT(
-    over: Partial<Record<string, unknown>> = {},
+    n: number,
     t: Partial<Record<string, unknown>> = {},
+    keys: { key?: string; wide?: string } = {},
   ): Promise<J> {
     const a = {
-      key: KEY,
-      wide: WIDE,
       host: 'cap.test',
       cap: 3,
       exempt: false,
@@ -721,14 +717,13 @@ describe('per-target daily cap (scan_begin v3)', () => {
       stale: 172800,
       ttl: 600,
       global: 300,
-      ...over,
       ...t,
     };
     const r = await db.query<{ r: J }>(
       `select public.scan_begin($1,$2,$3,'quick',$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
       [
-        a.key,
-        a.wide,
+        keys.key ?? ipN(n),
+        keys.wide ?? wideN(n),
         a.host,
         100,
         1000,
@@ -743,16 +738,25 @@ describe('per-target daily cap (scan_begin v3)', () => {
     );
     return r.rows[0].r;
   }
-  void cap;
-  const ipN = (n: number) => String(n).repeat(64).slice(0, 64);
+  /** Use up this hour's trickle, so a capped target answers like one that is capped for good. */
+  const burnTrickle = (host: string) =>
+    db.query(
+      `update scan.target_day set last_trickle_at = now() where target_key = $1 and day = (now() at time zone 'utc')::date`,
+      [host],
+    );
+  const targetScans = async (key: string) =>
+    (
+      await db.query<{ scans: number }>(`select scans from scan.target_day where target_key = $1`, [
+        key,
+      ])
+    ).rows[0]?.scans;
 
   it('allows the cap, then target_cap with no report, spending nothing for the requester', async () => {
     await reset();
-    for (let i = 1; i <= 3; i++) {
-      expect((await beginT({ key: ipN(i), ttl: 0 })).decision).toBe('allowed');
-    }
+    for (let i = 1; i <= 3; i++) expect((await beginT(i, { ttl: 0 })).decision).toBe('allowed');
+    await burnTrickle('cap.test');
     const before = await db.query<{ scans: number }>('select scans from scan.global_day');
-    const r = await beginT({ key: ipN(4), ttl: 0 });
+    const r = await beginT(4, { ttl: 0 });
     expect(r.decision).toBe('target_cap');
     expect(r.report).toBeUndefined();
     expect(Number(r.retry_after)).toBeGreaterThan(0);
@@ -764,223 +768,322 @@ describe('per-target daily cap (scan_begin v3)', () => {
     expect(q.rows[0].scans).toBe(0);
     const after = await db.query<{ scans: number }>('select scans from scan.global_day');
     expect(after.rows[0].scans).toBe(before.rows[0].scans);
-    expect(
-      (
-        await db.query<{ scans: number }>(
-          `select scans from scan.target_day where target_key = 'cap.test'`,
-        )
-      ).rows[0].scans,
-    ).toBe(3);
+    expect(await targetScans('cap.test')).toBe(3);
   });
 
   it('serves the stored report (any age within retention) when capped, nothing older', async () => {
     await reset();
-    const first = await beginT({ key: ipN(1), ttl: 0 });
+    const first = await beginT(1, { ttl: 0 });
     await finish(first.scan_id, { report: { summary: { score: 5 } } });
-    await beginT({ key: ipN(2), ttl: 0 });
-    await beginT({ key: ipN(3), ttl: 0 });
+    await beginT(2, { ttl: 0 });
+    await beginT(3, { ttl: 0 });
     await db.exec(`update scan.scan_cache set created_at = now() - interval '30 hours'`);
-    const r = await beginT({ key: ipN(4) });
+    await burnTrickle('cap.test');
+    const r = await beginT(4);
     expect(r.decision).toBe('target_cap');
     expect(r.report).toEqual({ summary: { score: 5 } });
     expect(typeof r.cached_at).toBe('string');
     await db.exec(`update scan.scan_cache set created_at = now() - interval '3 days'`);
-    expect((await beginT({ key: ipN(5) })).report).toBeUndefined();
+    expect((await beginT(5)).report).toBeUndefined();
   });
 
   it('example targets are exempt: no counter row, never capped', async () => {
     await reset();
     for (let i = 1; i <= 6; i++) {
-      expect((await beginT({ key: ipN(i), exempt: true, host: 'ex.test', ttl: 0 })).decision).toBe(
-        'allowed',
-      );
+      expect((await beginT(i, { exempt: true, host: 'ex.test', ttl: 0 })).decision).toBe('allowed');
     }
     expect((await db.query('select 1 from scan.target_day')).rows).toHaveLength(0);
   });
 
-  it('p_target_cap of 0 (or omitted) disables the cap; a huge cap is clamped, not an error', async () => {
+  it('p_target_cap of 0 disables the cap; a huge cap is clamped, not an error', async () => {
     await reset();
     for (let i = 1; i <= 4; i++)
-      expect((await beginT({ key: ipN(i), cap: 0, ttl: 0 })).decision).toBe('allowed');
-    expect((await beginT({ key: ipN(5), cap: 2_000_000, host: 'big.test', ttl: 0 })).decision).toBe(
+      expect((await beginT(i, { cap: 0, ttl: 0 })).decision).toBe('allowed');
+    expect((await beginT(5, { cap: 2_000_000, host: 'big.test', ttl: 0 })).decision).toBe(
       'allowed',
     );
   });
 
   it('keys by host, and host:http is a different target', async () => {
     await reset();
-    for (let i = 1; i <= 3; i++) await beginT({ key: ipN(i), ttl: 0, host: 'same.test' });
-    expect((await beginT({ key: ipN(4), ttl: 0, host: 'same.test' })).decision).toBe('target_cap');
-    expect((await beginT({ key: ipN(4), ttl: 0, host: 'same.test:http' })).decision).toBe(
-      'allowed',
-    );
-    expect((await beginT({ key: ipN(4), ttl: 0, host: 'other.test' })).decision).toBe('allowed');
+    for (let i = 1; i <= 3; i++) await beginT(i, { ttl: 0, host: 'same.test' });
+    await burnTrickle('same.test');
+    expect((await beginT(4, { ttl: 0, host: 'same.test' })).decision).toBe('target_cap');
+    expect((await beginT(4, { ttl: 0, host: 'same.test:http' })).decision).toBe('allowed');
+    expect((await beginT(4, { ttl: 0, host: 'other.test' })).decision).toBe('allowed');
   });
 
   it('a cache hit does not count against the target', async () => {
     await reset();
-    const first = await beginT({ key: ipN(1), host: 'hit.test' });
+    const first = await beginT(1, { host: 'hit.test' });
     await finish(first.scan_id, { report: { x: 1 } });
     for (let i = 2; i <= 8; i++)
-      expect((await beginT({ key: ipN(i), host: 'hit.test' })).decision).toBe('cache_hit');
-    expect(
-      (
-        await db.query<{ scans: number }>(
-          `select scans from scan.target_day where target_key = 'hit.test'`,
-        )
-      ).rows[0].scans,
-    ).toBe(1);
+      expect((await beginT(i, { host: 'hit.test' })).decision).toBe('cache_hit');
+    expect(await targetScans('hit.test')).toBe(1);
   });
 
-  it('a refund gives the target slot back; so does an abandoned scan', async () => {
+  it('a refund gives the target slot back; so does an abandoned scan; an exempt or uncapped scan gives back nothing', async () => {
     await reset();
-    const a = await beginT({ key: ipN(1), host: 'ref.test', ttl: 0 });
+    const a = await beginT(1, { host: 'ref.test', ttl: 0 });
     await finish(a.scan_id, { status: 400, code: 'DNS_NOT_FOUND', refund: true });
-    const b = await beginT({ key: ipN(2), host: 'ref.test', ttl: 0 });
+    expect(await targetScans('ref.test')).toBe(0);
+    const b = await beginT(2, { host: 'ref.test', ttl: 0 });
     await db.query(
       `update scan.scan_request set created_at = now() - interval '6 minutes' where id = $1::uuid`,
       [b.scan_id],
     );
     await db.query('select public.scan_maintenance()');
-    expect(
-      (
-        await db.query<{ scans: number }>(
-          `select scans from scan.target_day where target_key = 'ref.test'`,
-        )
-      ).rows[0].scans,
-    ).toBe(0);
+    expect(await targetScans('ref.test')).toBe(0);
+    // another target already holds 2; an uncapped scan of it that is refunded must not take one back
+    await beginT(3, { host: 'other.test', ttl: 0 });
+    await beginT(4, { host: 'other.test', ttl: 0 });
+    const free = await beginT(5, { host: 'other.test', ttl: 0, cap: 0 });
+    await finish(free.scan_id, { status: 400, code: 'DNS_NOT_FOUND', refund: true });
+    expect(await targetScans('other.test')).toBe(2);
   });
 
   it('when the global cap refuses, the target slot is not kept', async () => {
     await reset();
-    await beginT({ key: ipN(1), host: 'gl1.test', global: 1, ttl: 0 });
-    expect((await beginT({ key: ipN(2), host: 'gl2.test', global: 1, ttl: 0 })).decision).toBe(
-      'global_cap',
-    );
-    const r = await db.query<{ scans: number }>(
-      `select scans from scan.target_day where target_key = 'gl2.test'`,
-    );
-    expect(r.rows[0].scans).toBe(0);
+    await beginT(1, { host: 'gl1.test', global: 1, ttl: 0 });
+    expect((await beginT(2, { host: 'gl2.test', global: 1, ttl: 0 })).decision).toBe('global_cap');
+    expect(await targetScans('gl2.test')).toBe(0);
   });
 
-  it('20 concurrent requests for one target never exceed the cap', async () => {
+  it('20 requests for one target in a row never exceed the cap (atomic SQL; PGlite has one connection)', async () => {
     await reset();
-    const results = await Promise.all(
-      Array.from({ length: 20 }, (_, i) =>
-        beginT({
-          key: ipN((i % 9) + 1) + String(i).padStart(2, '0') + 'a'.repeat(0),
-          host: 'race.test',
-          cap: 5,
-          ttl: 0,
-        }),
-      ),
-    );
+    const results: J[] = [];
+    for (let i = 1; i <= 20; i++) {
+      results.push(await beginT(i, { host: 'race.test', cap: 5, ttl: 0 }));
+      if (i === 5) await burnTrickle('race.test');
+    }
     expect(results.filter((r) => r.decision === 'allowed')).toHaveLength(5);
     expect(results.filter((r) => r.decision === 'target_cap')).toHaveLength(15);
+    expect(await targetScans('race.test')).toBe(5);
+  });
+
+  it('one network may take at most 3 live scans of one target per day; others are unaffected', async () => {
+    await reset();
+    const wide = 'n'.repeat(64);
+    for (let i = 1; i <= 3; i++)
+      expect((await beginT(i, { host: 'net.test', cap: 50, ttl: 0 }, { wide })).decision).toBe(
+        'allowed',
+      );
+    const fourth = await beginT(4, { host: 'net.test', cap: 50, ttl: 0 }, { wide });
+    expect(fourth.decision).toBe('target_cap');
+    // its own quota is not spent, and no target slot was taken
     expect(
       (
-        await db.query<{ scans: number }>(
-          `select scans from scan.target_day where target_key = 'race.test'`,
-        )
+        await db.query<{ scans: number }>('select scans from scan.quota_day where ip_key = $1', [
+          ipN(4),
+        ])
       ).rows[0].scans,
-    ).toBe(5);
+    ).toBe(0);
+    expect(await targetScans('net.test')).toBe(3);
+    expect((await beginT(5, { host: 'net.test', cap: 50, ttl: 0 })).decision).toBe('allowed');
+    // with a stored report the network gets it, whatever its age
+    const done = await db.query<{ id: string }>(`select id from scan.scan_request limit 1`);
+    await finish(done.rows[0].id, { report: { r: 1 } });
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '5 hours'`);
+    const again = await beginT(6, { host: 'net.test', cap: 50, ttl: 0 }, { wide });
+    expect(again).toMatchObject({ decision: 'target_cap', report: { r: 1 } });
+  });
+
+  it('the trickle: a capped target lets exactly one live scan per hour through once its report is over 60 minutes old', async () => {
+    await reset();
+    const first = await beginT(1, { host: 'trick.test', cap: 2, ttl: 0 });
+    await finish(first.scan_id, { report: { v: 1 } });
+    await beginT(2, { host: 'trick.test', cap: 2, ttl: 0 });
+    // capped, report is fresh: served from the cache, no trickle
+    expect(await beginT(3, { host: 'trick.test', cap: 2 })).toMatchObject({
+      decision: 'cache_hit',
+      report: { v: 1 },
+    });
+    // 30 minutes old (past the 10-minute cache, inside 60): the capped answer, still no trickle
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '30 minutes'`);
+    expect(await beginT(8, { host: 'trick.test', cap: 2 })).toMatchObject({
+      decision: 'target_cap',
+      report: { v: 1 },
+    });
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '2 hours'`);
+    // report is older than 60 minutes: exactly one request wins the trickle
+    const win = await beginT(4, { host: 'trick.test', cap: 2 });
+    expect(win.decision).toBe('allowed');
+    const lose = await beginT(5, { host: 'trick.test', cap: 2 });
+    expect(lose).toMatchObject({ decision: 'target_cap', report: { v: 1 } });
+    // the trickle scan is not a counted slot: finishing it fresh makes the report new again
+    expect(await targetScans('trick.test')).toBe(2);
+    await finish(win.scan_id, { report: { v: 2 } });
+    expect(await beginT(6, { host: 'trick.test', cap: 2 })).toMatchObject({
+      decision: 'cache_hit',
+      report: { v: 2 },
+    });
+    // an hour later the next trickle is allowed again; a refunded trickle does not take a slot back
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '2 hours'`);
+    await db.exec(`update scan.target_day set last_trickle_at = now() - interval '61 minutes'`);
+    const next = await beginT(7, { host: 'trick.test', cap: 2 });
+    expect(next.decision).toBe('allowed');
+    await finish(next.scan_id, { status: 400, code: 'DNS_NOT_FOUND', refund: true });
+    expect(await targetScans('trick.test')).toBe(2);
+  });
+
+  it('with no stored report at all a capped target still trickles one scan per hour', async () => {
+    await reset();
+    for (let i = 1; i <= 2; i++) await beginT(i, { host: 'bare.test', cap: 2, ttl: 0 });
+    expect((await beginT(3, { host: 'bare.test', cap: 2 })).decision).toBe('allowed');
+    expect((await beginT(4, { host: 'bare.test', cap: 2 })).decision).toBe('target_cap');
+  });
+
+  it('a requester at their own limit still gets the stale report of a capped target', async () => {
+    await reset();
+    const first = await beginT(1, { host: 'lim.test', cap: 1, ttl: 0 });
+    await finish(first.scan_id, { report: { s: 1 } });
+    await db.exec(`update scan.scan_cache set created_at = now() - interval '30 minutes'`);
+    const r = await db.query<{ r: J }>(
+      `select public.scan_begin($1,$2,'lim.test','quick',0,1000,1000,300,600,1,false,3600,172800) as r`,
+      [ipN(9), wideN(9)],
+    );
+    expect(r.rows[0].r).toMatchObject({ decision: 'target_cap', report: { s: 1 } });
+    // an uncapped target still reports the client's own limit
+    const u = await db.query<{ r: J }>(
+      `select public.scan_begin($1,$2,'free.test','quick',0,1000,1000,300,600,1,false,3600,172800) as r`,
+      [ipN(9), wideN(9)],
+    );
+    expect(u.rows[0].r.decision).toBe('daily_limit');
   });
 
   it('maintenance purges old target_day rows only', async () => {
     await reset();
-    await db.exec(`insert into scan.target_day values ('old.test', (now() at time zone 'utc')::date - 3, 4),
-                                                      ('now.test', (now() at time zone 'utc')::date, 1)`);
+    await db.exec(`insert into scan.target_day (target_key, day, scans) values
+      ('old.test', (now() at time zone 'utc')::date - 3, 4), ('now.test', (now() at time zone 'utc')::date, 1)`);
     const r = await db.query<{ r: J }>('select public.scan_maintenance() as r');
     expect(r.rows[0].r).toMatchObject({ target_day: 1 });
     expect((await db.query('select 1 from scan.target_day')).rows).toHaveLength(1);
   });
 });
 
-describe('popular targets (3 live scans in an hour)', () => {
+describe('lock order', () => {
+  it('every function that touches the counters takes quota -> target -> global', async () => {
+    // release_scan updates quota_day, then target_day, then global_day (read from the source)
+    const r = await db.query<{ src: string }>(
+      `select prosrc as src from pg_proc where proname = 'release_scan'`,
+    );
+    const src = r.rows[0].src;
+    const q = src.indexOf('scan.quota_day');
+    const t = src.indexOf('scan.target_day');
+    const g = src.indexOf('scan.global_day');
+    expect(q).toBeGreaterThan(-1);
+    expect(q).toBeLessThan(t);
+    expect(t).toBeLessThan(g);
+    // and the functions pin a lock timeout
+    const f = await db.query<{ proname: string; proconfig: string[] }>(
+      `select proname, proconfig from pg_proc where proname in ('scan_begin','scan_finish','scan_maintenance','interest_count')`,
+    );
+    for (const row of f.rows) expect(row.proconfig).toContain('lock_timeout=5s');
+  });
+});
+
+describe('popular targets (3 different networks live-scanned it in an hour)', () => {
   const ipN = (n: number) => String(n).repeat(64).slice(0, 64);
-  const call = (n: number, ttl = 600, popular = 3600) =>
+  const call = (n: number, wide = 'w' + String(n).repeat(63).slice(0, 63), ttl = 600) =>
     db
       .query<{ r: J }>(
-        `select public.scan_begin($1,$2,'pop.test','quick',100,1000,1000,300,$3,0,false,$4,0) as r`,
-        [ipN(n), WIDE, ttl, popular],
+        `select public.scan_begin($1,$2,'pop.test','quick',100,1000,1000,300,$3,0,false,3600,0) as r`,
+        [ipN(n), wide, ttl],
       )
       .then((x) => x.rows[0].r);
 
   it('keeps a 30-minute-old report for a popular target, but not for a quiet one', async () => {
     await reset();
-    const a = await call(1, 0);
+    // one network scanning three times is not popular
+    const a = await call(1, 'a'.repeat(64), 0);
     await finish(a.scan_id, { report: { x: 1 } });
+    await call(2, 'a'.repeat(64), 0);
+    await call(3, 'a'.repeat(64), 0);
     await db.exec(`update scan.scan_cache set created_at = now() - interval '30 minutes'`);
-    // only one live scan in the hour: normal 10-minute lifetime, so the report is too old
-    const quiet = await call(2);
-    expect(quiet.decision).toBe('allowed');
-    await finish(quiet.scan_id, { report: { x: 2 } });
+    expect((await call(4, 'a'.repeat(64))).decision).toBe('allowed');
+    // three different networks make it popular
+    await reset();
+    const b = await call(1, undefined, 0);
+    await finish(b.scan_id, { report: { x: 2 } });
+    await call(2, undefined, 0);
+    await call(3, undefined, 0);
     await db.exec(`update scan.scan_cache set created_at = now() - interval '30 minutes'`);
-    expect((await call(3)).decision).toBe('allowed'); // third live scan in the hour
-    await finish((await call(4, 0)).scan_id);
-    await db.exec(`update scan.scan_cache set created_at = now() - interval '30 minutes'`);
-    const popular = await call(5);
-    expect(popular.decision).toBe('cache_hit');
+    expect((await call(4)).decision).toBe('cache_hit');
     // beyond 60 minutes it is gone again
     await db.exec(`update scan.scan_cache set created_at = now() - interval '70 minutes'`);
-    expect((await call(6)).decision).not.toBe('cache_hit');
+    expect((await call(5)).decision).not.toBe('cache_hit');
   });
 });
 
 describe('interest_count / interest_daily', () => {
-  it('counts one click per client per day, enforces the daily cap, stores only day and count', async () => {
+  const c = (k: string, w: string, choice = 'team', cap = 5000) =>
+    db
+      .query<{ r: J }>('select public.interest_count($1,$2,$3,$4) as r', [k, w, choice, cap])
+      .then((x) => x.rows[0].r);
+  const k = (n: number) => String(n).repeat(64).slice(0, 64);
+  const w = (n: number) => 'w' + String(n).repeat(63).slice(0, 63);
+
+  it('counts one answer per client per day, enforces the daily cap, stores only day and counts', async () => {
     await reset();
     await db.exec('truncate scan.interest_day');
-    const c = (k: string, cap = 5000) =>
-      db
-        .query<{ r: J }>('select public.interest_count($1,$2) as r', [k, cap])
-        .then((x) => x.rows[0].r);
-    expect(await c('1'.repeat(64))).toEqual({ decision: 'counted' });
-    expect(await c('1'.repeat(64))).toEqual({ decision: 'duplicate' });
-    expect(await c('2'.repeat(64), 2)).toEqual({ decision: 'counted' });
-    expect(await c('3'.repeat(64), 2)).toEqual({ decision: 'capped' });
-    // a capped client may try again later: its flag was reverted
-    expect(await c('3'.repeat(64), 100)).toEqual({ decision: 'counted' });
-    const rows = await db.query<{ day: string; clicks: number }>('select * from scan.interest_day');
+    expect(await c(k(1), w(1))).toEqual({ decision: 'counted' });
+    expect(await c(k(1), w(1), 'no')).toEqual({ decision: 'duplicate' });
+    expect(await c(k(2), w(2), 'no', 2)).toEqual({ decision: 'counted' });
+    expect(await c(k(3), w(3), 'team', 2)).toEqual({ decision: 'capped' });
+    // a capped client may try again later: its flags were reverted
+    expect(await c(k(3), w(3), 'team', 100)).toEqual({ decision: 'counted' });
+    const rows = await db.query<{ clicks: number; declines: number }>(
+      'select * from scan.interest_day',
+    );
     expect(rows.rows).toHaveLength(1);
-    expect(rows.rows[0].clicks).toBe(3);
-    // the table shape: nothing but the day and the count
+    expect(rows.rows[0]).toMatchObject({ clicks: 2, declines: 1 });
     const cols = await db.query<{ column_name: string }>(
       `select column_name from information_schema.columns where table_schema = 'scan' and table_name = 'interest_day' order by 1`,
     );
-    expect(cols.rows.map((r) => r.column_name)).toEqual(['clicks', 'day']);
-    // the only addition to the client table is the boolean flag
-    const q = await db.query<{ column_name: string }>(
-      `select column_name from information_schema.columns where table_schema = 'scan' and table_name = 'quota_day' order by 1`,
+    expect(cols.rows.map((r) => r.column_name)).toEqual(['clicks', 'day', 'declines']);
+  });
+
+  it('a network (IPv6 /48 rotation) counts at most 2 answers a day, whatever its clients', async () => {
+    await reset();
+    await db.exec('truncate scan.interest_day');
+    const wide = 'r'.repeat(64);
+    expect(await c(k(1), wide)).toEqual({ decision: 'counted' });
+    expect(await c(k(2), wide, 'no')).toEqual({ decision: 'counted' });
+    expect(await c(k(3), wide)).toEqual({ decision: 'duplicate' });
+    expect(await c(k(4), wide)).toEqual({ decision: 'duplicate' });
+    expect(
+      (await db.query<{ clicks: number; declines: number }>('select * from scan.interest_day'))
+        .rows[0],
+    ).toMatchObject({
+      clicks: 1,
+      declines: 1,
+    });
+    // a refused client left no flag behind: another network is still counted
+    expect(await c(k(5), w(5))).toEqual({ decision: 'counted' });
+  });
+
+  it('rejects missing keys and unknown choices, and reads back newest first within the window', async () => {
+    await reset();
+    await db.exec('truncate scan.interest_day');
+    await expect(
+      db.query(`select public.interest_count(null, '${WIDE}', 'team', 5000)`),
+    ).rejects.toThrow(/ip_key and wide_key required/);
+    await expect(c(k(1), w(1), 'maybe')).rejects.toThrow(/choice must be/);
+    await db.exec(`insert into scan.interest_day values ((now() at time zone 'utc')::date, 4, 1),
+      ((now() at time zone 'utc')::date - 59, 2, 0), ((now() at time zone 'utc')::date - 61, 9, 9)`);
+    const r = await db.query<{ r: { day: string; yes: number; no: number }[] }>(
+      'select public.interest_daily(60) as r',
     );
-    expect(q.rows.map((r) => r.column_name)).toEqual([
-      'day',
-      'interest',
-      'ip_key',
-      'requests',
-      'scans',
-      'shares',
+    expect(r.rows[0].r.map((x) => [x.yes, x.no])).toEqual([
+      [4, 1],
+      [2, 0],
     ]);
   });
 
-  it('rejects a missing key, and reads back newest first within the window', async () => {
+  it('maintenance purges interest_day after 90 days', async () => {
     await reset();
-    await db.exec('truncate scan.interest_day');
-    await expect(db.query('select public.interest_count(null, 5000)')).rejects.toThrow(
-      /ip_key required/,
-    );
-    await db.exec(`insert into scan.interest_day values ((now() at time zone 'utc')::date, 4),
-      ((now() at time zone 'utc')::date - 59, 2), ((now() at time zone 'utc')::date - 61, 9)`);
-    const r = await db.query<{ r: { day: string; count: number }[] }>(
-      'select public.interest_daily(60) as r',
-    );
-    expect(r.rows[0].r.map((x) => x.count)).toEqual([4, 2]);
-  });
-
-  it('maintenance purges interest_day after 90 days and the dedupe flag with its quota row', async () => {
-    await reset();
-    await db.exec(`insert into scan.interest_day values ((now() at time zone 'utc')::date - 95, 1),
-                                                       ((now() at time zone 'utc')::date - 10, 1)`);
+    await db.exec(`insert into scan.interest_day values ((now() at time zone 'utc')::date - 95, 1, 0),
+                                                       ((now() at time zone 'utc')::date - 10, 1, 0)`);
     const r = await db.query<{ r: J }>('select public.scan_maintenance() as r');
     expect(r.rows[0].r).toMatchObject({ interest_day: 1 });
   });

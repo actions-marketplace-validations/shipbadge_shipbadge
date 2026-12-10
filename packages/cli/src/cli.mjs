@@ -19,13 +19,16 @@ Options:
                          critical, high (default), medium, low, or none
   --api <url>            API base URL (default ${DEFAULT_API}); a path prefix is kept
   --github               Also write a job summary and outputs when run in GitHub Actions
+  --allow-stale          Evaluate an older stored result when the site reached its daily scan
+                         limit (by default that is exit 3, with a warning showing its age)
   -h, --help             Show this help
   -v, --version          Show the version
 
 Use -- before a URL that starts with a dash.
 
 Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage or network error,
-3 rate limited, target limit or scanner busy (the free scan limit is per IP address),
+3 rate limited, target limit, only a stale result available, or scanner busy (the free scan
+limit is per IP address),
 4 unexpected internal error.`;
 
 export const MIN_NODE_MAJOR = 18;
@@ -34,7 +37,14 @@ class UsageError extends Error {}
 
 /** Parse argv (without node and script). Throws UsageError. */
 export function parseArgs(argv) {
-  const opts = { url: undefined, json: false, failOn: 'high', api: DEFAULT_API, github: false };
+  const opts = {
+    url: undefined,
+    json: false,
+    failOn: 'high',
+    api: DEFAULT_API,
+    github: false,
+    allowStale: false,
+  };
   let endOfOptions = false;
   for (let i = 0; i < argv.length; i++) {
     let arg = argv[i];
@@ -73,6 +83,9 @@ export function parseArgs(argv) {
         break;
       case '--github':
         opts.github = true;
+        break;
+      case '--allow-stale':
+        opts.allowStale = true;
         break;
       case '--fail-on': {
         const level = value().toLowerCase();
@@ -130,13 +143,41 @@ export function failingFindings(report, failOn) {
   return (report.findings ?? []).filter((f) => (RANK[f.severity] ?? 9) <= max);
 }
 
-export function formatText(body, apiBase) {
+/** "5 minutes", "3 hours 12 minutes", "1 day 2 hours": how old a stored result is. */
+export function describeAge(ms) {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+  if (minutes < 60) return plural(minutes, 'minute');
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    const rest = minutes % 60;
+    return rest ? `${plural(hours, 'hour')} ${plural(rest, 'minute')}` : plural(hours, 'hour');
+  }
+  const days = Math.floor(hours / 24);
+  const restHours = hours % 24;
+  return restHours ? `${plural(days, 'day')} ${plural(restHours, 'hour')}` : plural(days, 'day');
+}
+
+/** "<ISO time> (<age> old)" for a stored result, or null when its time is unusable. */
+export function storedResultAge(body, now) {
+  const t = Date.parse(body?.cachedAt ?? '');
+  if (!Number.isFinite(t)) return null;
+  return `${clean(new Date(t).toISOString())} (${describeAge(now - t)} old)`;
+}
+
+export function formatText(body, apiBase, now = Date.now()) {
   const site = new URL(apiBase).origin;
   const r = body.report;
   const s = r.summary;
   const out = [];
   out.push(
-    `Shipbadge scan of ${clean(r.meta?.scannedUrl ?? r.meta?.targetUrl)}${body.stale ? ' (latest result: this site reached its daily scan limit)' : body.cached ? ' (cached result)' : ''}`,
+    `Shipbadge scan of ${clean(r.meta?.scannedUrl ?? r.meta?.targetUrl)}${
+      body.stale
+        ? ` (stale result from ${storedResultAge(body, now) ?? 'an earlier scan'}: this site reached its daily scan limit)`
+        : body.cached
+          ? ' (cached result)'
+          : ''
+    }`,
   );
   out.push(`  Security score: ${Number(s.score)}/100`);
   if (typeof r.aiReadiness?.score === 'number')
@@ -167,10 +208,19 @@ export const cell = (t) =>
     .replace(/>/g, '&gt;')
     .replace(/[\\`*_[\]()|!~#]/g, '\\$&');
 
-export function formatMarkdown(body, apiBase) {
+export function formatMarkdown(body, apiBase, now = Date.now()) {
   const r = body.report;
   const s = r.summary;
   const out = [`### Shipbadge scan: ${cell(r.meta?.scannedUrl ?? r.meta?.targetUrl)}`, ''];
+  if (body.stale || body.cached) {
+    const age = storedResultAge(body, now);
+    out.push(
+      body.stale
+        ? `> Stale result: this site reached its daily scan limit, so this is its latest stored result${age ? `, from ${cell(age)}` : ''}.`
+        : `> Cached result${age ? ` from ${cell(age)}` : ''}.`,
+      '',
+    );
+  }
   out.push('| Security score | AI-ready score | Critical | High | Medium | Low |');
   out.push('| --- | --- | --- | --- | --- | --- |');
   out.push(
@@ -206,9 +256,9 @@ async function requestScan(fetchFn, api, url) {
 }
 
 /** Write the GitHub job summary and outputs. The score is forced to a number: nothing else is written. */
-function writeGithub(body, env, apiBase) {
+function writeGithub(body, env, apiBase, now) {
   if (env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(env.GITHUB_STEP_SUMMARY, `${formatMarkdown(body, apiBase)}\n`);
+    appendFileSync(env.GITHUB_STEP_SUMMARY, `${formatMarkdown(body, apiBase, now)}\n`);
   }
   if (env.GITHUB_OUTPUT) {
     const lines = [];
@@ -244,6 +294,7 @@ async function run(argv, io) {
   const stdout = io.stdout ?? ((t) => process.stdout.write(`${t}\n`));
   const stderr = io.stderr ?? ((t) => process.stderr.write(`${t}\n`));
   const env = io.env ?? process.env;
+  const now = io.now ?? Date.now();
 
   const major = Number((io.nodeVersion ?? process.versions.node).split('.')[0]);
   if (!(major >= MIN_NODE_MAJOR) || typeof fetchFn !== 'function') {
@@ -303,8 +354,17 @@ async function run(argv, io) {
     return 2;
   }
 
+  // A stale result (the site reached its daily scan limit) is not a scan made now: by default it is
+  // not evaluated, so a CI gate never passes or fails on yesterday's report without being told.
+  if (body.stale === true && !opts.allowStale) {
+    stderr(
+      `shipbadge: this site reached its daily scan limit, so only a stale result is available (from ${storedResultAge(body, now) ?? 'an earlier scan'}). It was not evaluated. Try again after the UTC day resets, or pass --allow-stale to evaluate it anyway.`,
+    );
+    return 3;
+  }
+
   const fails = failingFindings(body.report, opts.failOn);
-  stdout(opts.json ? JSON.stringify(body, null, 2) : formatText(body, opts.api));
+  stdout(opts.json ? JSON.stringify(body, null, 2) : formatText(body, opts.api, now));
   if (opts.failOn !== 'none' && fails.length) {
     stderr(
       `shipbadge: ${fails.length} finding${fails.length === 1 ? '' : 's'} at or above "${opts.failOn}"`,
@@ -313,7 +373,7 @@ async function run(argv, io) {
 
   if (opts.github) {
     try {
-      writeGithub(body, env, opts.api);
+      writeGithub(body, env, opts.api, now);
     } catch (error) {
       stderr(
         `shipbadge: could not write the GitHub summary (${clean(error instanceof Error ? error.message : 'error')})`,

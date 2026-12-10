@@ -664,6 +664,11 @@
           "error": {
             "type": "string"
           },
+          "reason": {
+            "type": "string",
+            "enum": ["busy", "unavailable", "daily_capacity"],
+            "description": "Only with SCANNER_BUSY: many scans running or no client address (busy), the database (unavailable), or the service's daily live-scan capacity (daily_capacity)."
+          },
           "code": {
             "type": "string",
             "enum": [

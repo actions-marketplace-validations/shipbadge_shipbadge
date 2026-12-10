@@ -151,7 +151,13 @@ export function summarizeScan(body: Json): string {
   const s = r.summary as Json;
   const lines: string[] = [];
   lines.push(
-    `Scan of ${r.meta?.scannedUrl ?? r.meta?.targetUrl}${body.cached ? ' (cached result, no scan used)' : ''}`,
+    `Scan of ${r.meta?.scannedUrl ?? r.meta?.targetUrl}${
+      body.stale === true
+        ? ` (stale cached result from ${typeof body.cachedAt === 'string' ? body.cachedAt : 'an earlier scan'}, site reached today's scan limit)`
+        : body.cached
+          ? ' (cached result, no scan used)'
+          : ''
+    }`,
   );
   lines.push(`Security score: ${s.score}/100 (grade ${scoreToGrade(Number(s.score))}).`);
   if (typeof r.aiReadiness?.score === 'number') {
@@ -214,7 +220,13 @@ async function scanSite(
   }
   if (res.ok && body.success === true && isObj(body.report)) {
     // A share link token must never leave through MCP, even if the scan route adds one.
-    const safe = withoutKey(body, 'shareToken');
+    const base = withoutKey(body, 'shareToken');
+    // A stale answer says how old it is, so an agent does not take it for a scan made now.
+    const cachedMs = typeof base.cachedAt === 'string' ? Date.parse(base.cachedAt) : NaN;
+    const safe =
+      base.stale === true && Number.isFinite(cachedMs)
+        ? { ...base, staleAgeSeconds: Math.max(0, Math.round((Date.now() - cachedMs) / 1000)) }
+        : base;
     return toolResult(summarizeScan(safe), safe, false, JSON.stringify(safe));
   }
   const code = typeof body.code === 'string' ? body.code : 'SCAN_FAILED';

@@ -34,6 +34,7 @@ function run(
   argv: string[],
   reply: { status: number; body?: unknown; retryAfter?: string } | Error,
   env = {},
+  now?: number,
 ) {
   const out: string[] = [];
   const err: string[] = [];
@@ -55,6 +56,7 @@ function run(
     stdout: (t: string) => out.push(t),
     stderr: (t: string) => err.push(t),
     env,
+    ...(now === undefined ? {} : { now }),
   }).then((code: number) => ({ code, out: out.join('\n'), err: err.join('\n'), calls }));
 }
 
@@ -132,10 +134,53 @@ describe('scan', () => {
     expect(r.err).toContain('3600');
   });
 
-  it('a stale result (target capped, report served) is a normal 200 result', async () => {
-    const r = await run(['x.test'], ok([finding('low')], { stale: true, cached: true }));
-    expect(r.code).toBe(0);
-    expect(r.out).toMatch(/reached its daily scan limit/);
+  describe('a stale result (the site reached its daily scan limit)', () => {
+    const NOW = Date.parse('2026-12-10T12:00:00.000Z');
+    const stale = ok([finding('critical')], {
+      stale: true,
+      cached: true,
+      cachedAt: '2026-12-10T08:48:00.000Z',
+    });
+
+    it('is exit 3 with a warning showing its age, and is not evaluated', async () => {
+      const r = await run(['x.test'], stale, {}, NOW);
+      expect(r.code).toBe(3);
+      expect(r.err).toMatch(/stale result/);
+      expect(r.err).toContain('2026-12-10T08:48:00.000Z');
+      expect(r.err).toContain('3 hours 12 minutes old');
+      expect(r.err).toContain('--allow-stale');
+      expect(r.out).toBe(''); // nothing printed as if it were a scan made now
+    });
+
+    it('--allow-stale evaluates it anyway, and says it is stale', async () => {
+      const r = await run(['x.test', '--allow-stale', '--fail-on', 'high'], stale, {}, NOW);
+      expect(r.code).toBe(1); // the critical finding in the old report counts
+      expect(r.out).toMatch(
+        /stale result from 2026-12-10T08:48:00.000Z \(3 hours 12 minutes old\)/,
+      );
+    });
+
+    it('the GitHub summary shows when the stored result is from, and how old it is', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'dl-cli-'));
+      const env = { GITHUB_STEP_SUMMARY: join(dir, 'summary.md') };
+      await run(['x.test', '--allow-stale', '--github'], stale, env, NOW);
+      const md = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+      expect(md).toContain('Stale result');
+      expect(md).toContain('2026-12-10T08:48:00.000Z');
+      expect(md).toContain('3 hours 12 minutes old');
+    });
+
+    it('a plain cached result also shows its time and age in the summary', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'dl-cli-'));
+      const env = { GITHUB_STEP_SUMMARY: join(dir, 'summary.md') };
+      await run(
+        ['x.test', '--github'],
+        ok([finding('low')], { cached: true, cachedAt: '2026-12-10T11:55:00.000Z' }),
+        env,
+        NOW,
+      );
+      expect(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8')).toContain('5 minutes old');
+    });
   });
 
   it('exit 3 for the burst limit too', async () => {

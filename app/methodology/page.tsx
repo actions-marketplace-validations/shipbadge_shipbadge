@@ -3,7 +3,7 @@ import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
 import { A, Code, H2, L, LegalPage, P, UL } from '@/components/legal/LegalKit';
 import { CheckList, FactList, Toc } from '@/components/methodology/MethodologyParts';
-import { CONTACT_URL } from '@/lib/site';
+import { CONTACT_URL, LAST_UPDATED_DEC_10 } from '@/lib/site';
 import { CHECK_GROUPS } from '@/lib/scanner/checkCatalog';
 import { SEVERITY_PENALTY, TRUST_SCORE_CAPS, NO_PENALTY_RULES } from '@/lib/scanner/scoring';
 import {
@@ -54,7 +54,7 @@ export default function MethodologyPage() {
       eyebrow="Methodology"
       title="How scoring works"
       headingId="dl-methodology-heading"
-      updated
+      updated={LAST_UPDATED_DEC_10}
     >
       <JsonLd
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}

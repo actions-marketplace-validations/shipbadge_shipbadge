@@ -4,7 +4,7 @@ import { quotaKeysForRequest } from '../../../lib/server/quotaKey';
 import { allowBurst } from '../../../lib/server/burst';
 import { checkJsonPost, GUARD_MESSAGES } from '../../../lib/server/requestGuard';
 import { DbUnavailableError, getScanDb } from '../../../lib/server/db';
-import { readCappedBody } from '../scan/route';
+import { readCappedBody } from '../../../lib/server/body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,16 +13,17 @@ export const dynamic = 'force-dynamic';
 const INTEREST_DAILY_CAP = 5000;
 const MAX_BODY_BYTES = 256;
 
-/** Body: nothing, `{}`, or `{"choice":"team"}`. The choice is validated and never stored. */
-const bodySchema = z.object({ choice: z.enum(['team']).optional() }).strict();
+/** Body: nothing, `{}` (the same as "team"), `{"choice":"team"}` or `{"choice":"no"}`. */
+const bodySchema = z.object({ choice: z.enum(['team', 'no']).optional() }).strict();
 
 function error(status: number, message: string, code: string, headers?: Record<string, string>) {
   return Response.json({ success: false, error: message, code }, { status, headers });
 }
 
 /**
- * Count one anonymous click on "Yes, I'd use it" (team tier interest). Only a daily aggregate is
- * stored. One click per client per day is counted, using the same keyed hash the scan quota holds;
+ * Count one answer to "would your team use a team tier" ("team" = yes, "no"). Only a daily
+ * aggregate is stored. One answer per client per day, and 2 per network per day, are counted, using
+ * the same pseudonymous keyed hashes the scan quota holds (flags on those rows, purged after a day);
  * nothing else about the request (address, user agent, referrer) is stored or logged.
  * Always 204 for an accepted request, counted or not, so the answer reveals nothing.
  */
@@ -37,11 +38,12 @@ export async function POST(request: Request): Promise<Response> {
     try {
       body = JSON.parse(text);
     } catch {
-      return error(400, 'Send {} or {"choice":"team"}.', 'INVALID_BODY');
+      return error(400, 'Send {} or {"choice":"team"} or {"choice":"no"}.', 'INVALID_BODY');
     }
   }
-  if (!bodySchema.safeParse(body).success) {
-    return error(400, 'Send {} or {"choice":"team"}.', 'INVALID_BODY');
+  const parsed = bodySchema.safeParse(body);
+  if (!parsed.success) {
+    return error(400, 'Send {} or {"choice":"team"} or {"choice":"no"}.', 'INVALID_BODY');
   }
 
   try {
@@ -59,7 +61,12 @@ export async function POST(request: Request): Promise<Response> {
         },
       );
     }
-    await getScanDb().interestCount(keys.ipKey, INTEREST_DAILY_CAP);
+    await getScanDb().interestCount(
+      keys.ipKey,
+      keys.wideKey,
+      parsed.data.choice ?? 'team',
+      INTEREST_DAILY_CAP,
+    );
     return new Response(null, { status: 204 });
   } catch (e) {
     console.error('[interest] failed:', e instanceof DbUnavailableError ? e.message : 'unexpected');

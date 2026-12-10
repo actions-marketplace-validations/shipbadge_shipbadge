@@ -23,6 +23,7 @@ export const SCAN_ERROR_MESSAGES = {
   rateLimitBurst: 'Too many requests. Wait a few seconds and try again.',
   targetLimit: "This site has reached today's scan limit.",
   busy: 'The scanner is busy right now. Please try again in a little while.',
+  busyDaily: "Today's live scan capacity for everyone has been used.",
   tooLarge: 'That request was too large. Enter just the website address.',
   denylisted: 'This site has asked not to be scanned, so Shipbadge will not scan it.',
   network: 'Could not reach the scanner. Check your connection or try again later.',
@@ -69,7 +70,8 @@ function parseRetryAfter(header: string | null): number | undefined {
   return undefined;
 }
 
-type ScanErrorBody = ScanApiResponse | { error?: string; message?: string; code?: string };
+type ScanErrorBody =
+  ScanApiResponse | { error?: string; message?: string; code?: string; reason?: string };
 
 /**
  * Map a scanner API error to UI copy. Known codes get friendly text first; a code this client does
@@ -106,7 +108,13 @@ export function mapHttpErrorToUi(
     return { kind: 'rate_limit', message: SCAN_ERROR_MESSAGES.rateLimit, retryAfterSeconds };
   }
   if (code === 'SCANNER_BUSY') {
-    return { kind: 'busy', message: SCAN_ERROR_MESSAGES.busy, retryAfterSeconds };
+    const daily = 'reason' in body && body.reason === 'daily_capacity';
+    return {
+      kind: 'busy',
+      message: daily ? SCAN_ERROR_MESSAGES.busyDaily : SCAN_ERROR_MESSAGES.busy,
+      retryAfterSeconds,
+      busyReason: daily ? 'daily_capacity' : 'busy',
+    };
   }
   if (code === 'PAYLOAD_TOO_LARGE' || status === 413) {
     return { kind: 'too_large', message: SCAN_ERROR_MESSAGES.tooLarge };

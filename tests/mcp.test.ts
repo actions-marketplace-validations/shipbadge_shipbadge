@@ -27,8 +27,10 @@ const REPORT = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test helper: arbitrary JSON
 type Json = any;
 
+let fakeDb: ReturnType<typeof resetQuota>;
+const getScanDbForTest = () => fakeDb;
 beforeEach(() => {
-  resetQuota();
+  fakeDb = resetQuota();
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -253,6 +255,39 @@ describe('scan_site', () => {
     expect(again.body.result.structuredContent.cached).toBe(true);
     expect(again.body.result.content[0].text).toContain('cached result');
     expect(m.runScan).toHaveBeenCalledTimes(1);
+  });
+
+  it('labels a stale result and reports its age in structuredContent', async () => {
+    vi.stubEnv('SCAN_TARGET_DAILY_CAP', '1');
+    vi.stubEnv('SCAN_CACHE_TTL_SEC', '1');
+    const site = uniqueSite();
+    await rpc(call('scan_site', { url: `https://${site}/` }), { viewer: '198.51.1.5:1' });
+    // the stored report is 30 minutes old: past the cache, inside the "capped" window
+    const db = getScanDbForTest();
+    db.now = () => Date.now() + 30 * 60_000;
+    const r = await rpc(call('scan_site', { url: `https://${site}/` }), { viewer: '198.51.2.5:1' });
+    const text = r.body.result.content[0].text as string;
+    expect(text).toMatch(
+      /stale cached result from \d{4}-\d\d-\d\dT[\d:.]+Z, site reached today's scan limit/,
+    );
+    expect(r.body.result.structuredContent).toMatchObject({ stale: true, cached: true });
+    expect(r.body.result.structuredContent.staleAgeSeconds).toBeGreaterThanOrEqual(0);
+    expect(r.body.result.isError).toBeFalsy();
+  });
+
+  it('maps TARGET_LIMIT to a friendly tool error', async () => {
+    vi.stubEnv('SCAN_TARGET_DAILY_CAP', '1');
+    const site = uniqueSite();
+    const db = getScanDbForTest();
+    db.targetScans.set(site, 1);
+    db.trickleAt.set(site, Date.now());
+    const r = await rpc(call('scan_site', { url: `https://${site}/` }), { viewer: '198.51.3.5:1' });
+    expect(r.body.result.isError).toBe(true);
+    expect(r.body.result.content[0].text).toMatch(/reached today's scan limit/);
+    expect(r.body.result.structuredContent.error).toMatchObject({
+      code: 'TARGET_LIMIT',
+      status: 429,
+    });
   });
 
   it('maps the daily limit to a friendly tool error with retry-after', async () => {

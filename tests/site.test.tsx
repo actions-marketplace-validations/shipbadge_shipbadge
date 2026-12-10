@@ -292,9 +292,13 @@ describe('Privacy page', () => {
     expect(privacy).toContain('Last updated: December 10, 2026');
   });
 
-  it('says the interest button stores only an anonymous daily count', () => {
-    expect(privacy).toMatch(/stores only an anonymous count per day/);
-    expect(privacy).toMatch(/no email address, no IP address, no user agent and no referrer/);
+  it('describes the interest question accurately: a flag on the pseudonymous record, a daily total, no email, IP, user agent or referrer', () => {
+    expect(privacy).toMatch(/Team tier interest question/);
+    expect(privacy).toMatch(/sets a flag on your existing pseudonymous rate-limit record/);
+    expect(privacy).toMatch(/deleted with the rate-limit counters after the previous UTC day/);
+    expect(privacy).toMatch(/a date and two numbers/);
+    expect(privacy).toMatch(/no email address, IP address, user agent or referrer/);
+    expect(privacy).not.toMatch(/anonymous count|no personal data/i);
   });
 
   it('does not claim or use Google Analytics', () => {
@@ -331,9 +335,12 @@ describe('Legal and bot pages', () => {
     expect(t).toMatch(/do not follow per-path robots rules/);
   });
 
-  it.each(['terms', 'aup', 'disclaimer'] as const)('%s is dated December 10, 2026', (key) => {
-    expect(text(createElement(pages[key]))).toContain('Last updated: December 10, 2026');
-  });
+  it.each(['terms', 'aup', 'disclaimer'] as const)(
+    '%s keeps its December 9, 2026 date (its text did not change)',
+    (key) => {
+      expect(text(createElement(pages[key]))).toContain('Last updated: December 9, 2026');
+    },
+  );
 });
 
 describe('hygiene of shipped sources', () => {

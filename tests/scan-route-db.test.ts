@@ -93,6 +93,7 @@ describe('quota decisions', () => {
     const third = await callScan({ url: uniqueSite() });
     expect(third.status).toBe(503);
     expect(third.body.code).toBe('SCANNER_BUSY');
+    expect(third.body.reason).toBe('daily_capacity');
     expect(third.headers.get('retry-after')).toBeTruthy();
   });
 
@@ -131,6 +132,8 @@ describe('cache', () => {
 
   it('only the plain https home page is cached: a path, query, port or http scan is always fresh', async () => {
     const host = uniqueSite();
+    // each call from another network: one network takes at most 3 live scans of one site a day
+    let n = 0;
     for (const url of [
       `https://${host}/a`,
       `https://${host}/?q=1`,
@@ -138,11 +141,11 @@ describe('cache', () => {
       `http://${host}/`,
     ]) {
       expect(db.cache.size).toBe(0);
-      await callScan({ url });
+      await callScan({ url }, { viewer: `198.51.${++n}.9:4000` });
       expect(db.cache.size).toBe(0);
       expect(db.calls.begin.at(-1)?.cacheTtlSec).toBe(0);
     }
-    await callScan({ url: `https://${host}/` });
+    await callScan({ url: `https://${host}/` }, { viewer: `198.51.${++n}.9:4000` });
     expect(db.cache.size).toBe(1);
   });
 
@@ -209,7 +212,12 @@ describe('fail closed', () => {
     db.failWith = unavailable();
     const res = await callScan({ url: uniqueSite() });
     expect(res.status).toBe(503);
-    expect(res.body).toEqual({ success: false, error: expect.any(String), code: 'SCANNER_BUSY' });
+    expect(res.body).toEqual({
+      success: false,
+      error: expect.any(String),
+      code: 'SCANNER_BUSY',
+      reason: 'unavailable',
+    });
     expect(res.headers.get('retry-after')).toBe('5');
     expect(m.runScan).not.toHaveBeenCalled();
     expect(res.text).not.toMatch(/timed out|scan_begin/);

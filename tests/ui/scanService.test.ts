@@ -98,7 +98,26 @@ describe('mapHttpErrorToUi', () => {
 
   it('maps SCANNER_BUSY (503 with Retry-After)', () => {
     const err = mapHttpErrorToUi(503, { error: 'busy', code: 'SCANNER_BUSY' }, '5');
-    expect(err).toEqual({ kind: 'busy', message: SCAN_ERROR_MESSAGES.busy, retryAfterSeconds: 5 });
+    expect(err).toEqual({
+      kind: 'busy',
+      message: SCAN_ERROR_MESSAGES.busy,
+      retryAfterSeconds: 5,
+      busyReason: 'busy',
+    });
+  });
+
+  it("tells the service's daily capacity from many scans at once (the server's reason)", () => {
+    const err = mapHttpErrorToUi(
+      503,
+      { error: 'busy', code: 'SCANNER_BUSY', reason: 'daily_capacity' },
+      '600',
+    );
+    expect(err).toEqual({
+      kind: 'busy',
+      message: SCAN_ERROR_MESSAGES.busyDaily,
+      retryAfterSeconds: 600,
+      busyReason: 'daily_capacity',
+    });
   });
 
   it('maps PAYLOAD_TOO_LARGE and a bare 413', () => {
