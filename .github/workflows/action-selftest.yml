@@ -3,7 +3,7 @@ name: action-selftest
 # Runs the action against a local mock of the API. No live scans, no quota spent.
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
 
 permissions:
@@ -16,10 +16,6 @@ jobs:
       MOCK_PORT: '18931'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
       - name: start the mock API (clean site)
         run: |
           node scripts/mock-scan-server.mjs "$MOCK_PORT" ok &
@@ -31,7 +27,9 @@ jobs:
           url: https://mock.test
           api: http://127.0.0.1:18931
       - name: score output is 96
-        run: test "${{ steps.clean.outputs.score }}" = "96"
+        run: |
+          test "${{ steps.clean.outputs.score }}" = "96"
+          test "${{ steps.clean.outputs.ai-score }}" = "88"
       - run: pkill -f mock-scan-server || true
 
       - name: start the mock API (a high finding)

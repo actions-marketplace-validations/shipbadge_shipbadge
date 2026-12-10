@@ -45,15 +45,15 @@ A second 0 to 100 score, `report.aiReadiness`, that never changes the security s
 AI-SEO audit. Seven passive checks (weights in brackets; checks that do not apply are dropped and
 the weights renormalized):
 
-| #   | Check                      | Weight | What it looks at                                                                              |
-| --- | -------------------------- | ------ | --------------------------------------------------------------------------------------------- |
-| 1   | AI crawler policy          | 15     | robots.txt policy for GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot |
-| 2   | `llms.txt`                 | 15     | Present, has a title and links, does not link to private paths or contain token-like strings  |
-| 3   | Content without JavaScript | 20     | Visible text in the home page HTML; empty single-page-app shells                              |
-| 4   | `sitemap.xml`              | 10     | From the `Sitemap:` line in robots.txt, else `/sitemap.xml`                                   |
-| 5   | Structured data            | 15     | JSON-LD, meta description, canonical link, Open Graph tags                                    |
-| 6   | API schema exposure        | 10     | `/openapi.json`; flags admin or internal routes and write operations with no security scheme  |
-| 7   | Agent discovery endpoints  | 15     | `/.well-known/mcp.json`; flags tool manifests that declare no authentication                  |
+| #   | Check                      | Weight | What it looks at                                                                                               |
+| --- | -------------------------- | ------ | -------------------------------------------------------------------------------------------------------------- |
+| 1   | AI crawler policy          | 15     | robots.txt policy for GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot                  |
+| 2   | `llms.txt`                 | 15     | Present, has a title and links, does not link to private paths or contain token-like strings                   |
+| 3   | Content without JavaScript | 20     | Visible text in the home page HTML; empty single-page-app shells                                               |
+| 4   | `sitemap.xml`              | 10     | From the `Sitemap:` line in robots.txt, else `/sitemap.xml`                                                    |
+| 5   | Structured data            | 15     | JSON-LD, meta description, canonical link, Open Graph tags                                                     |
+| 6   | API schema exposure        | 10     | `/openapi.json`; flags admin or internal routes and write operations with no security scheme                   |
+| 7   | Agent discovery endpoints  | 15     | `/.well-known/mcp.json`; flags tool manifests that say nothing about authentication (explicit "public" passes) |
 
 Pass is full points, warn half, fail zero. Blocking AI bots is a valid choice and is never a
 failure.
@@ -190,10 +190,10 @@ robots.txt rule and SSRF guard.
 
 `POST https://deploylens.app/api/mcp` is a remote MCP server (Streamable HTTP, JSON-RPC 2.0,
 stateless, no sessions, plain JSON responses). No authentication; rate limited per IP address, with
-a burst limiter and an 8 KB body cap. It is advertised in
-[`/.well-known/mcp.json`](https://deploylens.app/.well-known/mcp.json). The handler is hand-written
+a burst limiter and an 8 KB body cap. Revisions 2026-07-28 (`server/discover`) and 2025-11-25 and earlier (`initialize`) are both served; JSON-RPC batches are refused. A foreign `Origin` gets 403 and a non-JSON `Content-Type` 415 (`/api/scan` too); clients with no `Origin` are unaffected. It is advertised in
+[`/.well-known/mcp.json`](https://deploylens.app/.well-known/mcp.json), by an MCP Server Card at `/api/mcp/server-card` and by `/.well-known/ai-catalog.json`. The handler is hand-written
 (`lib/server/mcp.ts`, about 400 lines, no new runtime dependency) so that it can reuse the scan
-route as is; the official `@modelcontextprotocol/sdk` client is used in `tests/mcp.interop.test.ts`
+route as is; the 1.x `@modelcontextprotocol/sdk` client and the 2.x `@modelcontextprotocol/client` (auto and pinned to 2026-07-28) are used in `tests/mcp.interop.test.ts`
 to prove it speaks the protocol.
 
 Tools: `scan_site` `{url}` (text summary plus the full report as `structuredContent`; a rate limit or
@@ -211,23 +211,24 @@ claude mcp add --transport http deploylens https://deploylens.app/api/mcp
 ```
 
 ```jsonc
-// VS Code: .vscode/mcp.json
-{ "servers": { "deploylens": { "type": "http", "url": "https://deploylens.app/api/mcp" } } }
+// VS Code: .mcp.json in the workspace
+{ "mcpServers": { "deploylens": { "type": "http", "url": "https://deploylens.app/api/mcp" } } }
 ```
 
 ### CLI
 
-Zero dependencies, Node 20 or newer.
+Zero dependencies, Node 18 or newer.
 
 ```bash
-node bin/deploylens.mjs https://staging.your-app.example --fail-on high   # from a checkout
-npx deploylens https://staging.your-app.example                           # after the npm publish
+node bin/deploylens.mjs https://staging.your-app.example --fail-on high   # from a clone
 ```
+
+An npm package is coming soon; until then run the CLI from a clone of the repository.
 
 Options: `--json`, `--fail-on critical|high|medium|low|none` (default `high`), `--api <url>`.
 Exit codes: `0` ok, `1` a finding at or above `--fail-on`, `2` usage or network error, `3` rate
 limited (the free limit is per IP address). The package for npm is prepared in
-[`packages/cli`](packages/cli) (`name: deploylens`); it is not published yet.
+[`packages/cli`](packages/cli) ; it is not published to npm yet.
 
 ### GitHub Action
 

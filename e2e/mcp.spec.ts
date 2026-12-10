@@ -78,5 +78,5 @@ test('the landing page shows the MCP config and the CLI one-liner', async ({ pag
   await page.goto('/#agents');
   const section = page.locator('#agents');
   await expect(section).toContainText('claude mcp add --transport http deploylens');
-  await expect(section).toContainText('npx deploylens');
+  await expect(section).toContainText('node bin/deploylens.mjs');
 });

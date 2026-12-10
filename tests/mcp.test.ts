@@ -130,13 +130,25 @@ describe('lifecycle', () => {
     expect((await rpc(call('nope', {}))).body.error.code).toBe(-32602);
   });
 
-  it('a batch answers each request and skips notifications', async () => {
+  it('a batch (array) is refused with -32600 and HTTP 400', async () => {
     const r = await rpc([
       { jsonrpc: '2.0', id: 1, method: 'ping' },
-      { jsonrpc: '2.0', method: 'notifications/initialized' },
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     ]);
-    expect(r.body).toHaveLength(2);
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe(-32600);
+    expect(r.body.error.message).toMatch(/batch/i);
+  });
+
+  it.each([
+    ['object', { a: 1 }],
+    ['null', null],
+    ['boolean', true],
+    ['fraction', 1.5],
+  ])('a request with a %s id is -32600', async (_n, id) => {
+    const r = await rpc({ jsonrpc: '2.0', id, method: 'ping' });
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe(-32600);
   });
 
   it('GET and DELETE are 405 with Allow: POST', async () => {
@@ -280,6 +292,217 @@ describe('scan_site', () => {
   });
 });
 
+describe('cross-site and content-type guard', () => {
+  const ping = { jsonrpc: '2.0', id: 1, method: 'ping' };
+
+  it('a foreign Origin is 403, on every call', async () => {
+    const r = await rpc(ping, { headers: { origin: 'https://evil.example' } });
+    expect(r.status).toBe(403);
+    expect(r.body.error.code).toBe(-32600);
+  });
+
+  it('Origin "null" and an unparseable Origin are 403', async () => {
+    expect((await rpc(ping, { headers: { origin: 'null' } })).status).toBe(403);
+    expect((await rpc(ping, { headers: { origin: '%%%' } })).status).toBe(403);
+  });
+
+  it("the site origin, and the request's own forwarded host, are accepted", async () => {
+    expect((await rpc(ping, { headers: { origin: 'https://deploylens.app' } })).status).toBe(200);
+    const own = await rpc(ping, {
+      headers: {
+        origin: 'https://preview-x.example.app',
+        'x-forwarded-host': 'preview-x.example.app',
+        'x-forwarded-proto': 'https',
+      },
+    });
+    expect(own.status).toBe(200);
+    // Same host, wrong scheme: not the same origin.
+    const wrongScheme = await rpc(ping, {
+      headers: {
+        origin: 'http://preview-x.example.app',
+        'x-forwarded-host': 'preview-x.example.app',
+        'x-forwarded-proto': 'https',
+      },
+    });
+    expect(wrongScheme.status).toBe(403);
+  });
+
+  it('no Origin (CLI and MCP clients) is accepted', async () => {
+    expect((await rpc(ping)).status).toBe(200);
+  });
+
+  it.each([
+    ['text/plain', 'a no-cors form or fetch'],
+    ['application/x-www-form-urlencoded', 'a cross-site form post'],
+    ['multipart/form-data; boundary=x', 'a multipart form'],
+  ])('Content-Type %s (%s) is 415 even from the site itself', async (type) => {
+    const r = await rpc(ping, { headers: { 'content-type': type } });
+    expect(r.status).toBe(415);
+  });
+
+  it('a text/plain no-cors CSRF attempt (foreign Origin, text/plain) is stopped, nothing runs', async () => {
+    const r = await rpc(call('scan_site', { url: `https://${uniqueSite()}/` }), {
+      headers: { origin: 'https://evil.example', 'content-type': 'text/plain;charset=UTF-8' },
+    });
+    expect(r.status).toBe(403);
+    expect(m.runScan).not.toHaveBeenCalled();
+  });
+
+  it('application/json with a charset is accepted', async () => {
+    const r = await rpc(ping, { headers: { 'content-type': 'application/json; charset=utf-8' } });
+    expect(r.status).toBe(200);
+  });
+});
+
+describe('protocol version header', () => {
+  it('an unsupported MCP-Protocol-Version is 400', async () => {
+    const r = await rpc(
+      { jsonrpc: '2.0', id: 1, method: 'ping' },
+      { headers: { 'mcp-protocol-version': '1999-01-01' } },
+    );
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe(-32022);
+    expect(r.body.error.data.supported).toContain('2026-07-28');
+  });
+  it('a supported one is fine', async () => {
+    for (const v of ['2025-06-18', '2025-11-25']) {
+      const r = await rpc(
+        { jsonrpc: '2.0', id: 1, method: 'ping' },
+        { headers: { 'mcp-protocol-version': v } },
+      );
+      expect(r.status).toBe(200);
+    }
+  });
+});
+
+describe('protocol revision 2026-07-28', () => {
+  const meta = (extra = {}) => ({
+    'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+    'io.modelcontextprotocol/clientInfo': { name: 't', version: '1' },
+    'io.modelcontextprotocol/clientCapabilities': {},
+    ...extra,
+  });
+  const modern = (method: string, params: Record<string, unknown> = {}, id = 1) => ({
+    jsonrpc: '2.0',
+    id,
+    method,
+    params: { ...params, _meta: meta() },
+  });
+  const hdr = { 'mcp-protocol-version': '2026-07-28' };
+
+  it('server/discover lists the versions, capabilities and server info', async () => {
+    const r = await rpc(modern('server/discover'), { headers: hdr });
+    expect(r.status).toBe(200);
+    const res = r.body.result;
+    expect(res.resultType).toBe('complete');
+    expect(res.supportedVersions).toEqual(expect.arrayContaining(['2026-07-28', '2025-11-25']));
+    expect(res.capabilities.tools).toBeDefined();
+    expect(res.ttlMs).toBeGreaterThan(0);
+    expect(res.cacheScope).toBe('public');
+    expect(res._meta['io.modelcontextprotocol/serverInfo']).toMatchObject({ name: 'deploylens' });
+  });
+
+  it('server/discover also answers a request with no envelope (a plain probe)', async () => {
+    const r = await rpc({ jsonrpc: '2.0', id: 1, method: 'server/discover' });
+    expect(r.body.result.supportedVersions).toContain('2026-07-28');
+  });
+
+  it('tools/list and tools/call carry resultType, cache hints and server info; no initialize needed', async () => {
+    const list = await rpc(modern('tools/list'), { headers: hdr });
+    expect(list.body.result).toMatchObject({ resultType: 'complete', cacheScope: 'public' });
+    expect(list.body.result.tools).toHaveLength(2);
+    const call2 = await rpc(
+      modern('tools/call', { name: 'explain_check', arguments: { check: 'tls.pq' } }),
+      { headers: hdr },
+    );
+    expect(call2.body.result.resultType).toBe('complete');
+    expect(call2.body.result.isError).toBe(false);
+  });
+
+  it('initialize is not part of this revision', async () => {
+    const r = await rpc(modern('initialize'), { headers: hdr });
+    expect(r.body.error.code).toBe(-32601);
+  });
+
+  it('a request missing the clientCapabilities envelope is 400', async () => {
+    const r = await rpc(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/list',
+        params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } },
+      },
+      { headers: hdr },
+    );
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe(-32602);
+  });
+
+  it('the header must agree with the body: -32020 and 400', async () => {
+    const r = await rpc(modern('ping'), { headers: { 'mcp-protocol-version': '2025-06-18' } });
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe(-32020);
+    const noMeta = await rpc({ jsonrpc: '2.0', id: 1, method: 'ping' }, { headers: hdr });
+    expect(noMeta.body.error.code).toBe(-32020);
+    const method = await rpc(modern('ping'), { headers: { ...hdr, 'mcp-method': 'tools/list' } });
+    expect(method.body.error.code).toBe(-32020);
+  });
+
+  it('an unknown version in the envelope is -32022 with the supported list', async () => {
+    const r = await rpc({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'ping',
+      params: { _meta: meta({ 'io.modelcontextprotocol/protocolVersion': '2099-01-01' }) },
+    });
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe(-32022);
+    expect(r.body.error.data).toMatchObject({ requested: '2099-01-01' });
+  });
+
+  it('a notification in this revision is 202', async () => {
+    const r = await rpc(
+      {
+        jsonrpc: '2.0',
+        method: 'notifications/cancelled',
+        params: { _meta: meta(), requestId: 1 },
+      },
+      { headers: hdr },
+    );
+    expect(r.status).toBe(202);
+  });
+
+  it('legacy requests are unchanged: no resultType on a legacy result', async () => {
+    const r = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    expect(r.body.result.resultType).toBeUndefined();
+  });
+});
+
+describe('scan_site output', () => {
+  it('also returns the report as serialized JSON text next to structuredContent', async () => {
+    const r = await rpc(call('scan_site', { url: `https://${uniqueSite()}/` }));
+    const items = r.body.result.content;
+    expect(items).toHaveLength(2);
+    expect(JSON.parse(items[1].text)).toEqual(r.body.result.structuredContent);
+  });
+
+  it('never passes a share token through, at any depth', async () => {
+    m.runScan.mockResolvedValueOnce({
+      ...REPORT,
+      shareToken: 'tok-top',
+      meta: { ...REPORT.meta, shareToken: 'tok-meta' },
+    });
+    const r = await rpc(call('scan_site', { url: `https://${uniqueSite()}/` }));
+    expect(JSON.stringify(r.body)).not.toMatch(/tok-top|tok-meta|shareToken/);
+  });
+
+  it('the tool description warns that results quote untrusted site text', async () => {
+    const r = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    const scan = r.body.result.tools.find((t: { name: string }) => t.name === 'scan_site');
+    expect(scan.description).toMatch(/untrusted/);
+  });
+});
+
 describe('burst limiter', () => {
   it('refuses a client that floods the endpoint, with Retry-After', async () => {
     const viewer = freshIp();
@@ -296,6 +519,7 @@ describe('burst limiter', () => {
     const res = await POST(
       new Request('http://localhost/api/mcp', {
         method: 'POST',
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
       }),
     );

@@ -35,7 +35,7 @@ Example:
 - Remote MCP server (Streamable HTTP, no auth, rate limited per IP): `https://deploylens.app/api/mcp`
   with tools `scan_site` and `explain_check`. Manifest: https://deploylens.app/.well-known/mcp.json.
   Claude Code: `claude mcp add --transport http deploylens https://deploylens.app/api/mcp`
-- CLI: `deploylens <url> [--json] [--fail-on high]` (after the npm publish: `npx deploylens <url>`).
+- CLI: `node bin/deploylens.mjs <url> [--json] [--fail-on high]` from a clone of the repository (npm package coming soon).
   Exit codes: 0 ok, 1 findings at or above `--fail-on`, 2 usage or network error, 3 rate limited.
 - GitHub Action: `uses: deploylens/deploylens@v1` with `url:` (available once the repository is public and tagged).
 - Details: https://deploylens.app/llms-full.txt (section "MCP server, CLI and GitHub Action")

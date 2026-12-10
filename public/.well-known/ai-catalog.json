@@ -1,0 +1,10 @@
+{
+  "specVersion": "1.0",
+  "entries": [
+    {
+      "identifier": "urn:air:deploylens.app:mcp:scanner",
+      "type": "application/mcp-server-card+json",
+      "url": "https://deploylens.app/api/mcp/server-card"
+    }
+  ]
+}

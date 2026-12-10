@@ -68,23 +68,27 @@ function toolingLines(apiBase: string): Line[] {
       ['p', ` mcp add --transport http deploylens ${apiBase}/api/mcp`],
     ],
     [],
-    [['c', '# MCP: Cursor (.cursor/mcp.json) or VS Code (.vscode/mcp.json)']],
+    [['c', '# MCP: Cursor (.cursor/mcp.json) or VS Code (.mcp.json)']],
     [
       ['p', '{ '],
       ['v', '"mcpServers"'],
       ['p', ': { '],
       ['v', '"deploylens"'],
       ['p', ': { '],
+      ['v', '"type"'],
+      ['p', ': '],
+      ['s', '"http"'],
+      ['p', ', '],
       ['v', '"url"'],
       ['p', ': '],
       ['s', `"${apiBase}/api/mcp"`],
       ['p', ' } } }'],
     ],
     [],
-    [['c', '# CLI: fails with exit 1 on a high finding (npx after the npm publish)']],
+    [['c', '# CLI, from a clone (not on npm yet): exit 1 on a high finding']],
     [
-      ['k', 'npx'],
-      ['p', ' deploylens https://staging.your-app.com --fail-on high'],
+      ['k', 'node'],
+      ['p', ' bin/deploylens.mjs https://staging.your-app.com --fail-on high'],
     ],
   ];
 }
@@ -110,21 +114,23 @@ const CodeSample: React.FC<{
       <Box
         sx={{
           display: 'flex',
-          gap: '7px',
+          // Wrap rather than clip: on a 320 px phone the button drops under the file name.
+          flexWrap: 'wrap',
+          gap: '7px 12px',
           alignItems: 'center',
           justifyContent: 'space-between',
           px: '16px',
           py: '10px',
           borderBottom: `1px solid ${SH.line}`,
           background: SH.bg2,
-          fontSize: '12px',
+          fontSize: '12.5px',
           color: SH.muted,
           fontFamily: SH.mono,
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
           <WindowDots />
-          <Box component="span" sx={{ ml: '8px' }}>
+          <Box component="span" sx={{ ml: '8px', overflowWrap: 'anywhere' }}>
             {fileName}
           </Box>
         </Box>
@@ -260,7 +266,7 @@ export const AgentsSection: React.FC = () => {
           lines={toolingLines(apiBase)}
           fileName="mcp-and-cli.txt"
           ariaLabel="Example: the MCP server configuration and the command-line tool"
-          copyLabel="Copy MCP and CLI setup"
+          copyLabel="Copy setup"
         />
       </Box>
     </Section>

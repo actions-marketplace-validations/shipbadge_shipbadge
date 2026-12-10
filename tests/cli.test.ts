@@ -3,8 +3,15 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
-// @ts-expect-error plain ESM without type declarations
-import { main, parseArgs, formatMarkdown, failingFindings } from '../packages/cli/src/cli.mjs';
+import {
+  main,
+  parseArgs,
+  formatMarkdown,
+  failingFindings,
+  scanEndpoint,
+  clean,
+  cell,
+} from '../packages/cli/src/cli.mjs';
 
 const finding = (severity: string, title = `${severity} finding`) => ({
   id: title,
@@ -57,7 +64,7 @@ describe('arguments', () => {
       url: 'x.test',
       json: true,
       failOn: 'low',
-      api: 'http://h:1',
+      api: 'http://h:1/',
     });
   });
   it.each([
@@ -156,5 +163,88 @@ describe('GitHub output', () => {
   });
   it('failingFindings respects the level order', () => {
     expect(failingFindings(report([finding('low'), finding('high')]), 'medium')).toHaveLength(1);
+  });
+});
+
+describe('hardening', () => {
+  it('503 SCANNER_BUSY is exit 3 like a rate limit, not a failure', async () => {
+    const r = await run(['x.test'], {
+      status: 503,
+      body: { success: false, code: 'SCANNER_BUSY' },
+      retryAfter: '5',
+    });
+    expect(r.code).toBe(3);
+    expect(r.err).toMatch(/busy/);
+  });
+
+  it('an unexpected crash is exit 4, never 1', async () => {
+    const r = await run(['x.test'], {
+      status: 200,
+      body: { success: true, report: { summary: null } },
+    });
+    expect(r.code).toBe(4);
+    expect(r.err).toContain('unexpected error');
+  });
+
+  it('refuses a Node older than 18 with exit 2', async () => {
+    const out: string[] = [];
+    const code = await main(['x.test'], {
+      stderr: (t: string) => out.push(t),
+      nodeVersion: '16.20.0',
+      fetch: async () => ({}),
+    });
+    expect(code).toBe(2);
+    expect(out.join()).toMatch(/Node 18/);
+  });
+
+  it('-- ends options so a URL can start with a dash', () => {
+    expect(parseArgs(['--json', '--', '-odd.test'])).toMatchObject({
+      url: '-odd.test',
+      json: true,
+    });
+    expect(() => parseArgs(['--', 'a', 'b'])).toThrow(/exactly one/);
+  });
+
+  it('keeps a path prefix and query on the --api base', () => {
+    expect(scanEndpoint('https://h.test/prefix/?k=1').href).toBe(
+      'https://h.test/prefix/api/scan?k=1',
+    );
+    expect(scanEndpoint('http://127.0.0.1:9').href).toBe('http://127.0.0.1:9/api/scan');
+  });
+
+  it('a path-prefixed --api is requested at the prefixed URL', async () => {
+    const r = await run(['x.test', '--api', 'https://h.test/p/'], ok());
+    expect(r.calls[0].url).toBe('https://h.test/p/api/scan');
+  });
+
+  it('strips control characters from printed finding text', async () => {
+    const evil = {
+      ...finding('low'),
+      title: 'Bad\u001b[31m title\nline2',
+      remediation: 'Fix\u0007 it',
+    };
+    const r = await run(['x.test'], ok([evil]));
+    expect(r.out).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f]/);
+    expect(clean('a\u2028b')).toBe('a b');
+  });
+
+  it('escapes Markdown links and HTML in the job summary', () => {
+    const md = cell('[click](https://evil.test) <img src=x onerror=1> `code` | * _');
+    expect(md).not.toMatch(/<img|\]\(/);
+    expect(md).toContain('&lt;img');
+    expect(md).toContain('\\[click\\]\\(');
+  });
+
+  it('writes only numbers to GITHUB_OUTPUT, even for a hostile score', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dl-cli-'));
+    const env = { GITHUB_OUTPUT: join(dir, 'out.txt') };
+    const body = {
+      success: true,
+      report: { ...report([]), summary: { ...report([]).summary, score: '90\nevil=1' } },
+    };
+    await run(['x.test', '--github'], { status: 200, body }, env);
+    const out = readFileSync(env.GITHUB_OUTPUT, 'utf8');
+    expect(out).not.toContain('evil');
+    expect(out).toBe('ai-score=71\n');
   });
 });
