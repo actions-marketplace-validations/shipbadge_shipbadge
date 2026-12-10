@@ -1,0 +1,67 @@
+name: action-selftest
+
+# Runs the action against a local mock of the API. No live scans, no quota spent.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    env:
+      MOCK_PORT: '18931'
+    steps:
+      - uses: actions/checkout@v4
+      - name: start the mock API (clean site)
+        run: |
+          node scripts/mock-scan-server.mjs "$MOCK_PORT" ok &
+          for i in $(seq 1 30); do curl -sf -o /dev/null -X POST "http://127.0.0.1:$MOCK_PORT/api/scan" -d '{}' && break; sleep 0.2; done
+      - name: clean site passes and sets the score output
+        id: clean
+        uses: ./
+        with:
+          url: https://mock.test
+          api: http://127.0.0.1:18931
+      - name: score output is 96
+        run: |
+          test "${{ steps.clean.outputs.score }}" = "96"
+          test "${{ steps.clean.outputs.ai-score }}" = "88"
+      - run: pkill -f mock-scan-server || true
+
+      - name: start the mock API (a high finding)
+        run: |
+          node scripts/mock-scan-server.mjs "$MOCK_PORT" findings &
+          for i in $(seq 1 30); do curl -sf -o /dev/null -X POST "http://127.0.0.1:$MOCK_PORT/api/scan" -d '{}' && break; sleep 0.2; done
+      - name: a high finding fails the action at the default level
+        id: findings
+        continue-on-error: true
+        uses: ./
+        with:
+          url: https://mock.test
+          api: http://127.0.0.1:18931
+      - name: the failure happened
+        run: test "${{ steps.findings.outcome }}" = "failure"
+      - name: fail-on none lets the same finding pass
+        uses: ./
+        with:
+          url: https://mock.test
+          fail-on: none
+          api: http://127.0.0.1:18931
+      - run: pkill -f mock-scan-server || true
+
+      - name: start the mock API (rate limited)
+        run: |
+          node scripts/mock-scan-server.mjs "$MOCK_PORT" ratelimit &
+          for i in $(seq 1 30); do curl -s -o /dev/null -X POST "http://127.0.0.1:$MOCK_PORT/api/scan" -d '{}' && break; sleep 0.2; done
+      - name: a rate limit warns and does not fail
+        id: limited
+        uses: ./
+        with:
+          url: https://mock.test
+          api: http://127.0.0.1:18931
+      - name: the job went on
+        run: test "${{ steps.limited.outcome }}" = "success"

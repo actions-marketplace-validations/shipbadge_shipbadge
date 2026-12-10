@@ -115,7 +115,7 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
           background: accent ? SH.mintDim : SH.surface2,
           color: accent ? SH.mint : SH.text,
           fontFamily: compact ? SH.mono : SH.font,
-          fontSize: compact ? '12px' : '13px',
+          fontSize: compact ? '12.5px' : '13px',
           fontWeight: 650,
           cursor: 'pointer',
           whiteSpace: 'nowrap',

@@ -71,7 +71,7 @@
             }
           },
           "403": {
-            "description": "Either TARGET_DENYLISTED (JSON: the site opted out), or an HTML page (not JSON) from the managed firewall, which blocks request bodies that look like an attack such as a URL with an IP address or a cloud metadata host. Treat a non-JSON 403 as 'this address cannot be scanned'.",
+            "description": "Either TARGET_DENYLISTED (JSON: the site opted out), or an HTML page (not JSON) from the managed firewall, which blocks request bodies that look like an attack such as a URL with an IP address or a cloud metadata host. Treat a non-JSON 403 as 'this address cannot be scanned'. Also FORBIDDEN_ORIGIN (JSON): a cross-site browser request (an Origin header that is not this site) is refused. Clients that send no Origin (curl, the CLI, agents) are unaffected.",
             "content": {
               "application/json": {
                 "schema": {
@@ -101,6 +101,17 @@
                   "success": false,
                   "error": "Request body too large (PAYLOAD_TOO_LARGE). The body is a tiny JSON object; limit 4096 bytes.",
                   "code": "PAYLOAD_TOO_LARGE"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE: send Content-Type: application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
                 }
               }
             }
@@ -242,6 +253,86 @@
         }
       }
     },
+    "/api/mcp": {
+      "post": {
+        "operationId": "mcp",
+        "summary": "Remote MCP server (JSON-RPC 2.0, Streamable HTTP, stateless)",
+        "description": "Model Context Protocol endpoint for AI agents. Send a JSON-RPC 2.0 message (initialize, ping, tools/list, tools/call). Tools: `scan_site` (same free quick scan, quota and cache as POST /api/scan) and `explain_check` (a methodology entry, no scan). No authentication; rate limited per IP like the scan. Revisions 2026-07-28 (server/discover, per-request _meta) and 2025-11-25 and earlier (initialize). One message per request: JSON-RPC batches are refused. A cross-site Origin gets 403 and a Content-Type other than application/json gets 415. Setup and client configs: https://deploylens.app/llms-full.txt (section \"MCP server\"). Manifest: https://deploylens.app/.well-known/mcp.json.",
+        "security": [],
+        "x-rate-limit": {
+          "scansPerDayPerIp": 3,
+          "burst": "24 requests per 10 seconds per client"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["jsonrpc", "method"],
+                "properties": {
+                  "jsonrpc": {
+                    "const": "2.0"
+                  },
+                  "id": {
+                    "type": ["string", "integer"]
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "example": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                  "name": "explain_check",
+                  "arguments": {
+                    "check": "header.content-security-policy"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A JSON-RPC 2.0 response. Tool errors (rate limit, blocked target) are `result.isError: true`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A notification was accepted (no body)."
+          },
+          "400": {
+            "description": "Parse error or invalid request (JSON-RPC error -32700 or -32600)."
+          },
+          "403": {
+            "description": "A cross-site Origin header (JSON-RPC error)."
+          },
+          "413": {
+            "description": "Body over 8192 bytes."
+          },
+          "415": {
+            "description": "Content-Type is not application/json."
+          },
+          "429": {
+            "description": "Too many requests in a short time (see Retry-After)."
+          }
+        }
+      }
+    },
     "/badge/{token}.svg": {
       "get": {
         "operationId": "badgeImage",
@@ -299,6 +390,26 @@
               "text/html": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp/server-card": {
+      "get": {
+        "operationId": "mcpServerCard",
+        "summary": "MCP Server Card (SEP-2127) for /api/mcp",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The Server Card, application/mcp-server-card+json.",
+            "content": {
+              "application/mcp-server-card+json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
                 }
               }
             }

@@ -12,6 +12,7 @@ import { getScannerEnv } from '../../../lib/server/env';
 import { quotaKeysForRequest } from '../../../lib/server/quotaKey';
 import { refusedSeconds, rememberRefusal } from '../../../lib/server/refusal';
 import { allowBurst } from '../../../lib/server/burst';
+import { checkJsonPost, GUARD_MESSAGES } from '../../../lib/server/requestGuard';
 import { DbUnavailableError, getScanDb, type FinishArgs } from '../../../lib/server/db';
 import { logScanRequest, targetHostname } from '../../../lib/server/scanTrail';
 import { mintBadgeToken } from '../../../lib/server/badge';
@@ -112,7 +113,7 @@ export async function POST(request: Request): Promise<Response> {
  * Read the request body as text, refusing more than `maxBytes`. The stream is cancelled at the cap,
  * so a missing or false Content-Length cannot make us buffer a large body. Returns null when over.
  */
-async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
+export async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
   if (!request.body) return '';
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -186,7 +187,9 @@ async function handle(
 ): Promise<Outcome> {
   const env = getScannerEnv();
 
-  // 0. Cheap guards before anything is parsed or any quota is spent.
+  // 0. Cheap guards before anything is parsed or any quota is spent: same-origin and JSON only.
+  const guard = checkJsonPost(request);
+  if (guard) return scanError(guard.status, GUARD_MESSAGES[guard.code], guard.code);
   const declared = Number(request.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
     return scanError(413, 'Request body too large.', 'PAYLOAD_TOO_LARGE');

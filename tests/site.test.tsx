@@ -123,6 +123,8 @@ describe('OpenAPI spec and LLM docs', () => {
     expect(Object.keys(spec.paths).sort()).toEqual([
       '/api/capabilities',
       '/api/health',
+      '/api/mcp',
+      '/api/mcp/server-card',
       '/api/scan',
       '/badge/{token}',
       '/badge/{token}.svg',
@@ -133,6 +135,7 @@ describe('OpenAPI spec and LLM docs', () => {
       '400',
       '403',
       '413',
+      '415',
       '429',
       '500',
       '503',
@@ -229,6 +232,23 @@ describe('OpenAPI spec and LLM docs', () => {
     });
     expect(body.checks.aiReadiness.badge.image).toBe(`${SITE_URL}/badge/{token}.svg`);
     expect(body.checks.tls).toBeDefined();
+  });
+
+  it('the MCP server is linked from llms.txt, llms-full.txt, the capabilities endpoint and the spec', async () => {
+    for (const file of ['public/llms.txt', 'public/llms-full.txt']) {
+      const t = read(file);
+      expect(t).toContain(`${SITE_URL}/api/mcp`);
+      expect(t).toContain('claude mcp add --transport http deploylens');
+      expect(t).toContain(`${SITE_URL}/.well-known/mcp.json`);
+    }
+    const { GET } = await import('@/app/api/capabilities/route');
+    const body = await GET().json();
+    expect(body.agents.mcp).toMatchObject({
+      endpoint: `${SITE_URL}/api/mcp`,
+      transport: 'streamable-http',
+      authentication: 'none',
+    });
+    expect(spec.paths['/api/mcp'].post.security).toEqual([]);
   });
 
   it('the capabilities endpoint advertises quick mode only for the passive web checks', async () => {

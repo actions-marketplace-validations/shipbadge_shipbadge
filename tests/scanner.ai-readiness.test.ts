@@ -514,13 +514,53 @@ describe('check 7: agent discovery endpoints', () => {
     expect(r.findings[0].evidence).toMatch(/2 tools/);
   });
 
-  it('auth type "none" does not count as declared', () => {
+  it('auth type "none" is not real auth, but it is an explicit public declaration', () => {
     expect(analyzeAgentManifest({ name: 'x', tools: [{}], auth: { type: 'none' } })).toMatchObject({
       authDeclared: false,
+      publicDeclared: true,
     });
     expect(analyzeAgentManifest({ name: 'x', tools: [{}], security: [{ a: [] }] })).toMatchObject({
       authDeclared: true,
     });
+  });
+
+  it('deep mode recognises an AI Catalog and an MCP Server Card', async () => {
+    const r = await run(
+      { '/.well-known/ai-catalog.json': json({ specVersion: '1.0', entries: [] }) },
+      { mode: 'deep' },
+    );
+    expect(r.byId('agent_discovery').status).toBe('pass');
+    expect(
+      analyzeAgentManifest({ name: 'a/b', remotes: [{ type: 'streamable-http' }] }).valid,
+    ).toBe(true);
+  });
+
+  it('pass with a note: tools listed and an explicit "public by design" declaration', async () => {
+    for (const decl of [
+      { authentication: { type: 'none' } },
+      { auth: 'none' },
+      { authentication: { required: false, scheme: 'anonymous' } },
+      { requiresAuth: false },
+      { auth_required: false },
+      { security: [] },
+    ]) {
+      const r = await run({
+        '/.well-known/mcp.json': json({ name: 'x', tools: [{ name: 'a' }], ...decl }),
+      });
+      expect(r.byId('agent_discovery').status, JSON.stringify(decl)).toBe('pass');
+      expect(r.byId('agent_discovery').detail).toMatch(/no authentication is required/);
+      expect(r.findings).toEqual([]);
+    }
+  });
+
+  it('a manifest that says nothing about auth stays a medium finding, as do unrelated keys', async () => {
+    for (const extra of [{}, { rateLimit: '3/day' }, { authentication: {} }]) {
+      const r = await run({
+        '/.well-known/mcp.json': json({ name: 'x', tools: [{ name: 'a' }], ...extra }),
+      });
+      expect(r.byId('agent_discovery').status).toBe('warn');
+      expect(r.findings).toHaveLength(1);
+    }
   });
 
   it('deep mode also probes ai-plugin.json and agent.json', async () => {
@@ -529,7 +569,7 @@ describe('check 7: agent discovery endpoints', () => {
       { mode: 'deep' },
     );
     expect(r.byId('agent_discovery').status).toBe('pass');
-    expect(r.calls.filter((c) => c.url.includes('/.well-known/'))).toHaveLength(3);
+    expect(r.calls.filter((c) => c.url.includes('/.well-known/'))).toHaveLength(4);
   });
 });
 
@@ -550,9 +590,9 @@ describe('GET budget', () => {
     for (const c of r.calls) expect(c.maxBytes).toBeLessThanOrEqual(256_000);
   });
 
-  it('deep mode runs all paths (llms x2, sitemap, schema x3, well-known x3)', async () => {
+  it('deep mode runs all paths (llms x2, sitemap, schema x3, well-known x4)', async () => {
     const r = await run({}, { mode: 'deep' });
-    expect(r.probes).toBe(9);
+    expect(r.probes).toBe(10);
   });
 
   it('a skipped probe (time budget) makes its check n/a instead of failing the run', async () => {
