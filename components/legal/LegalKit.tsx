@@ -84,8 +84,8 @@ export interface LegalPageProps {
   eyebrow: string;
   title: string;
   headingId: string;
-  /** Show "Last updated: ..." under the title. */
-  updated?: boolean;
+  /** Show "Last updated: ..." under the title: `true` for the site-wide date, or this page's own date. */
+  updated?: boolean | string;
   children: React.ReactNode;
 }
 
@@ -114,7 +114,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
       >
         {title}
       </Box>
-      {updated && <P>Last updated: {LAST_UPDATED}</P>}
+      {updated && <P>Last updated: {typeof updated === 'string' ? updated : LAST_UPDATED}</P>}
       {children}
     </Box>
   </Box>

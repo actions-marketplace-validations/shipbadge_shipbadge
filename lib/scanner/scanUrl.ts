@@ -1,3 +1,4 @@
+import { normalizeHostname } from '../hostname';
 import { z } from 'zod';
 
 /** Friendly INVALID_URL message shared by every scan route. */
@@ -58,6 +59,8 @@ export function normalizeScanUrl(input: unknown): string | null {
     return null;
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  // `example.com.` and `example.com` are one site: strip the root dot so they share cache and caps.
+  if (parsed.hostname.endsWith('.')) parsed.hostname = normalizeHostname(parsed.hostname);
   if (!parsed.hostname || parsed.hostname.length > 254 || !HOSTNAME_RE.test(parsed.hostname))
     return null;
   // A fragment is never sent to a server and must not make two scans of one page look different.

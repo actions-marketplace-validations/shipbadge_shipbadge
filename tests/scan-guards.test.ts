@@ -146,7 +146,12 @@ describe('in-flight cap', () => {
     const viewer = '203.0.113.70:1';
     const busy = await callScan({ url: 'c.test' }, { viewer });
     expect(busy.status).toBe(503);
-    expect(busy.body).toEqual({ success: false, error: expect.any(String), code: 'SCANNER_BUSY' });
+    expect(busy.body).toEqual({
+      success: false,
+      error: expect.any(String),
+      code: 'SCANNER_BUSY',
+      reason: 'busy',
+    });
     expect(busy.headers.get('retry-after')).toBe('5');
     expect(lines().at(-1)).toMatchObject({ status: 503, code: 'SCANNER_BUSY', host: 'c.test' });
     expect(warn.mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/"event":"scan_busy"/);

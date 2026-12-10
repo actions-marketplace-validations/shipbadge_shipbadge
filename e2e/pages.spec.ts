@@ -75,7 +75,7 @@ test.describe('legal pages', () => {
     await expect(body).toContainText('aggregate, anonymous statistics');
     await expect(body).toContainText('no payment data');
     await expect(body).toContainText('We do not use Google Analytics');
-    await expect(body).toContainText('Last updated: December 9, 2026');
+    await expect(body).toContainText('Last updated: December 10, 2026');
     await expect(
       page.locator('a[href="https://github.com/shipbadge/shipbadge/issues"]').first(),
     ).toBeVisible();

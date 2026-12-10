@@ -256,6 +256,84 @@ describe('ScanClient (the /scan page)', () => {
     expect(alert.className).toMatch(/Error/);
   });
 
+  it.each([
+    ['rate_limit', 'Free scan limit reached. Try again tomorrow.', 16023, /resets in about 4h 27m/],
+    ['target_limit', "This site has reached today's scan limit.", 3600, /limit resets in about 1h/],
+    [
+      'rate_limit_burst',
+      'Too many requests. Wait a few seconds and try again.',
+      10,
+      /Retry in about 10s/,
+    ],
+    ['busy', 'The scanner is busy right now.', 5, /Retry in about 5s/],
+  ] as const)(
+    'the %s message says why, when to retry, offers cached examples and the 10-minute cache',
+    async (kind, message, wait, whenRe) => {
+      failWith({ kind, message, retryAfterSeconds: wait });
+      renderPage();
+      startScan();
+      const alert = await findScanAlert(new RegExp(message.slice(0, 18)));
+      expect(alert).toHaveTextContent(whenRe);
+      const help = screen.getByTestId('busy-help');
+      expect(help).toHaveTextContent(/not a finding|network|within a few seconds|used/);
+      expect(help).toHaveTextContent('Results stay cached for 10 minutes');
+      expect(alert.textContent).not.toMatch(/RATE_LIMITED|TARGET_LIMIT|SCANNER_BUSY|BURST/);
+      const withExamples = kind === 'target_limit' || kind === 'busy';
+      if (!withExamples) {
+        // refused before the cache is looked at: no example chips, and no promise they are free
+        expect(help).not.toHaveTextContent('example');
+        expect(screen.queryByRole('button', { name: 'example.com' })).not.toBeInTheDocument();
+        return;
+      }
+      expect(help).toHaveTextContent('usually served from the cache');
+      expect(help).not.toHaveTextContent(/already scanned/);
+      // each example is a real button; choosing one starts a scan of it
+      runScan.mockResolvedValue(okReport('https://example.com/'));
+      fireEvent.click(screen.getByRole('button', { name: 'example.com' }));
+      await waitFor(() => expect(runScan).toHaveBeenLastCalledWith('https://example.com/'));
+    },
+  );
+
+  it("a busy answer for the service's daily capacity says so, and when live scans start again", async () => {
+    failWith({
+      kind: 'busy',
+      message: "Today's live scan capacity for everyone has been used.",
+      retryAfterSeconds: 7200,
+      busyReason: 'daily_capacity',
+    });
+    renderPage();
+    startScan();
+    const alert = await findScanAlert(/live scan capacity/);
+    expect(alert).toHaveTextContent('Live scans start again in about 2h (midnight UTC)');
+    expect(screen.getByTestId('busy-help')).toHaveTextContent('limited number of live scans a day');
+    expect(screen.getByTestId('busy-help')).not.toHaveTextContent(/scans are running at once/);
+  });
+
+  it('without a Retry-After the busy message still says when to try again', async () => {
+    failWith({ kind: 'busy', message: 'The scanner is busy right now.' });
+    renderPage();
+    startScan();
+    expect(await findScanAlert(/scanner is busy/)).toHaveTextContent(
+      'Please try again in a little while.',
+    );
+  });
+
+  it('shows a stale report with the time it was completed and the scan-limit sentence', async () => {
+    runScan.mockResolvedValue({
+      ...okReport(),
+      cached: true,
+      cachedAt: '2026-12-10T08:30:00.000Z',
+      stale: true,
+    });
+    renderPage();
+    startScan();
+    const note = await screen.findByTestId('stale-note');
+    expect(note).toHaveTextContent(
+      /^Showing the latest result from .+\. This site has reached today's scan limit\.$/,
+    );
+    expect(screen.queryByTestId('cached-note')).not.toBeInTheDocument();
+  });
+
   it('starts a scan once for a URL handed over through sessionStorage, then removes it', async () => {
     runScan.mockResolvedValue(okReport());
     window.sessionStorage.setItem(

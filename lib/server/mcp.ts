@@ -126,6 +126,8 @@ const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2,
 const ERROR_MESSAGES: Record<string, string> = {
   RATE_LIMITED:
     'Free scan limit reached for your IP address (a few scans per day). Try again tomorrow, or scan from another network.',
+  TARGET_LIMIT:
+    "This site has reached today's scan limit and there is no recent report to show. Try again after the UTC day resets.",
   RATE_LIMITED_BURST: 'Too many requests in a short time. Wait a few seconds and try again.',
   SCANNER_BUSY: 'The scanner is busy right now. Try again in a few seconds.',
   INVALID_URL:
@@ -149,7 +151,13 @@ export function summarizeScan(body: Json): string {
   const s = r.summary as Json;
   const lines: string[] = [];
   lines.push(
-    `Scan of ${r.meta?.scannedUrl ?? r.meta?.targetUrl}${body.cached ? ' (cached result, no scan used)' : ''}`,
+    `Scan of ${r.meta?.scannedUrl ?? r.meta?.targetUrl}${
+      body.stale === true
+        ? ` (stale cached result from ${typeof body.cachedAt === 'string' ? body.cachedAt : 'an earlier scan'}, site reached today's scan limit)`
+        : body.cached
+          ? ' (cached result, no scan used)'
+          : ''
+    }`,
   );
   lines.push(`Security score: ${s.score}/100 (grade ${scoreToGrade(Number(s.score))}).`);
   if (typeof r.aiReadiness?.score === 'number') {
@@ -212,7 +220,13 @@ async function scanSite(
   }
   if (res.ok && body.success === true && isObj(body.report)) {
     // A share link token must never leave through MCP, even if the scan route adds one.
-    const safe = withoutKey(body, 'shareToken');
+    const base = withoutKey(body, 'shareToken');
+    // A stale answer says how old it is, so an agent does not take it for a scan made now.
+    const cachedMs = typeof base.cachedAt === 'string' ? Date.parse(base.cachedAt) : NaN;
+    const safe =
+      base.stale === true && Number.isFinite(cachedMs)
+        ? { ...base, staleAgeSeconds: Math.max(0, Math.round((Date.now() - cachedMs) / 1000)) }
+        : base;
     return toolResult(summarizeScan(safe), safe, false, JSON.stringify(safe));
   }
   const code = typeof body.code === 'string' ? body.code : 'SCAN_FAILED';

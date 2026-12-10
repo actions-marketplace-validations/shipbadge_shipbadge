@@ -21,7 +21,9 @@ export const SCAN_ERROR_MESSAGES = {
   ssrfBlocked: "This address can't be scanned.",
   rateLimit: 'Free scan limit reached. Try again tomorrow.',
   rateLimitBurst: 'Too many requests. Wait a few seconds and try again.',
+  targetLimit: "This site has reached today's scan limit.",
   busy: 'The scanner is busy right now. Please try again in a little while.',
+  busyDaily: "Today's live scan capacity for everyone has been used.",
   tooLarge: 'That request was too large. Enter just the website address.',
   denylisted: 'This site has asked not to be scanned, so Shipbadge will not scan it.',
   network: 'Could not reach the scanner. Check your connection or try again later.',
@@ -68,7 +70,8 @@ function parseRetryAfter(header: string | null): number | undefined {
   return undefined;
 }
 
-type ScanErrorBody = ScanApiResponse | { error?: string; message?: string; code?: string };
+type ScanErrorBody =
+  ScanApiResponse | { error?: string; message?: string; code?: string; reason?: string };
 
 /**
  * Map a scanner API error to UI copy. Known codes get friendly text first; a code this client does
@@ -98,11 +101,20 @@ export function mapHttpErrorToUi(
       retryAfterSeconds,
     };
   }
+  if (code === 'TARGET_LIMIT') {
+    return { kind: 'target_limit', message: SCAN_ERROR_MESSAGES.targetLimit, retryAfterSeconds };
+  }
   if (code === 'RATE_LIMITED' || status === 429) {
     return { kind: 'rate_limit', message: SCAN_ERROR_MESSAGES.rateLimit, retryAfterSeconds };
   }
   if (code === 'SCANNER_BUSY') {
-    return { kind: 'busy', message: SCAN_ERROR_MESSAGES.busy, retryAfterSeconds };
+    const daily = 'reason' in body && body.reason === 'daily_capacity';
+    return {
+      kind: 'busy',
+      message: daily ? SCAN_ERROR_MESSAGES.busyDaily : SCAN_ERROR_MESSAGES.busy,
+      retryAfterSeconds,
+      busyReason: daily ? 'daily_capacity' : 'busy',
+    };
   }
   if (code === 'PAYLOAD_TOO_LARGE' || status === 413) {
     return { kind: 'too_large', message: SCAN_ERROR_MESSAGES.tooLarge };
@@ -142,6 +154,8 @@ export type ScanRunResult =
       report: ScanReport;
       cached: boolean;
       cachedAt?: string;
+      /** The site reached its daily scan cap: this is its latest stored report, possibly hours old. */
+      stale?: boolean;
       badge?: BadgeInfo;
       shareToken?: string;
     }
@@ -187,6 +201,7 @@ export async function runFreeQuickScan(url: string): Promise<ScanRunResult> {
       report: body.report,
       cached: body.cached === true,
       cachedAt: typeof body.cachedAt === 'string' ? body.cachedAt : undefined,
+      stale: body.stale === true ? true : undefined,
       badge: validBadge(body.badge),
       shareToken:
         typeof body.shareToken === 'string' &&
@@ -269,6 +284,14 @@ export function formatCachedAgo(cachedAt: string | undefined, now: number): stri
   if (hours < 24) return hours === 1 ? '1 hour ago' : `${hours} hours ago`;
   const days = Math.floor(hours / 24);
   return days === 1 ? '1 day ago' : `${days} days ago`;
+}
+
+/** "Dec 10, 2026, 3:04 PM" in the visitor's time zone; null when the time is unusable. */
+export function formatCompletedAt(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return null;
+  return t.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** Store the landing-page URL for /scan to pick up once. Safe to call without sessionStorage. */

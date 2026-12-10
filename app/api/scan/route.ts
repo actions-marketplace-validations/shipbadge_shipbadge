@@ -14,10 +14,18 @@ import { refusedSeconds, rememberRefusal } from '../../../lib/server/refusal';
 import { allowBurst } from '../../../lib/server/burst';
 import { checkJsonPost, GUARD_MESSAGES } from '../../../lib/server/requestGuard';
 import { DbUnavailableError, getScanDb, type FinishArgs } from '../../../lib/server/db';
+import { readCappedBody } from '../../../lib/server/body';
 import { logScanRequest, targetHostname } from '../../../lib/server/scanTrail';
 import { mintBadgeToken } from '../../../lib/server/badge';
 import { mintShareToken } from '../../../lib/server/shareToken';
-import { cacheTtlSecFor, scanCacheKey } from '../../../lib/exampleTargets';
+import {
+  POPULAR_CACHE_TTL_SEC,
+  STALE_MAX_AGE_SEC,
+  cacheTtlSecFor,
+  isExampleTarget,
+  scanCacheKey,
+} from '../../../lib/exampleTargets';
+import { normalizeHostname } from '../../../lib/hostname';
 import { badgeBlockers, type BadgeReportLike } from '../../../lib/badge/eligibility';
 
 export const runtime = 'nodejs';
@@ -35,14 +43,25 @@ let inFlight = 0;
 
 const QUOTA_MESSAGE = 'Free scan limit reached. Try again tomorrow.';
 const BURST_MESSAGE = 'Too many requests. Wait a few seconds and try again.';
+const TARGET_LIMIT_MESSAGE =
+  "This site has reached today's scan limit. Try again tomorrow, or scan one of the example sites.";
 const BUSY_MESSAGE = 'The scanner is busy right now. Please try again later.';
 
 /** Stable JSON error for the scan route: never includes stack traces or internal context. */
-function scanError(status: number, error: string, code: string, headers?: Record<string, string>) {
+function scanError(
+  status: number,
+  error: string,
+  code: string,
+  headers?: Record<string, string>,
+  reason?: string,
+) {
   return {
     status,
     code,
-    response: Response.json({ success: false, error, code }, { status, headers }),
+    response: Response.json(
+      { success: false, error, code, ...(reason ? { reason } : {}) },
+      { status, headers },
+    ),
   };
 }
 
@@ -108,32 +127,6 @@ export async function POST(request: Request): Promise<Response> {
     cpuMs: Math.round((cpu.user + cpu.system) / 1000),
   });
   return outcome.response;
-}
-
-/**
- * Read the request body as text, refusing more than `maxBytes`. The stream is cancelled at the cap,
- * so a missing or false Content-Length cannot make us buffer a large body. Returns null when over.
- */
-export async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
-  if (!request.body) return '';
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        return null;
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return '';
-  }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 interface Timing {
@@ -231,9 +224,13 @@ async function handle(
   // 2. Capacity of this instance. A busy instance answers before any database call.
   if (inFlight >= env.SCAN_MAX_INFLIGHT) {
     console.warn(JSON.stringify({ event: 'scan_busy', inFlight, max: env.SCAN_MAX_INFLIGHT }));
-    return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', {
-      'Retry-After': BUSY_RETRY_AFTER_SECONDS,
-    });
+    return scanError(
+      503,
+      BUSY_MESSAGE,
+      'SCANNER_BUSY',
+      { 'Retry-After': BUSY_RETRY_AFTER_SECONDS },
+      'busy',
+    );
   }
 
   // 3. Who is asking. With no usable client address the request is refused: sharing one bucket
@@ -241,9 +238,13 @@ async function handle(
   const keys = quotaKeysForRequest(env.QUOTA_HMAC_KEY, request.headers);
   if (!keys) {
     console.warn(JSON.stringify({ event: 'scan_no_client_address' }));
-    return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', {
-      'Retry-After': BUSY_RETRY_AFTER_SECONDS,
-    });
+    return scanError(
+      503,
+      BUSY_MESSAGE,
+      'SCANNER_BUSY',
+      { 'Retry-After': BUSY_RETRY_AFTER_SECONDS },
+      'busy',
+    );
   }
   const { ipKey, wideKey } = keys;
 
@@ -286,19 +287,29 @@ async function handle(
         ipKey,
         wideKey,
         wideLimit: env.SCAN_DAILY_LIMIT_WIDE,
-        host: cacheKey ?? target.hostname.toLowerCase(),
+        host: cacheKey ?? normalizeHostname(target.hostname),
         mode: 'quick',
         dailyLimit: env.SCAN_DAILY_LIMIT,
         requestCeiling: env.SCAN_DAILY_REQUEST_CEILING,
         globalCap: env.SCAN_GLOBAL_DAILY_CAP,
         cacheTtlSec: cacheable ? cacheTtlSecFor(target, env.SCAN_CACHE_TTL_SEC) : 0,
+        targetCap: env.SCAN_TARGET_DAILY_CAP,
+        // Only the pre-warmed cacheable pages are exempt; another path or port on those hosts is capped.
+        targetExempt: cacheable && isExampleTarget(target),
+        popularTtlSec: cacheable ? POPULAR_CACHE_TTL_SEC : 0,
+        // A capped home page can still be answered with its last stored report.
+        staleMaxSec: cacheable ? STALE_MAX_AGE_SEC : 0,
       });
     } catch (error) {
       if (!(error instanceof DbUnavailableError)) throw error;
       console.error('[scan] quota database unavailable:', error.message);
-      return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', {
-        'Retry-After': BUSY_RETRY_AFTER_SECONDS,
-      });
+      return scanError(
+        503,
+        BUSY_MESSAGE,
+        'SCANNER_BUSY',
+        { 'Retry-After': BUSY_RETRY_AFTER_SECONDS },
+        'unavailable',
+      );
     }
 
     const retryAfter = String(Math.max(1, begin.retryAfter));
@@ -308,7 +319,34 @@ async function handle(
         rememberRefusal(ipKey, begin.retryAfter);
         return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': retryAfter });
       case 'global_cap':
-        return scanError(503, BUSY_MESSAGE, 'SCANNER_BUSY', { 'Retry-After': retryAfter });
+        // The whole service reached today's live-scan capacity (cache hits still work).
+        return scanError(
+          503,
+          BUSY_MESSAGE,
+          'SCANNER_BUSY',
+          { 'Retry-After': retryAfter },
+          'daily_capacity',
+        );
+      case 'target_cap':
+        // Nothing was spent for this requester. A stored report (inside the 2-day retention) is
+        // served, marked stale; with none, a 429 that says when the day resets.
+        if (begin.report) {
+          const report = canonicalReport(begin.report, target);
+          return {
+            status: 200,
+            code: 'TARGET_CAPPED_STALE',
+            response: Response.json({
+              success: true,
+              report,
+              cached: true,
+              cachedAt: begin.cachedAt,
+              stale: true,
+              // No badge on a stale answer: a badge speaks for a scan made now.
+              shareToken: shareTokenFor(cacheKey, begin.report),
+            }),
+          };
+        }
+        return scanError(429, TARGET_LIMIT_MESSAGE, 'TARGET_LIMIT', { 'Retry-After': retryAfter });
       case 'cache_hit':
         return {
           status: 200,

@@ -1,5 +1,6 @@
 import { handleMcpPost, methodNotAllowed } from '../../../lib/server/mcp';
-import { POST as scanPost, readCappedBody } from '../scan/route';
+import { POST as scanPost } from '../scan/route';
+import { readCappedBody } from '../../../lib/server/body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

@@ -1,3 +1,5 @@
+import { normalizeHostname } from './hostname';
+
 /**
  * The example sites offered as one-click chips on the scanner (see EXAMPLE_TARGETS in
  * lib/ui/siteConfig.ts), and how their reports are cached. This is the one allowlist: only these
@@ -22,10 +24,24 @@ function isPlainHome(target: URL): boolean {
   return target.port === '' && target.pathname === '/' && target.search === '';
 }
 
+/**
+ * Cache lifetime of a "popular" target: one live-scanned at least 3 times in the last hour keeps
+ * its report this long instead of SCAN_CACHE_TTL_SEC (the database decides popularity).
+ */
+export const POPULAR_CACHE_TTL_SEC = 60 * 60;
+
+/** How old a stored report may be and still be served when a target has hit its daily cap (the 2-day retention). */
+export const STALE_MAX_AGE_SEC = 2 * 24 * 60 * 60;
+
+/** True for the pre-warmed example targets (exact scheme and host): exempt from the per-target cap. */
+export function isExampleTarget(target: URL): boolean {
+  return isExample(target);
+}
+
 function isExample(target: URL): boolean {
   return EXAMPLE_SCAN_URLS.some((u) => {
     const e = new URL(u);
-    return e.protocol === target.protocol && e.hostname === target.hostname.toLowerCase();
+    return e.protocol === target.protocol && e.hostname === normalizeHostname(target.hostname);
   });
 }
 
@@ -37,7 +53,7 @@ function isExample(target: URL): boolean {
  */
 export function scanCacheKey(target: URL): string | null {
   if (!isPlainHome(target)) return null;
-  const host = target.hostname.toLowerCase();
+  const host = normalizeHostname(target.hostname);
   if (target.protocol === 'https:') return host;
   if (target.protocol === 'http:' && isExample(target)) return `${host}:http`;
   return null;

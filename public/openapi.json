@@ -117,7 +117,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMITED (daily limit, 3 scans per IP by default and the live value is in /api/capabilities; try again tomorrow) or RATE_LIMITED_BURST (wait a few seconds).",
+            "description": "RATE_LIMITED (daily limit, 3 scans per IP by default and the live value is in /api/capabilities; try again tomorrow), TARGET_LIMIT (this site already had its daily share of live scans and there is no stored report to show; Retry-After is the seconds until UTC midnight) or RATE_LIMITED_BURST (wait a few seconds). On RATE_LIMITED and TARGET_LIMIT the requester's own quota is not spent by the refused request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -664,6 +664,11 @@
           "error": {
             "type": "string"
           },
+          "reason": {
+            "type": "string",
+            "enum": ["busy", "unavailable", "daily_capacity"],
+            "description": "Only with SCANNER_BUSY: many scans running or no client address (busy), the database (unavailable), or the service's daily live-scan capacity (daily_capacity)."
+          },
           "code": {
             "type": "string",
             "enum": [
@@ -674,6 +679,7 @@
               "PAYLOAD_TOO_LARGE",
               "RATE_LIMITED",
               "RATE_LIMITED_BURST",
+              "TARGET_LIMIT",
               "SCANNER_BUSY",
               "TARGET_TIMEOUT",
               "SCAN_FAILED",
@@ -710,6 +716,10 @@
             "type": "string",
             "format": "date-time",
             "description": "When the cached report was produced."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "True when this site reached its daily live-scan limit (20 per site per UTC day by default) and the response is its latest stored report (kept 2 days), which may be older than the usual 10-minute cache. Always accompanied by cached: true and cachedAt. The requester's quota is not spent."
           },
           "badge": {
             "type": "object",

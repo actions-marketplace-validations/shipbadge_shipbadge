@@ -21,4 +21,6 @@ export const BOT_USER_AGENT = `ShipbadgeBot/1.0 (+${SITE_URL}/bot)`;
  */
 export const SITE_INDEXABLE = process.env.SITE_INDEXABLE === 'true';
 
+/** Pages whose text changed on December 10, 2026 (the interest counter, the scan limits) carry this date instead. */
+export const LAST_UPDATED_DEC_10 = 'December 10, 2026';
 export const LAST_UPDATED = 'December 9, 2026';

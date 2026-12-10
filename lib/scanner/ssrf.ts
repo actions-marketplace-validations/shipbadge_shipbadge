@@ -2,6 +2,7 @@ import 'server-only';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { isDenylistedHost } from './denylist';
+import { normalizeHostname } from '../hostname';
 
 /** User-facing message for a hostname that does not resolve (API code DNS_NOT_FOUND). */
 export const DNS_NOT_FOUND_MESSAGE =
@@ -120,10 +121,6 @@ export class TargetDenylistedError extends SsrfBlockedError {
     super(message);
     this.name = 'TargetDenylistedError';
   }
-}
-
-function normalizeHostname(hostname: string): string {
-  return hostname.replace(/\.$/, '').toLowerCase();
 }
 
 export function assertPublicHttpUrl(raw: string): URL {

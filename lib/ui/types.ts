@@ -122,6 +122,8 @@ export interface ScanSuccessResponse {
   cached?: boolean;
   /** ISO time the cached report was produced. */
   cachedAt?: string;
+  /** True when the target reached its daily scan cap and this is its latest stored report. */
+  stale?: boolean;
 }
 
 export interface ShareCreatedResponse {
@@ -136,6 +138,8 @@ export interface ScanErrorResponse {
   success: false;
   error: string;
   code?: string;
+  /** For SCANNER_BUSY: busy (many scans at once) or daily_capacity (the service's daily live-scan cap). */
+  reason?: string;
 }
 
 export type ScanApiResponse = ScanSuccessResponse | ScanErrorResponse;
@@ -144,6 +148,7 @@ export type ScanUiErrorKind =
   | 'invalid_url'
   | 'rate_limit'
   | 'rate_limit_burst'
+  | 'target_limit'
   | 'busy'
   | 'too_large'
   | 'denylisted'
@@ -154,10 +159,15 @@ export type ScanUiErrorKind =
   | 'network'
   | 'unknown';
 
+/** Why the scanner answered "busy": too many scans at once, or the whole service's daily capacity. */
+export type ScanBusyReason = 'busy' | 'daily_capacity';
+
 export interface ScanUiError {
   kind: ScanUiErrorKind;
   message: string;
   retryAfterSeconds?: number;
+  /** For kind 'busy': which kind of busy (the server's `reason`), when it said. */
+  busyReason?: ScanBusyReason;
 }
 
 /**
