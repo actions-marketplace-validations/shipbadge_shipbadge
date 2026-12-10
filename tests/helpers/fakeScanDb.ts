@@ -29,12 +29,14 @@ export class FakeScanDb implements ScanDb {
     maintenance: number;
     shareCreate: ShareCreateArgs[];
     shareGet: string[];
+    shareDelete: string[];
   } = {
     begin: [],
     finish: [],
     maintenance: 0,
     shareCreate: [],
     shareGet: [],
+    shareDelete: [],
   };
   /** Set to make every call fail the way an unavailable database does. */
   failWith: Error | null = null;
@@ -72,18 +74,58 @@ export class FakeScanDb implements ScanDb {
     return { decision: 'allowed', scanId, retryAfter: 0 };
   }
 
+  /** Per-network and global share counters (the wide bucket and the whole service). */
+  sharesWide = new Map<string, number>();
+  sharesGlobal = 0;
+  /** Scan id each shared report was made from, for dedupe. */
+  private sharedScan = new Map<string, string>();
+
   async shareCreate(a: ShareCreateArgs): Promise<ShareCreateResult> {
     this.calls.shareCreate.push(a);
     if (this.failWith) throw this.failWith;
     const hit = this.cache.get(`${a.host}|quick`);
-    if (!hit || typeof hit.report !== 'object' || hit.report === null) {
+    if (
+      !hit ||
+      typeof hit.report !== 'object' ||
+      hit.report === null ||
+      this.now() - hit.at > a.maxAgeSec * 1000
+    ) {
       return { decision: 'not_found' };
+    }
+    const cachedScanId = (hit.report as { meta?: { scanId?: string } }).meta?.scanId;
+    if (cachedScanId !== a.scanId) return { decision: 'replaced' };
+    for (const [id, row] of this.shared) {
+      if (
+        row.host === a.host &&
+        this.sharedScan.get(id) === a.scanId &&
+        Date.parse(row.expiresAt) > this.now()
+      ) {
+        return { decision: 'created', id, expiresAt: row.expiresAt, existing: true };
+      }
     }
     const n = (this.shares.get(a.ipKey) ?? 0) + 1;
     this.shares.set(a.ipKey, n);
-    if (n > a.dailyCap) return { decision: 'daily_limit', retryAfter: 3600 };
-    const report = structuredClone(hit.report) as { meta?: Record<string, unknown> };
+    const w = (this.sharesWide.get(a.wideKey) ?? 0) + 1;
+    this.sharesWide.set(a.wideKey, w);
+    this.sharesGlobal += 1;
+    if (n > a.clientCap || w > a.wideCap || this.sharesGlobal > a.globalCap) {
+      return { decision: 'daily_limit', retryAfter: 3600 };
+    }
+    const report = structuredClone(hit.report) as {
+      meta?: Record<string, unknown>;
+      findings?: Record<string, unknown>[];
+    };
     if (report.meta) delete report.meta.scanId;
+    // The real function masks secret findings in SQL; the same rule here.
+    report.findings = (report.findings ?? []).map((f) =>
+      f.category === 'secret'
+        ? {
+            ...f,
+            location: undefined,
+            evidence: 'Secret detected in a client-side bundle. Location hidden in shared reports.',
+          }
+        : f,
+    );
     const createdAt = new Date(this.now());
     const expiresAt = new Date(this.now() + a.ttlDays * 86_400_000);
     this.shared.set(a.id, {
@@ -92,7 +134,14 @@ export class FakeScanDb implements ScanDb {
       expiresAt: expiresAt.toISOString(),
       report,
     });
-    return { decision: 'created', id: a.id, expiresAt: expiresAt.toISOString() };
+    this.sharedScan.set(a.id, a.scanId);
+    return { decision: 'created', id: a.id, expiresAt: expiresAt.toISOString(), existing: false };
+  }
+
+  async shareDelete(id: string): Promise<boolean> {
+    this.calls.shareDelete.push(id);
+    if (this.failWith) throw this.failWith;
+    return this.shared.delete(id);
   }
 
   async shareGet(id: string): Promise<SharedReportRow | null> {

@@ -78,7 +78,6 @@ describe('scanner env', () => {
       'SCAN_GLOBAL_DAILY_CAP',
       'SCAN_HARD_TIMEOUT_MS',
       'SCAN_MAX_INFLIGHT',
-      'SHARE_DAILY_LIMIT',
     ]);
   });
 });

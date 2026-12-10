@@ -24,7 +24,8 @@ export function GET() {
       },
       share: {
         endpoint: 'POST /api/share',
-        optIn: 'a report is public only after this call; links expire after 30 days',
+        optIn:
+          'a report is public only after this call; links expire after 30 days and cannot be revoked by the creator',
         page: `${SITE_URL}/r/{id}`,
       },
       safety: {

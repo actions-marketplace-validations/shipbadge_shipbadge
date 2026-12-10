@@ -1,5 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { getScannerEnv, SHARE_TTL_DAYS } from '../../../lib/server/env';
+import { getScannerEnv } from '../../../lib/server/env';
+import {
+  getShareLimits,
+  SHARE_MAX_REPORT_AGE_SEC,
+  SHARE_TTL_DAYS,
+} from '../../../lib/server/shareConfig';
+import { isJsonRequest, isSameOriginRequest } from '../../../lib/server/sameOrigin';
 import { quotaKeysForRequest } from '../../../lib/server/quotaKey';
 import { allowBurst } from '../../../lib/server/burst';
 import { DbUnavailableError, getScanDb } from '../../../lib/server/db';
@@ -72,6 +78,14 @@ async function handle(request: Request): Promise<Response> {
   if (!getShareKey()) {
     return fail(503, 'Sharing is not available right now.', 'SHARING_OFF');
   }
+  // A page on another site must not be able to make this endpoint act for a visitor, and a plain
+  // form post (text/plain, urlencoded, multipart) is not a JSON API call.
+  if (!isSameOriginRequest(request)) {
+    return fail(403, 'Cross-site requests are not allowed.', 'FORBIDDEN_ORIGIN');
+  }
+  if (!isJsonRequest(request)) {
+    return fail(415, 'Send the request as application/json.', 'UNSUPPORTED_MEDIA_TYPE');
+  }
   const env = getScannerEnv();
 
   const declared = Number(request.headers.get('content-length'));
@@ -104,12 +118,18 @@ async function handle(request: Request): Promise<Response> {
   }
 
   try {
+    const limits = getShareLimits();
     const result = await getScanDb().shareCreate({
       id: randomBytes(16).toString('base64url'),
       ipKey: keys.ipKey,
+      wideKey: keys.wideKey,
       host: verdict.claims.h,
-      dailyCap: env.SHARE_DAILY_LIMIT,
+      scanId: verdict.claims.sid,
+      clientCap: limits.client,
+      wideCap: limits.wide,
+      globalCap: limits.global,
       ttlDays: SHARE_TTL_DAYS,
+      maxAgeSec: SHARE_MAX_REPORT_AGE_SEC,
     });
     switch (result.decision) {
       case 'created':
@@ -122,6 +142,12 @@ async function handle(request: Request): Promise<Response> {
           410,
           'This result is no longer available to share. Scan again to get a new one.',
           'SHARE_EXPIRED',
+        );
+      case 'replaced':
+        return fail(
+          410,
+          'This result was replaced by a newer scan, please rescan.',
+          'SHARE_REPLACED',
         );
       case 'daily_limit':
         return fail(429, 'Share link limit reached. Try again tomorrow.', 'SHARE_LIMIT', {

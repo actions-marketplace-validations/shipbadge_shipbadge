@@ -184,10 +184,13 @@ function badgeFor(report: unknown): { token: string; expiresAt: string } | undef
  * A signed share token for the cached report of this site, when the scan is cacheable and
  * SHARE_HMAC_KEY is set; undefined otherwise. Never throws: sharing must not affect a scan.
  */
-function shareTokenFor(cacheKey: string | null): string | undefined {
+function shareTokenFor(cacheKey: string | null, report: unknown): string | undefined {
   if (!cacheKey) return undefined;
   try {
-    return mintShareToken(cacheKey) ?? undefined;
+    const meta = (report as { meta?: { scanId?: unknown; mode?: unknown } } | null)?.meta;
+    return (
+      mintShareToken(cacheKey, meta?.scanId, meta?.mode === 'deep' ? 'deep' : 'quick') ?? undefined
+    );
   } catch {
     return undefined;
   }
@@ -313,7 +316,7 @@ async function handle(
             cached: true,
             cachedAt: begin.cachedAt,
             badge: badgeFor(canonicalReport(begin.report, target)),
-            shareToken: shareTokenFor(cacheKey),
+            shareToken: shareTokenFor(cacheKey, begin.report),
           }),
         };
       case 'allowed':
@@ -328,18 +331,20 @@ async function handle(
 async function finishSafe(
   args: Omit<FinishArgs, 'durationMs' | 'cpuMs'>,
   timing: Timing,
-): Promise<void> {
+): Promise<boolean> {
   try {
     await getScanDb().finish({
       ...args,
       durationMs: Date.now() - timing.started,
       cpuMs: cpuMsSince(timing.cpuStart),
     });
+    return true;
   } catch (error) {
     console.error(
       '[scan] could not record the scan outcome:',
       error instanceof Error ? error.message : 'unknown',
     );
+    return false;
   }
 }
 
@@ -376,7 +381,7 @@ async function scanTarget(
       runExposureScan(url, { mode: 'quick', deadlineMs: env.SCAN_DEADLINE_MS }),
       hard.promise,
     ]);
-    await finishSafe(
+    const recorded = await finishSafe(
       {
         scanId,
         status: 200,
@@ -395,7 +400,8 @@ async function scanTarget(
         success: true,
         report,
         badge: badgeFor(report),
-        shareToken: shareTokenFor(cacheKey),
+        // Only when the report was stored: a share copies it from the cache.
+        shareToken: recorded ? shareTokenFor(cacheKey, report) : undefined,
       }),
     };
   } catch (error) {
