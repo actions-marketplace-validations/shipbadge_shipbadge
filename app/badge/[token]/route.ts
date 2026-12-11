@@ -26,7 +26,9 @@ const NEUTRAL_CACHE = 'public, max-age=300, s-maxage=300';
 function svgResponse(verdict: BadgeVerdict): Response {
   const valid = verdict.ok;
   return new Response(
-    renderBadgeSvg(valid ? { ai: verdict.claims.a, security: verdict.claims.s } : null),
+    renderBadgeSvg(
+      valid ? { ai: verdict.claims.a, security: verdict.claims.s, host: verdict.claims.h } : null,
+    ),
     { status: 200, headers: { ...SVG_HEADERS, 'Cache-Control': valid ? OK_CACHE : NEUTRAL_CACHE } },
   );
 }
@@ -73,7 +75,7 @@ function verificationPage(token: string, verdict: BadgeVerdict): Response {
   }
   const { h, a, s, exp } = verdict.claims;
   const until = new Date(exp * 1000).toISOString().slice(0, 10);
-  const img = `<img src="/badge/${escapeXml(token)}.svg" alt="Shipbadge agent-ready badge: AI ${a}, Security ${s}" width="${badgeWidth({ ai: a, security: s })}" height="${BADGE_HEIGHT}"/>`;
+  const img = `<img src="/badge/${escapeXml(token)}.svg" alt="Shipbadge agent-ready badge: AI ${a}, Security ${s}" width="${badgeWidth({ ai: a, security: s, host: h })}" height="${BADGE_HEIGHT}"/>`;
   return page(
     `<h1>Shipbadge agent-ready badge</h1>` +
       `<p>This site passed a Shipbadge scan with both scores at 80 or above.</p>` +

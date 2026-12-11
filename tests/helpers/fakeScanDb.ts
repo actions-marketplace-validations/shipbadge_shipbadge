@@ -42,6 +42,7 @@ export class FakeScanDb implements ScanDb {
     begin: BeginArgs[];
     finish: FinishArgs[];
     maintenance: number;
+    releaseAbandoned: number;
     shareCreate: ShareCreateArgs[];
     shareGet: string[];
     shareDelete: string[];
@@ -49,6 +50,7 @@ export class FakeScanDb implements ScanDb {
     begin: [],
     finish: [],
     maintenance: 0,
+    releaseAbandoned: 0,
     shareCreate: [],
     shareGet: [],
     shareDelete: [],
@@ -272,6 +274,16 @@ export class FakeScanDb implements ScanDb {
         no: this.interestNo,
       },
     ];
+  }
+
+  /** How many abandoned scans the fake still holds; each releaseAbandoned() frees one. */
+  abandoned = 0;
+  async releaseAbandoned(): Promise<boolean> {
+    this.calls.releaseAbandoned += 1;
+    if (this.failWith) throw this.failWith;
+    if (this.abandoned <= 0) return false;
+    this.abandoned -= 1;
+    return true;
   }
 
   async maintenance(): Promise<Record<string, number>> {

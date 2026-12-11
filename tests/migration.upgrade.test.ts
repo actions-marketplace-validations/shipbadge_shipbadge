@@ -1,6 +1,6 @@
 /**
  * Production has seen only the first four migrations. This applies them, seeds production-like rows
- * (quota, cache, requests including an unfinished one, a shared report), then applies the two new
+ * (quota, cache, requests including an unfinished one, a shared report), then applies the new
  * migrations together and checks that nothing was lost and the new functions work on the old rows.
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -12,7 +12,7 @@ const dir = join(__dirname, '..', 'migrations');
 const files = readdirSync(dir)
   .filter((f) => f.endsWith('.sql'))
   .sort();
-const NEW = files.filter((f) => /20261210(120000|180000)/.test(f));
+const NEW = files.filter((f) => /20261210(120000|180000)|20261211000000/.test(f));
 const OLD = files.filter((f) => !NEW.includes(f));
 const KEY = 'c'.repeat(64);
 const WIDE = 'd'.repeat(64);
@@ -40,10 +40,11 @@ afterAll(async () => {
   await db.close();
 });
 
-describe('upgrading production-like data with both new migrations', () => {
-  it('applies exactly the two new files on top of the four old ones', () => {
+describe('upgrading production-like data with all three new migrations', () => {
+  it('applies exactly the three new files on top of the four old ones', () => {
     expect(OLD).toHaveLength(4);
-    expect(NEW).toHaveLength(2);
+    expect(NEW).toHaveLength(3);
+    expect(NEW[2]).toMatch(/lock_order/);
   });
 
   it('keeps every seeded row', async () => {
@@ -81,7 +82,8 @@ describe('upgrading production-like data with both new migrations', () => {
     expect(fresh.rows[0].r).toMatchObject({ decision: 'allowed' });
   });
 
-  it('maintenance releases the abandoned pre-upgrade request without going negative', async () => {
+  it('releasing abandoned scans frees the pre-upgrade request without going negative', async () => {
+    await db.query(`select public.scan_release_abandoned()`);
     await db.query(`select public.scan_maintenance()`);
     const r = await db.query<{ status: number | null }>(
       `select status from scan.scan_request where host = 'abandoned.example'`,
@@ -98,5 +100,50 @@ describe('upgrading production-like data with both new migrations', () => {
       `select count(*)::int c from scan.shared_report where id = '${'S'.repeat(22)}'`,
     );
     expect(r.rows[0].c).toBe(1);
+  });
+});
+
+describe('the lock-order migration on upgraded data', () => {
+  it('scan_begin no longer runs maintenance, so an abandoned request is left for the daily run', async () => {
+    await db.exec(
+      `insert into scan.scan_request (host, mode, ip_key, created_at)
+       values ('abandoned2.example', 'quick', '${KEY}', now() - interval '2 hours')`,
+    );
+    for (let i = 0; i < 300; i++) {
+      await db.query(
+        `select public.scan_begin($1,$2,'new.example','quick',1000,1000,100000,100000,3600,0,false,0,0)`,
+        [KEY.replace('c', 'g'), WIDE.replace('d', 'h')],
+      );
+    }
+    const r = await db.query<{ status: number | null }>(
+      `select status from scan.scan_request where host = 'abandoned2.example'`,
+    );
+    expect(r.rows[0].status).toBeNull();
+    await db.query(`select public.scan_maintenance()`);
+    // maintenance only purges now: the abandoned scan is still open until it is released
+    const still = await db.query<{ status: number | null }>(
+      `select status from scan.scan_request where host = 'abandoned2.example'`,
+    );
+    expect(still.rows[0].status).toBeNull();
+    await db.query(`select public.scan_release_abandoned()`);
+    const after = await db.query<{ status: number | null }>(
+      `select status from scan.scan_request where host = 'abandoned2.example'`,
+    );
+    expect(after.rows[0].status).toBe(0);
+  });
+
+  it('a refund on an upgraded pair of quota rows gives both back', async () => {
+    const day = `(now() at time zone 'utc')::date`;
+    await db.exec(`insert into scan.quota_day (ip_key, day, scans, requests)
+      values ('${'p'.repeat(64)}', ${day}, 1, 1), ('${'q'.repeat(64)}', ${day}, 1, 1)`);
+    await db.query(`select scan.release_scan($1, $2, 'x.test', false, now())`, [
+      'p'.repeat(64),
+      'q'.repeat(64),
+    ]);
+    const q = await db.query<{ scans: number }>(
+      `select scans from scan.quota_day where ip_key in ($1, $2)`,
+      ['p'.repeat(64), 'q'.repeat(64)],
+    );
+    expect(q.rows.map((r) => r.scans)).toEqual([0, 0]);
   });
 });

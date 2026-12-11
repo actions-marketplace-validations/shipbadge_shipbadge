@@ -36,6 +36,15 @@ const AiReadinessCard = dynamic(() =>
   import('@/components/AiReadinessCard').then((m) => m.AiReadinessCard),
 );
 
+/** The host the badge token signs (lowercase hostname of the scanned URL), or undefined. */
+function badgeHost(targetUrl: string | undefined): string | undefined {
+  try {
+    return targetUrl ? new URL(targetUrl).hostname.toLowerCase() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const FindingRow: React.FC<{ finding: ScanFinding }> = ({ finding }) => (
   <FindingCard kind={finding.severity} title={finding.title} fix={finding.remediation}>
     <Box component="p" sx={{ m: 0 }}>
@@ -483,6 +492,7 @@ export const ReportView: React.FC<ReportViewProps> = ({
           ai={report.aiReadiness}
           securityScore={summary.score}
           badge={badge}
+          host={badgeHost(meta.targetUrl)}
           blockers={badgeBlockers(report)}
           shared={shared}
           sharedOn={

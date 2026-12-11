@@ -8,6 +8,11 @@ export const dynamic = 'force-dynamic';
 // The daily run also scans the example sites (lib/server/prewarm.ts); the caller waits up to 60 s.
 export const maxDuration = 60;
 
+/** Most abandoned scans one maintenance run frees (each is a separate database call). */
+const MAX_RELEASES = 500;
+/** ...and for at most this long, so the purge and the prewarm still fit inside maxDuration. */
+const RELEASE_BUDGET_MS = 20_000;
+
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 /** Constant-time comparison of two strings of any length (both are hashed to a fixed size first). */
@@ -38,7 +43,21 @@ export async function POST(request: Request): Promise<Response> {
   if (!match || !token || !tokensMatch(match[1], token)) return unauthorized();
 
   try {
-    const counts = await getScanDb().maintenance();
+    const db = getScanDb();
+    // Free abandoned scans first, one per call (each its own transaction), then purge.
+    let released = 0;
+    try {
+      const stopAt = Date.now() + RELEASE_BUDGET_MS;
+      while (released < MAX_RELEASES && Date.now() < stopAt && (await db.releaseAbandoned())) {
+        released += 1;
+      }
+    } catch (error) {
+      console.error(
+        '[maintenance] release of abandoned scans failed:',
+        error instanceof DbUnavailableError ? error.message : 'unknown',
+      );
+    }
+    const counts = { ...(await db.maintenance()), abandoned: released };
     // A failed prewarm never fails the purge: the endpoint still answers 200 and says what happened.
     let prewarmed: PrewarmResult[] = [];
     try {

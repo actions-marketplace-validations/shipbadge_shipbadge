@@ -8,7 +8,14 @@ import {
   MAX_TOKEN_LENGTH,
 } from '../lib/server/badge';
 import { badgeBlockers } from '../lib/badge/eligibility';
-import { renderBadgeSvg, badgeWidth, badgeLabel, BADGE_HEIGHT } from '../lib/badge/svg';
+import {
+  renderBadgeSvg,
+  badgeWidth,
+  badgeLabel,
+  displayHost,
+  MAX_HOST_CHARS,
+  BADGE_HEIGHT,
+} from '../lib/badge/svg';
 import { GET } from '../app/badge/[token]/route';
 import { callScan, resetQuota, uniqueSite } from './helpers/scanRoute';
 
@@ -143,6 +150,79 @@ describe('badge SVG', () => {
   });
 });
 
+describe('badge SVG host', () => {
+  const widthOf = (svg: string) => Number(/<svg [^>]*width="(\d+)"/.exec(svg)![1]);
+
+  it('shows the host as its own segment and in the accessible name; width follows the text', () => {
+    const scores = { ai: 92, security: 97 };
+    const withHost = renderBadgeSvg({ ...scores, host: 'example.com' });
+    expect(withHost).toContain('>example.com</text>');
+    expect(withHost).toContain(
+      'aria-label="Shipbadge · agent-ready · AI 92 · Security 97 · example.com"',
+    );
+    expect(widthOf(withHost)).toBe(badgeWidth({ ...scores, host: 'example.com' }));
+    expect(widthOf(withHost)).toBeGreaterThan(widthOf(renderBadgeSvg(scores)));
+    expect(widthOf(renderBadgeSvg({ ...scores, host: 'a.io' }))).toBeLessThan(widthOf(withHost));
+    // the segments tile exactly the viewBox
+    expect(withHost).toContain(`viewBox="0 0 ${widthOf(withHost)} ${BADGE_HEIGHT}"`);
+  });
+
+  it('escapes XML metacharacters in a hostile host', () => {
+    const svg = renderBadgeSvg({ ai: 90, security: 90, host: `<x>&"'.test` });
+    expect(svg).not.toContain('<x>');
+    expect(svg).toContain('&#60;x&#62;&#38;&#34;&#39;.test');
+    expect(svg).not.toMatch(/<script|onload|href=/i);
+    expect(svg.match(/<svg /g)).toHaveLength(1);
+  });
+
+  it('truncates a long host with an ellipsis and keeps the badge width sane', () => {
+    const host = `${'a'.repeat(60)}.example.com`;
+    const svg = renderBadgeSvg({ ai: 90, security: 90, host });
+    expect(displayHost(host).length).toBeLessThanOrEqual(MAX_HOST_CHARS);
+    expect(displayHost(host).startsWith('\u2026')).toBe(true);
+    expect(displayHost(host).endsWith('.example.com')).toBe(true);
+    expect(svg).toContain(`>${displayHost(host)}</text>`);
+    expect(svg).not.toContain(`>${host}</text>`);
+    expect(widthOf(svg)).toBeLessThan(widthOf(renderBadgeSvg({ ai: 90, security: 90 })) + 260);
+    // an impersonating host keeps its real registrable domain visible
+    const evil = displayHost('www.paypal.com.secure-login-check.evil.io');
+    expect(evil.endsWith('secure-login-check.evil.io')).toBe(true);
+    expect(evil).toBe('\u2026.com.secure-login-check.evil.io');
+    expect(evil).toHaveLength(MAX_HOST_CHARS);
+    // the cut never lands mid-label: the text starts at a '.'
+    expect(displayHost(`${'x'.repeat(40)}.paypal.com`)).toBe('\u2026.paypal.com');
+    // no dot in the kept part: nothing to align to, the plain tail is kept
+    expect(displayHost('y'.repeat(60))).toBe(`\u2026${'y'.repeat(MAX_HOST_CHARS - 1)}`);
+    // a host exactly at the limit is not cut
+    const edge = 'b'.repeat(MAX_HOST_CHARS);
+    expect(displayHost(edge)).toBe(edge);
+  });
+
+  it('renders a punycode host as stored', () => {
+    const svg = renderBadgeSvg({ ai: 90, security: 90, host: 'xn--bcher-kva.example' });
+    expect(svg).toContain('>xn--bcher-kva.example</text>');
+  });
+
+  it('the neutral badge never shows a host', () => {
+    expect(renderBadgeSvg(null)).not.toMatch(/example/);
+  });
+
+  it('the verification page image has the same width as the badge route', async () => {
+    vi.stubEnv('BADGE_HMAC_KEY', KEY);
+    try {
+      const { token } = mintBadgeToken('app.example', 97, 92)!;
+      const html = await (
+        await GET(new Request('http://localhost/'), { params: Promise.resolve({ token }) })
+      ).text();
+      expect(html).toContain(
+        `width="${badgeWidth({ ai: 92, security: 97, host: 'app.example' })}"`,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe('GET /badge/[token]', () => {
   beforeEach(() => vi.stubEnv('BADGE_HMAC_KEY', KEY));
   afterEach(() => vi.unstubAllEnvs());
@@ -159,7 +239,16 @@ describe('GET /badge/[token]', () => {
     expect(res.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
     const body = await res.text();
     expect(body).toContain('AI 92 · Security 97');
-    expect(body).not.toContain('app.example');
+    // the host from the signed token is drawn on the badge
+    expect(body).toContain('>app.example</text>');
+    expect(body).toContain('Security 97 · app.example"');
+  });
+
+  it('an old token (minted before the host was drawn) renders, now with its host', async () => {
+    // The token format is unchanged: the host was always signed in as `h`.
+    const { token } = mintBadgeToken('legacy.example', 90, 91, Date.now() - 20 * 86_400_000)!;
+    const body = await (await get(`${token}.svg`)).text();
+    expect(body).toContain('>legacy.example</text>');
   });
 
   it('.svg with an invalid, tampered or expired token: neutral grey SVG, 200, short cache', async () => {

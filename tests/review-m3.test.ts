@@ -145,35 +145,38 @@ describe('S2: viewer address handling in the route', () => {
   });
 });
 
+/** A target that can never be served from the cache (not a plain home page), so the refusal cache applies. */
+const uncacheable = () => `${uniqueSite()}/page`;
+
 describe('S3: refusal cache and the wide bucket', () => {
   it('once the database says daily limit, later requests from the key never reach it', async () => {
     const viewer = freshIp();
-    for (let i = 0; i < 3; i++) await callScan({ url: uniqueSite() }, { viewer });
-    const fourth = await callScan({ url: uniqueSite() }, { viewer });
+    for (let i = 0; i < 3; i++) await callScan({ url: uncacheable() }, { viewer });
+    const fourth = await callScan({ url: uncacheable() }, { viewer });
     expect(fourth.status).toBe(429);
     const calls = db.calls.begin.length; // 4 database calls so far
     expect(calls).toBe(4);
     resetBurst();
     for (let i = 0; i < 5; i++) {
-      const r = await callScan({ url: uniqueSite() }, { viewer });
+      const r = await callScan({ url: uncacheable() }, { viewer });
       expect(r.status).toBe(429);
       expect(r.body.code).toBe('RATE_LIMITED');
       expect(Number(r.headers.get('retry-after'))).toBeGreaterThan(0);
     }
     expect(db.calls.begin.length).toBe(calls);
     // another client is unaffected
-    expect((await callScan({ url: uniqueSite() })).status).toBe(200);
+    expect((await callScan({ url: uncacheable() })).status).toBe(200);
   });
 
   it('the request ceiling is remembered the same way', async () => {
     vi.stubEnv('SCAN_DAILY_REQUEST_CEILING', '2');
     vi.stubEnv('SCAN_DAILY_LIMIT', '100');
     const viewer = freshIp();
-    await callScan({ url: uniqueSite() }, { viewer });
-    await callScan({ url: uniqueSite() }, { viewer });
-    expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429);
+    await callScan({ url: uncacheable() }, { viewer });
+    await callScan({ url: uncacheable() }, { viewer });
+    expect((await callScan({ url: uncacheable() }, { viewer })).status).toBe(429);
     const calls = db.calls.begin.length;
-    expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429);
+    expect((await callScan({ url: uncacheable() }, { viewer })).status).toBe(429);
     expect(db.calls.begin.length).toBe(calls);
   });
 
@@ -261,5 +264,122 @@ describe('L5: the maintenance token only affects the maintenance endpoint', () =
     expect(res.status).toBe(500);
     expect(res.body.code).toBe('SCAN_FAILED');
     expect(db.calls.begin).toHaveLength(0);
+  });
+});
+
+describe('refusal cache never blocks answers that cost no scan', () => {
+  const exhaust = async (viewer: string) => {
+    vi.stubEnv('SCAN_DAILY_LIMIT', '1');
+    await callScan({ url: uniqueSite() }, { viewer }); // spends the only scan
+    const refused = await callScan({ url: uniqueSite() }, { viewer });
+    expect(refused.status).toBe(429); // the database says daily_limit and it is remembered
+    resetBurst();
+  };
+
+  it('a cached site is still answered (200, cached) after a remembered daily limit', async () => {
+    const viewer = freshIp();
+    const cachedSite = uniqueSite();
+    await callScan({ url: cachedSite }); // another client scans it: now cached
+    await exhaust(viewer);
+    const res = await callScan({ url: cachedSite }, { viewer });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ success: true, cached: true });
+  });
+
+  it('a capped target with a stored report answers 200 stale after a remembered daily limit', async () => {
+    vi.stubEnv('SCAN_TARGET_DAILY_CAP', '1');
+    vi.stubEnv('SCAN_CACHE_TTL_SEC', '1'); // cache lifetime is over, the stored report is only stale
+    const site = uniqueSite();
+    await callScan({ url: site }, { viewer: '198.51.1.7:4000' }); // takes the one slot, stores a report
+    const t = Date.now() + 5_000;
+    db.now = () => t;
+    const viewer = freshIp();
+    await exhaust(viewer);
+    const res = await callScan({ url: site }, { viewer });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ success: true, cached: true, stale: true });
+  });
+
+  it('an uncacheable target is still refused from memory without a database call', async () => {
+    const viewer = freshIp();
+    await exhaust(viewer);
+    const calls = db.calls.begin.length;
+    const res = await callScan({ url: uncacheable() }, { viewer });
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('RATE_LIMITED');
+    expect(db.calls.begin.length).toBe(calls);
+  });
+});
+
+describe('refusal reasons and the opportunistic abandoned-scan release', () => {
+  it('a remembered request ceiling blocks cacheable targets too, without a database call', async () => {
+    vi.stubEnv('SCAN_DAILY_REQUEST_CEILING', '1');
+    const viewer = freshIp();
+    await callScan({ url: uniqueSite() }, { viewer });
+    expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429); // ceiling, remembered
+    resetBurst();
+    const calls = db.calls.begin.length;
+    const cached = await callScan({ url: uniqueSite() }, { viewer });
+    expect(cached.status).toBe(429);
+    expect(cached.body.code).toBe('RATE_LIMITED');
+    expect(db.calls.begin.length).toBe(calls);
+  });
+
+  it('a remembered daily limit lets a cacheable target reach the database', async () => {
+    vi.stubEnv('SCAN_DAILY_LIMIT', '1');
+    const viewer = freshIp();
+    await callScan({ url: uniqueSite() }, { viewer });
+    expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429);
+    resetBurst();
+    const calls = db.calls.begin.length;
+    await callScan({ url: uniqueSite() }, { viewer });
+    expect(db.calls.begin.length).toBe(calls + 1);
+  });
+
+  it('a refused client sending an invalid URL gets 400 with no database call', async () => {
+    vi.stubEnv('SCAN_DAILY_LIMIT', '1');
+    const viewer = freshIp();
+    await callScan({ url: uniqueSite() }, { viewer });
+    await callScan({ url: uniqueSite() }, { viewer });
+    resetBurst();
+    const calls = db.calls.begin.length;
+    const res = await callScan({ url: 'http://127.0.0.1/' }, { viewer });
+    expect(res.status).toBe(400);
+    expect(db.calls.begin.length).toBe(calls);
+  });
+
+  it('about 2% of requests free one abandoned scan, as a separate call', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    await callScan({ url: uniqueSite() });
+    expect(db.calls.releaseAbandoned).toBe(0);
+    random.mockReturnValue(0.01);
+    const res = await callScan({ url: uniqueSite() });
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(db.calls.releaseAbandoned).toBe(1)); // none abandoned: stops at once
+    expect(db.calls.begin).toHaveLength(2); // the release never went through begin
+  });
+
+  it('one trigger frees up to 5 abandoned scans, each its own call, and stops when none is left', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    db.abandoned = 12;
+    await callScan({ url: uniqueSite() });
+    await vi.waitFor(() => expect(db.calls.releaseAbandoned).toBe(5));
+    expect(db.abandoned).toBe(7);
+    db.abandoned = 2;
+    await callScan({ url: uniqueSite() });
+    await vi.waitFor(() => expect(db.calls.releaseAbandoned).toBe(8)); // 2 freed, the third finds none
+    expect(db.abandoned).toBe(0);
+  });
+
+  it('a failing release changes nothing about the response', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    db.releaseAbandoned = async () => {
+      db.calls.releaseAbandoned += 1;
+      throw new Error('db blip');
+    };
+    const res = await callScan({ url: uniqueSite() });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(db.calls.releaseAbandoned).toBe(1);
   });
 });

@@ -111,7 +111,10 @@ const CheckRow: React.FC<{ check: AiReadinessCheck }> = ({ check }) => {
 };
 
 /** The HTML a site owner pastes into a README or footer. */
-export function badgeEmbedSnippet(token: string, scores: { ai: number; security: number }): string {
+export function badgeEmbedSnippet(
+  token: string,
+  scores: { ai: number; security: number; host?: string },
+): string {
   const w = badgeWidth(scores);
   return `<a href="${SITE_URL}/badge/${token}"><img src="${SITE_URL}/badge/${token}.svg" alt="Shipbadge agent-ready badge" width="${w}" height="${BADGE_HEIGHT}"></a>`;
 }
@@ -120,11 +123,12 @@ const BadgeSection: React.FC<{
   badge: BadgeInfo | null | undefined;
   securityScore: number;
   aiScore: number;
+  host?: string;
   blockers: BadgeBlocker[];
   /** On a shared page: a neutral note instead of "you earned" copy and the embed code. */
   sharedOn?: string | null;
   shared?: boolean;
-}> = ({ badge, securityScore, aiScore, blockers, sharedOn, shared }) => {
+}> = ({ badge, securityScore, aiScore, host, blockers, sharedOn, shared }) => {
   const eligible = blockers.length === 0;
   if (shared) {
     if (!badge || !eligible) return null;
@@ -143,7 +147,7 @@ const BadgeSection: React.FC<{
   } as const;
 
   if (badge && eligible) {
-    const scores = { ai: aiScore, security: securityScore };
+    const scores = { ai: aiScore, security: securityScore, host };
     const snippet = badgeEmbedSnippet(badge.token, scores);
     return (
       <Box data-testid="ai-badge" sx={boxSx}>
@@ -229,12 +233,14 @@ export const AiReadinessCard: React.FC<{
   ai: AiReadiness;
   securityScore: number;
   badge?: BadgeInfo | null;
+  /** The scanned host, drawn on the badge (the same one the token signs). */
+  host?: string;
   /** Why no badge (from badgeBlockers); omit for none. */
   blockers?: BadgeBlocker[];
   /** True on a shared report page; `sharedOn` is the scan date shown with the badge note. */
   shared?: boolean;
   sharedOn?: string | null;
-}> = ({ ai, securityScore, badge, blockers = [], shared, sharedOn }) => {
+}> = ({ ai, securityScore, badge, host, blockers = [], shared, sharedOn }) => {
   const color = gradeColor(scoreToGrade(ai.score));
   const bots = Object.entries(ai.bots);
   return (
@@ -348,6 +354,7 @@ export const AiReadinessCard: React.FC<{
         badge={badge}
         securityScore={securityScore}
         aiScore={ai.score}
+        host={host}
         blockers={blockers}
         shared={shared}
         sharedOn={sharedOn}
