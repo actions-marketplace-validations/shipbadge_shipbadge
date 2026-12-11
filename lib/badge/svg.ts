@@ -16,11 +16,26 @@ export function escapeXml(s: string): string {
 export interface BadgeScores {
   ai: number;
   security: number;
+  /** The scanned host (from the signed token), shown on the badge so it cannot pass for another site. */
+  host?: string;
 }
 
-const segmentsFor = (scores: BadgeScores | null): [string, string, string] =>
+/** Longest host drawn in full; a longer one ends in an ellipsis so the badge stays a sane width. */
+export const MAX_HOST_CHARS = 32;
+
+/** The host as drawn: unchanged up to MAX_HOST_CHARS characters, else cut with an ellipsis. */
+export function displayHost(host: string): string {
+  return host.length > MAX_HOST_CHARS ? `${host.slice(0, MAX_HOST_CHARS - 1)}\u2026` : host;
+}
+
+const segmentsFor = (scores: BadgeScores | null): string[] =>
   scores
-    ? ['Shipbadge', 'agent-ready', `AI ${scores.ai} · Security ${scores.security}`]
+    ? [
+        'Shipbadge',
+        'agent-ready',
+        `AI ${scores.ai} · Security ${scores.security}`,
+        ...(scores.host ? [displayHost(scores.host)] : []),
+      ]
     : ['Shipbadge', 'scan your site', ''];
 
 /** Width in px, for the <img width=…> attribute of the embed snippet. */
@@ -29,13 +44,15 @@ export function badgeWidth(scores: BadgeScores | null): number {
   return parts.reduce((n, p) => n + textWidth(p), 0);
 }
 
-/** Accessible name: "Shipbadge · agent-ready · AI 92 · Security 97". */
+/** Accessible name: "Shipbadge · agent-ready · AI 92 · Security 97 · example.com" (the full host). */
 export function badgeLabel(scores: BadgeScores | null): string {
-  return segmentsFor(scores).filter(Boolean).join(' · ');
+  const parts = segmentsFor(scores).filter(Boolean);
+  if (scores?.host) parts[parts.length - 1] = scores.host;
+  return parts.join(' · ');
 }
 
-const COLORS = ['#101828', '#3ee0b0', '#16213a'] as const;
-const TEXT = ['#edf2f8', '#04120d', '#edf2f8'] as const;
+const COLORS = ['#101828', '#3ee0b0', '#16213a', '#0b1220'] as const;
+const TEXT = ['#edf2f8', '#04120d', '#edf2f8', '#a9b6c9'] as const;
 const NEUTRAL = ['#101828', '#5b6475'] as const;
 
 /** The badge for a valid token (scores) or the neutral grey one (null). */

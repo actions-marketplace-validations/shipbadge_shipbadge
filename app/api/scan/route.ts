@@ -248,12 +248,6 @@ async function handle(
   }
   const { ipKey, wideKey } = keys;
 
-  // 3b. A key the database already refused for the day stays refused without a database call.
-  const stillRefused = refusedSeconds(ipKey);
-  if (stillRefused > 0) {
-    return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': String(stillRefused) });
-  }
-
   // 3c. Burst limiter in front of the database (per instance, in memory).
   if (!allowBurst(ipKey, env.SCAN_BURST_MAX, env.SCAN_BURST_WINDOW_SEC)) {
     return scanError(429, BURST_MESSAGE, 'RATE_LIMITED_BURST', {
@@ -276,11 +270,25 @@ async function handle(
     throw error;
   }
 
+  // 4b. A key the database already refused for the day stays refused without a database call, but
+  //     only for a target that can never be answered from the cache. A cacheable target (a cached
+  //     report is free, and a capped target still gets its stored report) always reaches the
+  //     database, which decides; those requests stay bounded by the burst limiter above and the
+  //     per-network daily request ceiling.
+  const cacheKey = scanCacheKey(target);
+  const cacheable = cacheKey !== null;
+  if (!cacheable) {
+    const stillRefused = refusedSeconds(ipKey);
+    if (stillRefused > 0) {
+      return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', {
+        'Retry-After': String(stillRefused),
+      });
+    }
+  }
+
   inFlight += 1;
   try {
     // 5. Quota, in Postgres. Any database failure fails closed.
-    const cacheKey = scanCacheKey(target);
-    const cacheable = cacheKey !== null;
     let begin;
     try {
       begin = await getScanDb().begin({

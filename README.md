@@ -68,7 +68,9 @@ all of these hold:
   skipped for time)
 
 `GET /badge/{token}.svg` returns the image (an invalid or expired token returns a neutral grey
-image); `GET /badge/{token}` is a verification page.
+image); `GET /badge/{token}` is a verification page. The image shows the scanned host (signed into
+the token), so a badge cannot pass for another site. Embed it as a link to the verification page:
+`<a href="https://shipbadge.com/badge/{token}"><img src="https://shipbadge.com/badge/{token}.svg" alt="Shipbadge agent-ready badge"></a>`.
 
 ## Share, export and fix prompts
 

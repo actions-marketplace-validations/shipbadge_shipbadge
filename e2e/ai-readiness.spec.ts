@@ -76,7 +76,11 @@ test.describe('badge routes', () => {
     expect(res.headers()['cache-control']).toBe('public, max-age=3600, s-maxage=3600');
     const svg = await res.text();
     expect(svg).toContain('role="img"');
-    expect(svg).toContain('aria-label="Shipbadge · agent-ready · AI 92 · Security 97"');
+    // the host from the signed token is on the badge itself
+    expect(svg).toContain(
+      'aria-label="Shipbadge · agent-ready · AI 92 · Security 97 · my-app.dev"',
+    );
+    expect(svg).toContain('>my-app.dev</text>');
   });
 
   test('an invalid, tampered or expired token gets the neutral grey SVG, never an error', async ({

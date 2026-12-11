@@ -8,6 +8,7 @@ import { buildMockScanReport } from '@/lib/ui/mockScanReport';
 import { buildAiFixPrompt } from '@/lib/ui/fixPrompt';
 import { runFreeQuickScan } from '@/lib/ui/scanService';
 import { SITE_URL } from '@/lib/site';
+import { badgeWidth } from '@/lib/badge/svg';
 import type { AiReadiness } from '@/lib/ui/types';
 
 const ai = (over: Partial<AiReadiness> = {}): AiReadiness => ({
@@ -76,17 +77,23 @@ describe('AiReadinessCard', () => {
         ai={ai({ score: 92 })}
         securityScore={97}
         badge={{ token: TOKEN, expiresAt: '2027-01-01T00:00:00.000Z' }}
+        host="example.com"
       />,
     );
 
     const box = screen.getByTestId('ai-badge');
     const img = within(box).getByRole('img', {
-      name: 'Shipbadge · agent-ready · AI 92 · Security 97',
+      name: 'Shipbadge · agent-ready · AI 92 · Security 97 · example.com',
     });
     expect(img).toHaveAttribute('src', `/badge/${TOKEN}.svg`);
 
     const snippet = screen.getByTestId('ai-badge-snippet').textContent!;
-    expect(snippet).toBe(badgeEmbedSnippet(TOKEN, { ai: 92, security: 97 }));
+    expect(snippet).toBe(badgeEmbedSnippet(TOKEN, { ai: 92, security: 97, host: 'example.com' }));
+    // the image is wrapped in a link to the verify page, and sized for the host-bearing SVG
+    expect(snippet).toContain(`<a href="${SITE_URL}/badge/${TOKEN}"><img `);
+    expect(snippet).toContain(
+      `width="${badgeWidth({ ai: 92, security: 97, host: 'example.com' })}"`,
+    );
     expect(snippet).toMatch(
       new RegExp(
         `^<a href="${SITE_URL}/badge/${TOKEN}"><img src="${SITE_URL}/badge/${TOKEN}\\.svg" alt="Shipbadge agent-ready badge" width="\\d+" height="22"></a>$`,

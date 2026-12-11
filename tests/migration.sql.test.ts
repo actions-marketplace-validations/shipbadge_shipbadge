@@ -962,23 +962,114 @@ describe('per-target daily cap (scan_begin)', () => {
 });
 
 describe('lock order', () => {
-  it('every function that touches the counters takes quota -> target -> global', async () => {
-    // release_scan updates quota_day, then target_day, then global_day (read from the source)
-    const r = await db.query<{ src: string }>(
-      `select prosrc as src from pg_proc where proname = 'release_scan'`,
-    );
-    const src = r.rows[0].src;
-    const q = src.indexOf('scan.quota_day');
-    const t = src.indexOf('scan.target_day');
-    const g = src.indexOf('scan.global_day');
-    expect(q).toBeGreaterThan(-1);
-    expect(q).toBeLessThan(t);
+  const src = async (name: string) =>
+    (
+      await db.query<{ src: string }>(`select prosrc as src from pg_proc where proname = $1`, [
+        name,
+      ])
+    ).rows[0].src;
+
+  it('every function that touches the counters takes client -> network -> target -> global', async () => {
+    // release_scan: two ordered quota_day updates (client key, then network key), then target, then global
+    const r = await src('release_scan');
+    const client = r.indexOf('q.ip_key = p_ip_key');
+    const wide = r.indexOf('q.ip_key = p_wide_key');
+    const t = r.indexOf('scan.target_day');
+    const g = r.indexOf('scan.global_day');
+    expect(client).toBeGreaterThan(-1);
+    expect(client).toBeLessThan(wide);
+    expect(wide).toBeLessThan(t);
     expect(t).toBeLessThan(g);
+    // no single update takes both quota rows at once, in whatever order the index returns them
+    expect(r).not.toMatch(/ip_key\s+in\s*\(/i);
     // and the functions pin a lock timeout
     const f = await db.query<{ proname: string; proconfig: string[] }>(
       `select proname, proconfig from pg_proc where proname in ('scan_begin','scan_finish','scan_maintenance','interest_count')`,
     );
     for (const row of f.rows) expect(row.proconfig).toContain('lock_timeout=5s');
+  });
+
+  it('scan_begin never calls scan_maintenance, and takes its own quota row first', async () => {
+    const b = await src('scan_begin');
+    expect(b).not.toMatch(/scan_maintenance/);
+    expect(b).not.toMatch(/random\(\)/);
+    expect(b.indexOf('scan.quota_day')).toBeLessThan(b.indexOf('scan.target_day'));
+    expect(b.indexOf('scan.target_day')).toBeLessThan(b.indexOf('scan.global_day'));
+  });
+
+  it('the replaced functions keep SECURITY DEFINER, an empty search_path and lock_timeout; scan_begin is service_role only', async () => {
+    const f = await db.query<{
+      proname: string;
+      prosecdef: boolean;
+      proconfig: string[];
+      args: string;
+      anon: boolean;
+      auth: boolean;
+      svc: boolean;
+      pub: boolean;
+    }>(
+      `select proname, prosecdef, proconfig, pg_get_function_identity_arguments(oid) args,
+              has_function_privilege('anon', oid, 'execute') anon,
+              has_function_privilege('authenticated', oid, 'execute') auth,
+              has_function_privilege('service_role', oid, 'execute') svc,
+              has_function_privilege('public', oid, 'execute') pub
+         from pg_proc where proname in ('scan_begin', 'release_scan')`,
+    );
+    expect(f.rows).toHaveLength(2);
+    for (const r of f.rows) {
+      expect(r.prosecdef).toBe(true);
+      expect(r.proconfig).toContain('search_path=""');
+      expect(r.anon || r.auth || r.pub).toBe(false);
+    }
+    const begin = f.rows.find((r) => r.proname === 'scan_begin')!;
+    expect(begin.proconfig).toContain('lock_timeout=5s');
+    expect(begin.svc).toBe(true);
+    expect(begin.args).toBe(
+      'p_ip_key text, p_wide_key text, p_host text, p_mode text, p_daily_limit integer, p_wide_limit integer, p_req_ceiling integer, p_global_cap integer, p_cache_ttl_sec integer, p_target_cap integer, p_target_exempt boolean, p_popular_ttl_sec integer, p_stale_max_sec integer',
+    );
+  });
+
+  it('a refund gives the client and the network row back, each once', async () => {
+    await reset();
+    const b = await begin({ host: 'lock-refund.test' });
+    expect(b.decision).toBe('allowed');
+    const rows = () =>
+      db.query<{ ip_key: string; scans: number }>(
+        `select ip_key, scans from scan.quota_day where ip_key in ($1, $2) order by ip_key`,
+        [KEY, WIDE],
+      );
+    expect((await rows()).rows.map((r) => r.scans)).toEqual([1, 1]);
+    await finish(b.scan_id, { status: 400, code: 'SSRF_BLOCKED', refund: true });
+    expect((await rows()).rows.map((r) => r.scans)).toEqual([0, 0]);
+  });
+
+  it('release_scan with a null or equal network key refunds only the client row', async () => {
+    await reset();
+    const day = `(now() at time zone 'utc')::date`;
+    for (const wide of [null, KEY] as const) {
+      await db.exec(`delete from scan.quota_day; delete from scan.global_day;
+        insert into scan.quota_day (ip_key, day, scans, requests) values ('${KEY}', ${day}, 2, 2), ('${WIDE}', ${day}, 2, 2);
+        insert into scan.global_day (day, scans) values (${day}, 5);`);
+      await db.query(`select scan.release_scan($1, $2, 'x.test', false, now())`, [KEY, wide]);
+      const q = await db.query<{ ip_key: string; scans: number }>(
+        `select ip_key, scans from scan.quota_day order by ip_key`,
+      );
+      expect(q.rows.find((r) => r.ip_key === KEY)!.scans).toBe(1);
+      expect(q.rows.find((r) => r.ip_key === WIDE)!.scans).toBe(2);
+      expect(
+        Number((await db.query<{ s: number }>('select scans s from scan.global_day')).rows[0].s),
+      ).toBe(4);
+    }
+  });
+
+  it('maintenance still purges and releases abandoned scans when called on its own', async () => {
+    await reset();
+    await begin({ host: 'abandoned-lock.test' });
+    await db.exec(`update scan.scan_request set created_at = now() - interval '1 hour'`);
+    const r = await db.query<{ r: J }>('select public.scan_maintenance() as r');
+    expect(r.rows[0].r).toMatchObject({ abandoned: 1 });
+    const q = await db.query<{ s: number }>(`select sum(scans)::int s from scan.quota_day`);
+    expect(q.rows[0].s).toBe(0);
   });
 });
 
