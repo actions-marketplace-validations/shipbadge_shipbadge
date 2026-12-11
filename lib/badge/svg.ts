@@ -23,9 +23,16 @@ export interface BadgeScores {
 /** Longest host drawn in full; a longer one is cut on the LEFT (ellipsis first) so the real domain stays visible. */
 export const MAX_HOST_CHARS = 32;
 
-/** The host as drawn: unchanged up to MAX_HOST_CHARS characters, else its last MAX_HOST_CHARS - 1 characters after an ellipsis. */
+/**
+ * The host as drawn: unchanged up to MAX_HOST_CHARS characters. A longer one keeps its tail after
+ * an ellipsis, and the cut moves forward to the next '.' so the text starts at a label boundary
+ * (never mid-label) whenever the kept part has a dot.
+ */
 export function displayHost(host: string): string {
-  return host.length > MAX_HOST_CHARS ? `\u2026${host.slice(-(MAX_HOST_CHARS - 1))}` : host;
+  if (host.length <= MAX_HOST_CHARS) return host;
+  const kept = host.slice(-(MAX_HOST_CHARS - 1));
+  const dot = kept.indexOf('.');
+  return `\u2026${dot > 0 ? kept.slice(dot) : kept}`;
 }
 
 const segmentsFor = (scores: BadgeScores | null): string[] =>

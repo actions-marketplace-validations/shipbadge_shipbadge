@@ -355,8 +355,20 @@ describe('refusal reasons and the opportunistic abandoned-scan release', () => {
     random.mockReturnValue(0.01);
     const res = await callScan({ url: uniqueSite() });
     expect(res.status).toBe(200);
-    expect(db.calls.releaseAbandoned).toBe(1);
+    await vi.waitFor(() => expect(db.calls.releaseAbandoned).toBe(1)); // none abandoned: stops at once
     expect(db.calls.begin).toHaveLength(2); // the release never went through begin
+  });
+
+  it('one trigger frees up to 5 abandoned scans, each its own call, and stops when none is left', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    db.abandoned = 12;
+    await callScan({ url: uniqueSite() });
+    await vi.waitFor(() => expect(db.calls.releaseAbandoned).toBe(5));
+    expect(db.abandoned).toBe(7);
+    db.abandoned = 2;
+    await callScan({ url: uniqueSite() });
+    await vi.waitFor(() => expect(db.calls.releaseAbandoned).toBe(8)); // 2 freed, the third finds none
+    expect(db.abandoned).toBe(0);
   });
 
   it('a failing release changes nothing about the response', async () => {

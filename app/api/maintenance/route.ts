@@ -10,6 +10,8 @@ export const maxDuration = 60;
 
 /** Most abandoned scans one maintenance run frees (each is a separate database call). */
 const MAX_RELEASES = 500;
+/** ...and for at most this long, so the purge and the prewarm still fit inside maxDuration. */
+const RELEASE_BUDGET_MS = 20_000;
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -45,7 +47,10 @@ export async function POST(request: Request): Promise<Response> {
     // Free abandoned scans first, one per call (each its own transaction), then purge.
     let released = 0;
     try {
-      while (released < MAX_RELEASES && (await db.releaseAbandoned())) released += 1;
+      const stopAt = Date.now() + RELEASE_BUDGET_MS;
+      while (released < MAX_RELEASES && Date.now() < stopAt && (await db.releaseAbandoned())) {
+        released += 1;
+      }
     } catch (error) {
       console.error(
         '[maintenance] release of abandoned scans failed:',

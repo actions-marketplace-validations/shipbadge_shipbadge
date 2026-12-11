@@ -60,6 +60,22 @@ describe('POST /api/maintenance', () => {
     expect(db.calls.maintenance).toBe(1);
   });
 
+  it('stops releasing after the time budget (about 20 s) and still purges', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    db.abandoned = 10_000;
+    const real = db.releaseAbandoned.bind(db);
+    db.releaseAbandoned = async () => {
+      now += 6_000; // each call "takes" 6 s
+      return real();
+    };
+    const res = await call({ authorization: `Bearer ${TOKEN}` });
+    expect(res.status).toBe(200);
+    expect(db.calls.releaseAbandoned).toBe(4); // 6, 12, 18, 24 s: the loop stops once 20 s are used
+    expect((await res.json()).purged.abandoned).toBe(4);
+    expect(db.calls.maintenance).toBe(1);
+  });
+
   it('a failing release does not stop the purge', async () => {
     db.releaseAbandoned = async () => {
       throw new Error('blip');

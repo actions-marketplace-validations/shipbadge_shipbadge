@@ -178,7 +178,7 @@ describe('badge SVG host', () => {
   it('truncates a long host with an ellipsis and keeps the badge width sane', () => {
     const host = `${'a'.repeat(60)}.example.com`;
     const svg = renderBadgeSvg({ ai: 90, security: 90, host });
-    expect(displayHost(host)).toHaveLength(MAX_HOST_CHARS);
+    expect(displayHost(host).length).toBeLessThanOrEqual(MAX_HOST_CHARS);
     expect(displayHost(host).startsWith('\u2026')).toBe(true);
     expect(displayHost(host).endsWith('.example.com')).toBe(true);
     expect(svg).toContain(`>${displayHost(host)}</text>`);
@@ -189,6 +189,10 @@ describe('badge SVG host', () => {
     expect(evil.endsWith('secure-login-check.evil.io')).toBe(true);
     expect(evil).toBe('\u2026.com.secure-login-check.evil.io');
     expect(evil).toHaveLength(MAX_HOST_CHARS);
+    // the cut never lands mid-label: the text starts at a '.'
+    expect(displayHost(`${'x'.repeat(40)}.paypal.com`)).toBe('\u2026.paypal.com');
+    // no dot in the kept part: nothing to align to, the plain tail is kept
+    expect(displayHost('y'.repeat(60))).toBe(`\u2026${'y'.repeat(MAX_HOST_CHARS - 1)}`);
     // a host exactly at the limit is not cut
     const edge = 'b'.repeat(MAX_HOST_CHARS);
     expect(displayHost(edge)).toBe(edge);

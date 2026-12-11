@@ -377,6 +377,8 @@ async function handle(
 /** Record the outcome. Best effort: a failed write is logged and never changes the answer. */
 /** How often a request also frees one abandoned scan (the scan_begin call used to do it itself). */
 const RELEASE_ABANDONED_PROBABILITY = 0.02;
+/** One trigger frees up to this many abandoned scans, so a backlog drains faster than one per ~50 requests. */
+const MAX_RELEASES_PER_TRIGGER = 5;
 
 /**
  * About 2% of requests free ONE abandoned in-flight scan (a crashed instance, or a finish that
@@ -385,21 +387,17 @@ const RELEASE_ABANDONED_PROBABILITY = 0.02;
  */
 function releaseAbandonedSometimes(): void {
   if (Math.random() >= RELEASE_ABANDONED_PROBABILITY) return;
-  try {
-    getScanDb()
-      .releaseAbandoned()
-      .catch((error) => {
-        console.error(
-          '[scan] release of an abandoned scan failed:',
-          error instanceof Error ? error.message : 'unknown',
-        );
-      });
-  } catch (error) {
+  const warn = (error: unknown) =>
     console.error(
       '[scan] release of an abandoned scan failed:',
       error instanceof Error ? error.message : 'unknown',
     );
-  }
+  // Up to MAX_RELEASES_PER_TRIGGER calls in a row (each its own RPC), while one is still found.
+  void (async () => {
+    for (let i = 0; i < MAX_RELEASES_PER_TRIGGER; i++) {
+      if (!(await getScanDb().releaseAbandoned())) return;
+    }
+  })().catch(warn);
 }
 
 async function finishSafe(
