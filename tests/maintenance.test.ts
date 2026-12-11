@@ -43,6 +43,32 @@ describe('POST /api/maintenance', () => {
     expect(db.calls.maintenance).toBe(1);
   });
 
+  it('frees abandoned scans one call at a time, then purges; the count is reported', async () => {
+    db.abandoned = 3;
+    const res = await call({ authorization: `Bearer ${TOKEN}` });
+    expect(res.status).toBe(200);
+    expect((await res.json()).purged.abandoned).toBe(3);
+    expect(db.calls.releaseAbandoned).toBe(4); // three freed, the fourth finds none
+    expect(db.calls.maintenance).toBe(1);
+  });
+
+  it('caps the loop at 500 releases and still purges', async () => {
+    db.abandoned = 10_000;
+    const res = await call({ authorization: `Bearer ${TOKEN}` });
+    expect((await res.json()).purged.abandoned).toBe(500);
+    expect(db.calls.releaseAbandoned).toBe(500);
+    expect(db.calls.maintenance).toBe(1);
+  });
+
+  it('a failing release does not stop the purge', async () => {
+    db.releaseAbandoned = async () => {
+      throw new Error('blip');
+    };
+    const res = await call({ authorization: `Bearer ${TOKEN}` });
+    expect(res.status).toBe(200);
+    expect(db.calls.maintenance).toBe(1);
+  });
+
   it.each([
     ['no header', {}],
     ['wrong token', { authorization: 'Bearer wrong-token-wrong-token-wrong-token-1234' }],

@@ -132,6 +132,33 @@ describe('report view and fix prompt', () => {
     expect(screen.queryByTestId('ai-readiness-card')).toBeNull();
   });
 
+  it('passes the scanned host to the badge: the preview name and the snippet width carry it', async () => {
+    const base = buildMockScanReport('https://shop.example.com/');
+    const report = {
+      ...base,
+      findings: [],
+      summary: { ...base.summary, score: 97, critical: 0, high: 0 },
+      aiReadiness: { ...base.aiReadiness!, score: 92 },
+    };
+    render(
+      <ReportView
+        report={report}
+        mock
+        badge={{ token: TOKEN, expiresAt: '2027-01-01T00:00:00.000Z' }}
+      />,
+    );
+    const box = await screen.findByTestId('ai-badge');
+    expect(
+      within(box).getByRole('img', {
+        name: 'Shipbadge · agent-ready · AI 92 · Security 97 · shop.example.com',
+      }),
+    ).toBeInTheDocument();
+    const width = badgeWidth({ ai: 92, security: 97, host: 'shop.example.com' });
+    expect(width).not.toBe(badgeWidth({ ai: 92, security: 97 }));
+    expect(screen.getByTestId('ai-badge-snippet').textContent).toContain(`width="${width}"`);
+    expect(within(box).getByRole('img')).toHaveAttribute('width', String(width));
+  });
+
   it('the fix prompt lists failing and warning AI checks, failures first, and skips pass and n/a', () => {
     const report = buildMockScanReport('https://example.com/');
     report.aiReadiness!.checks[2] = {

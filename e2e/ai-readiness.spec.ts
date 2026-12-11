@@ -56,6 +56,14 @@ test.describe('AI-ready card', () => {
     expect(snippet).toContain(`<a href="https://shipbadge.com/badge/${token}">`);
     expect(snippet).toContain(`src="https://shipbadge.com/badge/${token}.svg"`);
     expect(snippet).toMatch(/alt="Shipbadge agent-ready badge" width="\d+" height="22"/);
+    // The snippet and the preview are sized for the SVG the server really draws (host included).
+    const svg = await (await page.request.get(`/badge/${token}.svg`)).text();
+    const drawn = /<svg [^>]*width="(\d+)"/.exec(svg)![1];
+    expect(snippet).toContain(`width="${drawn}" height="22"`);
+    await expect(img).toHaveAttribute('width', drawn);
+    const host = /Security 97 · ([^"]+)"/.exec(svg)![1];
+    expect(host).toMatch(/\./);
+    await expect(img).toHaveAccessibleName(new RegExp(`Security 97 · ${host}$`));
 
     const copy = box.getByRole('button', { name: /Copy badge embed/ });
     const rect = await copy.boundingBox();

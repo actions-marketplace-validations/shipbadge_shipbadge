@@ -105,6 +105,8 @@ export interface ScanDb {
   ): Promise<'counted' | 'duplicate' | 'capped'>;
   /** Daily interest answers (yes = "team", no) of the last `days` days, newest first. */
   interestDaily(days: number): Promise<{ day: string; yes: number; no: number }[]>;
+  /** Free ONE scan abandoned more than 5 minutes ago (its own transaction). True when one was freed. */
+  releaseAbandoned(): Promise<boolean>;
   maintenance(): Promise<Record<string, number>>;
 }
 
@@ -303,6 +305,12 @@ export function createScanDb(rpc: Rpc, timeouts: { firstMs: number; callMs: numb
           ? [{ day: row.day, yes: row.yes, no: row.no }]
           : [],
       );
+    },
+    async releaseAbandoned() {
+      const data = (await call('scan_release_abandoned', {})) as { released?: unknown } | null;
+      if (!data || typeof data.released !== 'boolean')
+        throw new DbUnavailableError('scan_release_abandoned returned an unexpected answer');
+      return data.released;
     },
     async maintenance() {
       const data = await call('scan_maintenance', {});

@@ -179,10 +179,16 @@ describe('badge SVG host', () => {
     const host = `${'a'.repeat(60)}.example.com`;
     const svg = renderBadgeSvg({ ai: 90, security: 90, host });
     expect(displayHost(host)).toHaveLength(MAX_HOST_CHARS);
-    expect(displayHost(host).endsWith('\u2026')).toBe(true);
+    expect(displayHost(host).startsWith('\u2026')).toBe(true);
+    expect(displayHost(host).endsWith('.example.com')).toBe(true);
     expect(svg).toContain(`>${displayHost(host)}</text>`);
     expect(svg).not.toContain(`>${host}</text>`);
     expect(widthOf(svg)).toBeLessThan(widthOf(renderBadgeSvg({ ai: 90, security: 90 })) + 260);
+    // an impersonating host keeps its real registrable domain visible
+    const evil = displayHost('www.paypal.com.secure-login-check.evil.io');
+    expect(evil.endsWith('secure-login-check.evil.io')).toBe(true);
+    expect(evil).toBe('\u2026.com.secure-login-check.evil.io');
+    expect(evil).toHaveLength(MAX_HOST_CHARS);
     // a host exactly at the limit is not cut
     const edge = 'b'.repeat(MAX_HOST_CHARS);
     expect(displayHost(edge)).toBe(edge);

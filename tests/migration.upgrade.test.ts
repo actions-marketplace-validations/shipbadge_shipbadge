@@ -82,7 +82,8 @@ describe('upgrading production-like data with all three new migrations', () => {
     expect(fresh.rows[0].r).toMatchObject({ decision: 'allowed' });
   });
 
-  it('maintenance releases the abandoned pre-upgrade request without going negative', async () => {
+  it('releasing abandoned scans frees the pre-upgrade request without going negative', async () => {
+    await db.query(`select public.scan_release_abandoned()`);
     await db.query(`select public.scan_maintenance()`);
     const r = await db.query<{ status: number | null }>(
       `select status from scan.scan_request where host = 'abandoned.example'`,
@@ -119,6 +120,12 @@ describe('the lock-order migration on upgraded data', () => {
     );
     expect(r.rows[0].status).toBeNull();
     await db.query(`select public.scan_maintenance()`);
+    // maintenance only purges now: the abandoned scan is still open until it is released
+    const still = await db.query<{ status: number | null }>(
+      `select status from scan.scan_request where host = 'abandoned2.example'`,
+    );
+    expect(still.rows[0].status).toBeNull();
+    await db.query(`select public.scan_release_abandoned()`);
     const after = await db.query<{ status: number | null }>(
       `select status from scan.scan_request where host = 'abandoned2.example'`,
     );

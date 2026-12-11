@@ -20,12 +20,12 @@ export interface BadgeScores {
   host?: string;
 }
 
-/** Longest host drawn in full; a longer one ends in an ellipsis so the badge stays a sane width. */
+/** Longest host drawn in full; a longer one is cut on the LEFT (ellipsis first) so the real domain stays visible. */
 export const MAX_HOST_CHARS = 32;
 
-/** The host as drawn: unchanged up to MAX_HOST_CHARS characters, else cut with an ellipsis. */
+/** The host as drawn: unchanged up to MAX_HOST_CHARS characters, else its last MAX_HOST_CHARS - 1 characters after an ellipsis. */
 export function displayHost(host: string): string {
-  return host.length > MAX_HOST_CHARS ? `${host.slice(0, MAX_HOST_CHARS - 1)}\u2026` : host;
+  return host.length > MAX_HOST_CHARS ? `\u2026${host.slice(-(MAX_HOST_CHARS - 1))}` : host;
 }
 
 const segmentsFor = (scores: BadgeScores | null): string[] =>

@@ -310,3 +310,64 @@ describe('refusal cache never blocks answers that cost no scan', () => {
     expect(db.calls.begin.length).toBe(calls);
   });
 });
+
+describe('refusal reasons and the opportunistic abandoned-scan release', () => {
+  it('a remembered request ceiling blocks cacheable targets too, without a database call', async () => {
+    vi.stubEnv('SCAN_DAILY_REQUEST_CEILING', '1');
+    const viewer = freshIp();
+    await callScan({ url: uniqueSite() }, { viewer });
+    expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429); // ceiling, remembered
+    resetBurst();
+    const calls = db.calls.begin.length;
+    const cached = await callScan({ url: uniqueSite() }, { viewer });
+    expect(cached.status).toBe(429);
+    expect(cached.body.code).toBe('RATE_LIMITED');
+    expect(db.calls.begin.length).toBe(calls);
+  });
+
+  it('a remembered daily limit lets a cacheable target reach the database', async () => {
+    vi.stubEnv('SCAN_DAILY_LIMIT', '1');
+    const viewer = freshIp();
+    await callScan({ url: uniqueSite() }, { viewer });
+    expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429);
+    resetBurst();
+    const calls = db.calls.begin.length;
+    await callScan({ url: uniqueSite() }, { viewer });
+    expect(db.calls.begin.length).toBe(calls + 1);
+  });
+
+  it('a refused client sending an invalid URL gets 400 with no database call', async () => {
+    vi.stubEnv('SCAN_DAILY_LIMIT', '1');
+    const viewer = freshIp();
+    await callScan({ url: uniqueSite() }, { viewer });
+    await callScan({ url: uniqueSite() }, { viewer });
+    resetBurst();
+    const calls = db.calls.begin.length;
+    const res = await callScan({ url: 'http://127.0.0.1/' }, { viewer });
+    expect(res.status).toBe(400);
+    expect(db.calls.begin.length).toBe(calls);
+  });
+
+  it('about 2% of requests free one abandoned scan, as a separate call', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    await callScan({ url: uniqueSite() });
+    expect(db.calls.releaseAbandoned).toBe(0);
+    random.mockReturnValue(0.01);
+    const res = await callScan({ url: uniqueSite() });
+    expect(res.status).toBe(200);
+    expect(db.calls.releaseAbandoned).toBe(1);
+    expect(db.calls.begin).toHaveLength(2); // the release never went through begin
+  });
+
+  it('a failing release changes nothing about the response', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    db.releaseAbandoned = async () => {
+      db.calls.releaseAbandoned += 1;
+      throw new Error('db blip');
+    };
+    const res = await callScan({ url: uniqueSite() });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(db.calls.releaseAbandoned).toBe(1);
+  });
+});

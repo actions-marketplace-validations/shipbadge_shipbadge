@@ -10,7 +10,7 @@ import {
 } from '../../../lib/scanner/ssrf';
 import { getScannerEnv } from '../../../lib/server/env';
 import { quotaKeysForRequest } from '../../../lib/server/quotaKey';
-import { refusedSeconds, rememberRefusal } from '../../../lib/server/refusal';
+import { refusedReason, refusedSeconds, rememberRefusal } from '../../../lib/server/refusal';
 import { allowBurst } from '../../../lib/server/burst';
 import { checkJsonPost, GUARD_MESSAGES } from '../../../lib/server/requestGuard';
 import { DbUnavailableError, getScanDb, type FinishArgs } from '../../../lib/server/db';
@@ -270,20 +270,17 @@ async function handle(
     throw error;
   }
 
-  // 4b. A key the database already refused for the day stays refused without a database call, but
-  //     only for a target that can never be answered from the cache. A cacheable target (a cached
-  //     report is free, and a capped target still gets its stored report) always reaches the
-  //     database, which decides; those requests stay bounded by the burst limiter above and the
-  //     per-network daily request ceiling.
+  // 4b. A key the database already refused for the day stays refused without a database call.
+  //     The one exception: after a remembered DAILY LIMIT, a cacheable target still reaches the
+  //     database, because a cached report is free and a capped target still gets its stored report
+  //     (the database decides). Those requests stay bounded by the burst limiter above. A
+  //     remembered request ceiling (per client: IPv4 address or IPv6 /64) is refused by the
+  //     database before it ever looks at the cache, so it stays blocked in memory for every target.
   const cacheKey = scanCacheKey(target);
   const cacheable = cacheKey !== null;
-  if (!cacheable) {
-    const stillRefused = refusedSeconds(ipKey);
-    if (stillRefused > 0) {
-      return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', {
-        'Retry-After': String(stillRefused),
-      });
-    }
+  const stillRefused = refusedSeconds(ipKey);
+  if (stillRefused > 0 && !(cacheable && refusedReason(ipKey) === 'daily_limit')) {
+    return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': String(stillRefused) });
   }
 
   inFlight += 1;
@@ -320,11 +317,12 @@ async function handle(
       );
     }
 
+    releaseAbandonedSometimes();
     const retryAfter = String(Math.max(1, begin.retryAfter));
     switch (begin.decision) {
       case 'request_ceiling':
       case 'daily_limit':
-        rememberRefusal(ipKey, begin.retryAfter);
+        rememberRefusal(ipKey, begin.retryAfter, Date.now(), begin.decision);
         return scanError(429, QUOTA_MESSAGE, 'RATE_LIMITED', { 'Retry-After': retryAfter });
       case 'global_cap':
         // The whole service reached today's live-scan capacity (cache hits still work).
@@ -377,6 +375,33 @@ async function handle(
 }
 
 /** Record the outcome. Best effort: a failed write is logged and never changes the answer. */
+/** How often a request also frees one abandoned scan (the scan_begin call used to do it itself). */
+const RELEASE_ABANDONED_PROBABILITY = 0.02;
+
+/**
+ * About 2% of requests free ONE abandoned in-flight scan (a crashed instance, or a finish that
+ * never reached the database). It is its own database call and transaction, never part of
+ * scan_begin, not awaited, and a failure is only logged: it can neither slow nor fail a scan.
+ */
+function releaseAbandonedSometimes(): void {
+  if (Math.random() >= RELEASE_ABANDONED_PROBABILITY) return;
+  try {
+    getScanDb()
+      .releaseAbandoned()
+      .catch((error) => {
+        console.error(
+          '[scan] release of an abandoned scan failed:',
+          error instanceof Error ? error.message : 'unknown',
+        );
+      });
+  } catch (error) {
+    console.error(
+      '[scan] release of an abandoned scan failed:',
+      error instanceof Error ? error.message : 'unknown',
+    );
+  }
+}
+
 async function finishSafe(
   args: Omit<FinishArgs, 'durationMs' | 'cpuMs'>,
   timing: Timing,

@@ -1,20 +1,33 @@
 -- deploylens lock order, on top of 20261210180000_deploylens_capacity_fixes.sql (which stays as it
--- was applied). Two function replacements; no table, column or data change.
+-- was applied).
 --   * scan.release_scan: the refund took the client and network quota_day rows with ONE
 --     `ip_key in (...)` update, which locks them in whatever order the index returns them. A
 --     concurrent scan_begin locks the client row first and the network row later, so the two could
 --     wait for each other (deadlock). Now two UPDATEs: client row first, then the network row,
---     the order scan_begin uses. The second is skipped when the network key is null or equals the
---     client key.
+--     then target and global, the order scan_begin uses. The second quota update is skipped when
+--     the network key is null or equals the client key.
 --   * public.scan_begin: no longer calls scan_maintenance() on ~2% of calls. That call took other
 --     clients' quota rows, target rows and global_day (holding global_day through the purge
 --     DELETEs) BEFORE the caller's own quota row, the reverse of every other path, and caused lock
---     waits that surfaced as 5 s lock_timeout 503s under load. The purge and the abandoned-scan
---     release still run: the daily keepalive workflow calls POST /api/maintenance, which runs
---     scan_maintenance(). The definition below is otherwise identical to the one it replaces.
+--     waits that surfaced as 5 s lock_timeout 503s under load. Otherwise identical to the
+--     definition it replaces.
+--   * public.scan_release_abandoned(): NEW. Frees at most ONE scan that started more than 5 minutes
+--     ago and never reported back, in its own transaction: request row, then release_scan (client,
+--     network, target, global), the same order scan_finish uses. It is how abandoned scans get
+--     released now, because scan_begin has no expiry and the counters are per UTC day:
+--       - the app calls it on ~2% of scan requests (separate call, never inside scan_begin), and
+--       - /api/maintenance (daily keepalive) calls it in a loop before scan_maintenance.
+--     A partial index keeps its lookup cheap.
+--   * public.scan_maintenance(): same signature and return keys, but PURGE ONLY. It no longer
+--     releases abandoned scans (several rows in one transaction took locks in a different order per
+--     row and held global_day through the purge). The 'abandoned' count is always 0 here; the app
+--     reports the number it freed through scan_release_abandoned instead. Compatibility: the
+--     previous app version calls scan_maintenance() expecting it to free abandoned scans too, and
+--     its scan_begin no longer does either after this migration, so a web rollback leaves abandoned
+--     scans spent until the UTC day rolls over (the purge itself keeps working).
 set local lock_timeout = '5s';
 
--- Give a scan's slots back, in the one lock order: client -> network -> target -> global.
+-- Give a scan's slots back in scan_begin's order: client -> network -> target -> global.
 create or replace function scan.release_scan(
   p_ip_key text, p_wide_key text, p_host text, p_target_counted boolean, p_created timestamptz
 )
@@ -41,6 +54,8 @@ end;
 $$;
 revoke all on function scan.release_scan(text, text, text, boolean, timestamptz)
   from public, anon, authenticated;
+
+create index scan_request_open_idx on scan.scan_request (created_at) where status is null;
 
 -- ---------------------------------------------------------------------------------------------
 -- scan_begin(): same signature and behaviour as 20261210180000, minus the random maintenance call.
@@ -271,3 +286,80 @@ revoke all on function public.scan_begin(text, text, text, text, int, int, int, 
   from public, anon, authenticated;
 grant execute on function public.scan_begin(text, text, text, text, int, int, int, int, int, int, boolean, int, int)
   to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- scan_release_abandoned(): free ONE abandoned scan (oldest first), like scan_finish does for a refund.
+-- ---------------------------------------------------------------------------------------------
+create function public.scan_release_abandoned()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+set lock_timeout = '5s'
+as $$
+declare
+  r record;
+begin
+  select s.id, s.host, s.ip_key, s.wide_key, s.target_counted, s.created_at into r
+    from scan.scan_request s
+   where s.status is null and s.created_at < now() - interval '5 minutes'
+   order by s.created_at
+   limit 1
+   for update skip locked;
+  if not found then
+    return jsonb_build_object('released', false);
+  end if;
+  update scan.scan_request s set status = 0, code = 'ABANDONED' where s.id = r.id;
+  perform scan.release_scan(r.ip_key, r.wide_key, r.host, r.target_counted, r.created_at);
+  return jsonb_build_object('released', true);
+end;
+$$;
+revoke all on function public.scan_release_abandoned() from public, anon, authenticated;
+grant execute on function public.scan_release_abandoned() to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- scan_maintenance(): purge only (see the header). Same signature and return keys.
+-- ---------------------------------------------------------------------------------------------
+create or replace function public.scan_maintenance()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+set lock_timeout = '5s'
+as $$
+declare
+  v_today date := (now() at time zone 'utc')::date;
+  v_quota int;
+  v_global int;
+  v_requests int;
+  v_cache int;
+  v_shared int;
+  v_target int;
+  v_interest int;
+begin
+  delete from scan.quota_day where day < v_today - 1;
+  get diagnostics v_quota = row_count;
+  delete from scan.global_day where day < v_today - 7;
+  get diagnostics v_global = row_count;
+  delete from scan.target_day where day < v_today - 1;
+  get diagnostics v_target = row_count;
+  delete from scan.interest_day where day < v_today - 90;
+  get diagnostics v_interest = row_count;
+  delete from scan.scan_request where created_at < now() - interval '14 days';
+  get diagnostics v_requests = row_count;
+  -- Cache rows are served only inside their TTL (at most a day) or as a stale answer for a capped
+  -- target; keep them 2 days.
+  delete from scan.scan_cache where created_at < now() - interval '2 days';
+  get diagnostics v_cache = row_count;
+  -- Shared reports are public for 30 days at most.
+  delete from scan.shared_report where expires_at <= now();
+  get diagnostics v_shared = row_count;
+  return jsonb_build_object(
+    'abandoned', 0, 'quota_day', v_quota, 'global_day', v_global,
+    'target_day', v_target, 'interest_day', v_interest,
+    'scan_request', v_requests, 'scan_cache', v_cache, 'shared_report', v_shared
+  );
+end;
+$$;
+revoke all on function public.scan_maintenance() from public, anon, authenticated;
+grant execute on function public.scan_maintenance() to service_role;

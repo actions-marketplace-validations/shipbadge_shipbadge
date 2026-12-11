@@ -329,35 +329,89 @@ describe('scan_finish input checks', () => {
 });
 
 describe('abandoned scans', () => {
-  it('maintenance closes scans with no status after 5 minutes and gives their slots back', async () => {
+  const ageOf = (id: unknown, interval = '6 minutes') =>
+    db.query(
+      `update scan.scan_request set created_at = now() - interval '${interval}' where id = $1::uuid`,
+      [id],
+    );
+  const release = async () =>
+    (await db.query<{ r: J }>('select public.scan_release_abandoned() as r')).rows[0].r;
+
+  it('scan_release_abandoned frees ONE scan older than 5 minutes per call and gives its slots back', async () => {
     await reset();
     const old = await begin({ host: 'old-start.test' });
+    const older = await begin({ host: 'older-start.test', key: '8'.repeat(64) });
     const fresh = await begin({ host: 'fresh-start.test', key: '9'.repeat(64) });
-    await db.query(
-      `update scan.scan_request set created_at = now() - interval '6 minutes' where id = $1::uuid`,
-      [old.scan_id],
-    );
-    const r = await db.query<{ r: J }>('select public.scan_maintenance() as r');
-    expect(r.rows[0].r).toMatchObject({ abandoned: 1 });
-    const rows = await db.query<{ id: string; status: number | null; code: string | null }>(
-      'select id, status, code from scan.scan_request order by created_at',
-    );
-    const byId = Object.fromEntries(rows.rows.map((x) => [x.id, x]));
+    await ageOf(old.scan_id, '6 minutes');
+    await ageOf(older.scan_id, '1 hour');
+    expect(await release()).toEqual({ released: true }); // the oldest first
+    const status = async () =>
+      Object.fromEntries(
+        (
+          await db.query<{ id: string; status: number | null; code: string | null }>(
+            'select id, status, code from scan.scan_request',
+          )
+        ).rows.map((x) => [x.id, x]),
+      );
+    let byId = await status();
+    expect(byId[String(older.scan_id)]).toMatchObject({ status: 0, code: 'ABANDONED' });
+    expect(byId[String(old.scan_id)].status).toBeNull(); // one per call
+    expect(await release()).toEqual({ released: true });
+    byId = await status();
     expect(byId[String(old.scan_id)]).toMatchObject({ status: 0, code: 'ABANDONED' });
-    expect(byId[String(fresh.scan_id)].status).toBeNull(); // 6 minutes not reached
-    // the old scan's slots came back: client, network (shared with the fresh one) and global
+    expect(byId[String(fresh.scan_id)].status).toBeNull(); // 5 minutes not reached
+    // nothing else is abandoned: a no-op, repeatedly
+    expect(await release()).toEqual({ released: false });
+    expect(await release()).toEqual({ released: false });
+    // old's client row is back to 0; the network row (shared by all three) still holds the fresh one
     const q = await db.query<{ ip_key: string; scans: number }>(
-      `select ip_key, scans from scan.quota_day where ip_key = '${KEY}'`,
+      `select ip_key, scans from scan.quota_day where ip_key in ('${KEY}', '${'8'.repeat(64)}', '${WIDE}')`,
     );
-    expect(q.rows[0].scans).toBe(0);
+    const scans = Object.fromEntries(q.rows.map((x) => [x.ip_key, x.scans]));
+    expect(scans[KEY]).toBe(0);
+    expect(scans['8'.repeat(64)]).toBe(0);
+    expect(scans[WIDE]).toBe(1);
     expect(
       (await db.query<{ scans: number }>('select scans from scan.global_day')).rows[0].scans,
     ).toBe(1);
-    // finishing the abandoned scan later changes nothing (idempotent)
+    // finishing a released scan later changes nothing (idempotent)
     expect(await finish(old.scan_id, { refund: true })).toMatchObject({ ok: false });
     expect(
       (await db.query<{ scans: number }>('select scans from scan.global_day')).rows[0].scans,
     ).toBe(1);
+  });
+
+  it('scan_maintenance purges only: it leaves an abandoned scan alone and reports abandoned 0', async () => {
+    await reset();
+    const a = await begin({ host: 'purge-only.test' });
+    await ageOf(a.scan_id, '1 hour');
+    const r = await db.query<{ r: J }>('select public.scan_maintenance() as r');
+    expect(r.rows[0].r).toMatchObject({ abandoned: 0 });
+    const s = await db.query<{ status: number | null }>('select status from scan.scan_request');
+    expect(s.rows[0].status).toBeNull();
+    expect(await release()).toEqual({ released: true });
+  });
+
+  it('the new function pins search_path and lock_timeout and is service_role only', async () => {
+    const f = await db.query<{
+      prosecdef: boolean;
+      proconfig: string[];
+      svc: boolean;
+      other: boolean;
+    }>(
+      `select prosecdef, proconfig,
+              has_function_privilege('service_role', oid, 'execute') svc,
+              (has_function_privilege('anon', oid, 'execute')
+               or has_function_privilege('authenticated', oid, 'execute')
+               or has_function_privilege('public', oid, 'execute')) other
+         from pg_proc where proname = 'scan_release_abandoned'`,
+    );
+    expect(f.rows[0].prosecdef).toBe(true);
+    expect(f.rows[0].proconfig).toEqual(
+      expect.arrayContaining(['search_path=""', 'lock_timeout=5s']),
+    );
+    expect(f.rows[0].svc).toBe(true);
+    expect(f.rows[0].other).toBe(false);
   });
 });
 
@@ -371,6 +425,7 @@ describe('who may call what', () => {
     `select public.share_delete('${'A'.repeat(22)}')`,
     `select public.interest_count('${KEY}','${WIDE}','team', 5000)`,
     `select public.interest_daily(60)`,
+    `select public.scan_release_abandoned()`,
   ];
 
   it.each(['anon', 'authenticated'])(
@@ -406,6 +461,7 @@ describe('who may call what', () => {
       await expect(db.query(rpcs[4])).resolves.toBeDefined();
       await expect(db.query(rpcs[5])).resolves.toBeDefined();
       await expect(db.query(rpcs[6])).resolves.toBeDefined();
+      await expect(db.query(rpcs[8])).resolves.toBeDefined();
       await expect(db.query('select * from scan.shared_report')).rejects.toThrow(
         /permission denied/,
       );
@@ -431,7 +487,12 @@ describe('who may call what', () => {
     const f = await db.query<{ proname: string; prosecdef: boolean; proconfig: string[] }>(
       `select proname, prosecdef, proconfig from pg_proc where proname like 'scan\\_%' order by 1`,
     );
-    expect(f.rows.map((r) => r.proname)).toEqual(['scan_begin', 'scan_finish', 'scan_maintenance']);
+    expect(f.rows.map((r) => r.proname)).toEqual([
+      'scan_begin',
+      'scan_finish',
+      'scan_maintenance',
+      'scan_release_abandoned',
+    ]);
     // the old scan_begin signature is gone
     expect(f.rows.filter((r) => r.proname === 'scan_begin')).toHaveLength(1);
     for (const r of f.rows) {
@@ -832,7 +893,7 @@ describe('per-target daily cap (scan_begin)', () => {
       `update scan.scan_request set created_at = now() - interval '6 minutes' where id = $1::uuid`,
       [b.scan_id],
     );
-    await db.query('select public.scan_maintenance()');
+    await db.query('select public.scan_release_abandoned()');
     expect(await targetScans('ref.test')).toBe(0);
     // another target already holds 2; an uncapped scan of it that is refunded must not take one back
     await beginT(3, { host: 'other.test', ttl: 0 });
@@ -1060,16 +1121,6 @@ describe('lock order', () => {
         Number((await db.query<{ s: number }>('select scans s from scan.global_day')).rows[0].s),
       ).toBe(4);
     }
-  });
-
-  it('maintenance still purges and releases abandoned scans when called on its own', async () => {
-    await reset();
-    await begin({ host: 'abandoned-lock.test' });
-    await db.exec(`update scan.scan_request set created_at = now() - interval '1 hour'`);
-    const r = await db.query<{ r: J }>('select public.scan_maintenance() as r');
-    expect(r.rows[0].r).toMatchObject({ abandoned: 1 });
-    const q = await db.query<{ s: number }>(`select sum(scans)::int s from scan.quota_day`);
-    expect(q.rows[0].s).toBe(0);
   });
 });
 
