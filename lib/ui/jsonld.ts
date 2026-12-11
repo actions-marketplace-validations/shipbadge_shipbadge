@@ -1,4 +1,4 @@
-import { SITE_URL } from '@/lib/site';
+import { SITE_URL, X_URL } from '@/lib/site';
 import { BRAND } from '@/lib/ui/siteConfig';
 import { FAQ_ITEMS, LANDING_META_DESCRIPTION } from '@/lib/ui/content';
 
@@ -22,6 +22,7 @@ export function webApplicationJsonLd() {
     '@type': 'WebApplication',
     name: BRAND.name,
     url: SITE_URL,
+    sameAs: [X_URL],
     description: LANDING_META_DESCRIPTION,
     applicationCategory: 'SecurityApplication',
     isAccessibleForFree: true,
@@ -48,7 +49,7 @@ export function webPageJsonLd(opts: { path: string; name: string; description: s
         url,
         name: opts.name,
         description: opts.description,
-        isPartOf: { '@type': 'WebSite', name: BRAND.name, url: SITE_URL },
+        isPartOf: { '@type': 'WebSite', name: BRAND.name, url: SITE_URL, sameAs: [X_URL] },
         isAccessibleForFree: true,
       },
       {

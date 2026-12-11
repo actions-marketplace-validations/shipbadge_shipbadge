@@ -9,7 +9,11 @@ export const SITE_URL = 'https://shipbadge.com';
 /** Public source repository (private until launch). */
 export const REPO_URL = 'https://github.com/shipbadge/shipbadge';
 
-/** Where abuse reports, opt-outs, security reports and questions go. No email, no social handle. */
+/** The brand's X (Twitter) account. */
+export const X_HANDLE = '@shipbadge';
+export const X_URL = 'https://x.com/shipbadge';
+
+/** Where abuse reports, opt-outs, security reports and questions go. No email. */
 export const CONTACT_URL = `${REPO_URL}/issues`;
 
 /** The user agent the scanner sends, with its documentation page. */

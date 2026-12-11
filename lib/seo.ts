@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { SITE_INDEXABLE, SITE_URL } from '@/lib/site';
+import { SITE_INDEXABLE, SITE_URL, X_HANDLE } from '@/lib/site';
 import { BRAND } from '@/lib/ui/siteConfig';
 
 /** Open Graph image, rendered at build time by app/og.png/route.tsx. */
@@ -40,6 +40,8 @@ export function pageMetadata(opts: {
     },
     twitter: {
       card: 'summary_large_image',
+      site: X_HANDLE,
+      creator: X_HANDLE,
       title: fullTitle,
       description: opts.description,
       images: [OG_IMAGE_PATH],

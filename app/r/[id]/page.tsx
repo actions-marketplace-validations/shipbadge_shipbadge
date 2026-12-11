@@ -5,7 +5,7 @@ import { ReportView } from '@/components/ReportView';
 import { SxLink } from '@/components/SxLink';
 import { sharedBadgeFor } from '@/lib/server/sharedBadge';
 import { loadSharedReport } from '@/lib/server/sharedReport';
-import { SITE_URL } from '@/lib/site';
+import { SITE_URL, X_HANDLE } from '@/lib/site';
 import { BRAND } from '@/lib/ui/siteConfig';
 import { reportHost } from '@/lib/ui/exportReport';
 import { gradeColor, scoreToGrade } from '@/lib/ui/grade';
@@ -49,7 +49,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       url: `${SITE_URL}${path}`,
       images: [image],
     },
-    twitter: { card: 'summary_large_image', title, description, images: [image.url] },
+    twitter: {
+      card: 'summary_large_image',
+      site: X_HANDLE,
+      creator: X_HANDLE,
+      title,
+      description,
+      images: [image.url],
+    },
   };
 }
 
