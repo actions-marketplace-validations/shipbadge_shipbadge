@@ -50,7 +50,8 @@ jobs:
           # Files that legitimately mention the patterns (this workflow) are excluded.
           status=0
           for pattern in '0x[a-fA-F0-9]{40}' '/Users/' '@(gmail|yahoo|outlook|hotmail|icloud|proton)\.'; do
-            if git grep -nE -e "$pattern" -- . ':(exclude).github/workflows/ci.yml' ':(exclude)package-lock.json'; then
+            # The brand mailbox (shipbadge.dev at gmail) is the one public address allowed.
+            if git grep -nE -e "$pattern" -- . ':(exclude).github/workflows/ci.yml' ':(exclude)package-lock.json' | grep -v -F 'shipbadge.dev@gmail.com'; then
               echo "::error::denylisted pattern found: $pattern"
               status=1
             fi

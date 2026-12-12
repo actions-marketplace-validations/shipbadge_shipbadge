@@ -1,3 +1,5 @@
+Contact: mailto:shipbadge.dev@gmail.com
+Contact: https://github.com/shipbadge/shipbadge/security/advisories/new
 Contact: https://github.com/shipbadge/shipbadge/issues
 Expires: 2027-12-09T00:00:00.000Z
 Preferred-Languages: en

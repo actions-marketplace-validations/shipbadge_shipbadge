@@ -1,7 +1,14 @@
 import { JsonLd } from '@/components/JsonLd';
 import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
-import { CONTACT_URL } from '@/lib/site';
+import {
+  CONTACT_EMAIL,
+  CONTACT_MAILTO,
+  CONTACT_URL,
+  GOVERNING_LAW,
+  LAST_UPDATED_DEC_12,
+  OPERATOR_NAME,
+} from '@/lib/site';
 import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 
 const PAGE = {
@@ -19,14 +26,14 @@ export default function TermsPage() {
       eyebrow="Shipbadge legal"
       title="Terms of Service"
       headingId="dl-terms-heading"
-      updated
+      updated={LAST_UPDATED_DEC_12}
     >
       <JsonLd
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
       />
       <P gapTop>
         These terms cover Shipbadge, the website exposure scanner: free scans in the browser and
-        through the free scan API.
+        through the free scan API. Shipbadge is run by {OPERATOR_NAME} (&quot;we&quot;).
       </P>
 
       <H2>Acceptance</H2>
@@ -70,10 +77,17 @@ export default function TermsPage() {
         update these terms; the date at the top shows the latest version.
       </P>
 
+      <H2>Governing law</H2>
+      <P>
+        These terms are governed by the laws of {GOVERNING_LAW}, without regard to its
+        conflict-of-law rules.
+      </P>
+
       <H2>Contact</H2>
       <P>
         For questions, abuse reports or opt-out requests, open an issue at{' '}
-        <A href={CONTACT_URL}>{CONTACT_URL}</A>.
+        <A href={CONTACT_URL}>{CONTACT_URL}</A>. For anything private, email{' '}
+        <A href={CONTACT_MAILTO}>{CONTACT_EMAIL}</A>.
       </P>
     </LegalPage>
   );

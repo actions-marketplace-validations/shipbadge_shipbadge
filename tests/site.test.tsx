@@ -3,7 +3,15 @@ import { join, resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BOT_USER_AGENT, CONTACT_URL, SITE_URL } from '@/lib/site';
+import {
+  BOT_USER_AGENT,
+  CONTACT_EMAIL,
+  CONTACT_MAILTO,
+  CONTACT_URL,
+  GOVERNING_LAW,
+  OPERATOR_NAME,
+  SITE_URL,
+} from '@/lib/site';
 import { SCANNER_USER_AGENT } from '@/lib/scanner/identity';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
@@ -37,8 +45,11 @@ describe('site constants', () => {
     expect(BOT_USER_AGENT).toBe(SCANNER_USER_AGENT);
   });
 
-  it('contact is the issues URL (no email, no social handle)', () => {
+  it('public contact is the issues URL; the private contact is the brand mailbox', () => {
     expect(CONTACT_URL).toBe('https://github.com/shipbadge/shipbadge/issues');
+    expect(CONTACT_EMAIL).toBe('shipbadge.dev@gmail.com');
+    expect(OPERATOR_NAME).toBe('Shipbadge');
+    expect(GOVERNING_LAW).toBe('the State of Washington, United States');
   });
 });
 
@@ -57,9 +68,11 @@ describe('static files', () => {
   it('security.txt points to the issues URL and has an Expires field', () => {
     const sec = read('public/.well-known/security.txt');
     expect(sec).toContain(`Contact: ${CONTACT_URL}`);
+    expect(sec).toContain(`Contact: mailto:${CONTACT_EMAIL}`);
     expect(sec).toMatch(/^Expires: \d{4}-\d{2}-\d{2}T/m);
     expect(sec).toContain(`Canonical: ${SITE_URL}/.well-known/security.txt`);
-    expect(sec).not.toMatch(/mailto:|@/);
+    // The brand mailbox is the only address allowed in it.
+    expect(sec.replaceAll(CONTACT_MAILTO, '')).not.toMatch(/mailto:|@/);
   });
 
   it('robots.txt allows all and the AI crawlers, keeps everyone off /api/ and names the sitemap', () => {
@@ -289,7 +302,8 @@ describe('Privacy page', () => {
     expect(privacy).toMatch(/aggregate, anonymous statistics/);
     expect(privacy).toMatch(/no accounts/i);
     expect(privacy).toMatch(/no payment data/);
-    expect(privacy).toContain('Last updated: December 10, 2026');
+    expect(privacy).toContain('Last updated: December 12, 2026');
+    expect(privacy).toContain(CONTACT_EMAIL);
   });
 
   it('describes the interest question accurately: a flag on the pseudonymous record, a daily total, no email, IP, user agent or referrer', () => {
@@ -317,14 +331,23 @@ describe('Legal and bot pages', () => {
   };
 
   it.each(Object.entries(pages))(
-    '%s has the right brand, contact and no governing-law clause',
-    (_n, Page) => {
+    '%s has the right brand, and no email but the brand mailbox',
+    (name, Page) => {
       const t = text(createElement(Page));
       expect(t).toContain('Shipbadge');
-      expect(t).not.toMatch(/token sale|airdrop|governing law|jurisdiction/i);
-      expect(t).not.toMatch(/@\w+\.\w+/);
+      expect(t).not.toMatch(/token sale|airdrop/i);
+      // Only the Terms carry a governing-law clause.
+      if (name !== 'terms') expect(t).not.toMatch(/governing law|jurisdiction/i);
+      expect(t.replaceAll(CONTACT_EMAIL, '')).not.toMatch(/@\w+\.\w+/);
     },
   );
+
+  it('terms name the operator, the governing law and the private contact', () => {
+    const t = text(createElement(TermsPage));
+    expect(t).toContain(`Shipbadge is run by ${OPERATOR_NAME}`);
+    expect(t).toContain(`governed by the laws of ${GOVERNING_LAW}`);
+    expect(t).toContain(CONTACT_EMAIL);
+  });
 
   it('the bot page shows the user agent, and the opt-out group', () => {
     const t = text(createElement(BotPage));
@@ -335,10 +358,14 @@ describe('Legal and bot pages', () => {
     expect(t).toMatch(/do not follow per-path robots rules/);
   });
 
-  it.each(['terms', 'aup', 'disclaimer'] as const)(
-    '%s keeps its December 9, 2026 date (its text did not change)',
+  it('disclaimer keeps its December 9, 2026 date (its text did not change)', () => {
+    expect(text(createElement(pages.disclaimer))).toContain('Last updated: December 9, 2026');
+  });
+
+  it.each(['terms', 'aup', 'privacy'] as const)(
+    '%s shows December 12, 2026 (operator and contact added)',
     (key) => {
-      expect(text(createElement(pages[key]))).toContain('Last updated: December 9, 2026');
+      expect(text(createElement(pages[key]))).toContain('Last updated: December 12, 2026');
     },
   );
 });
@@ -347,10 +374,15 @@ describe('hygiene of shipped sources', () => {
   const dirs = ['app', 'components', 'lib/ui', 'public'];
   const files = dirs.flatMap((d) => walk(resolve(root, d))).filter((f) => !f.endsWith('.png'));
 
-  it('has no social handle, email, price, payment wording or local path', () => {
+  it('has no social handle, email (but the brand mailbox), price, payment wording or local path', () => {
     const bad =
       /x\.com\/|twitter\.com\/|t\.me\/|mailto:|\/Users\/|@(gmail|yahoo|outlook|hotmail|icloud|proton)\.|token sale|airdrop|googletagmanager|gtag\(|google-analytics/i;
-    const hits = files.filter((f) => bad.test(readFileSync(f, 'utf8')));
+    // The brand mailbox lives in lib/site.ts; only security.txt spells it out (it cannot import).
+    const hits = files.filter((f) =>
+      bad.test(
+        readFileSync(f, 'utf8').replaceAll(CONTACT_MAILTO, '').replaceAll(CONTACT_EMAIL, ''),
+      ),
+    );
     expect(hits).toEqual([]);
   });
 

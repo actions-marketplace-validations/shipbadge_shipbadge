@@ -13,8 +13,18 @@ export const REPO_URL = 'https://github.com/shipbadge/shipbadge';
 export const X_HANDLE = '@shipbadge';
 export const X_URL = 'https://x.com/shipbadge';
 
-/** Where abuse reports, opt-outs, security reports and questions go. No email. */
+/** Where public questions, abuse reports and opt-outs go. */
 export const CONTACT_URL = `${REPO_URL}/issues`;
+
+/** Who runs the site, named on the legal pages. */
+export const OPERATOR_NAME = 'Shipbadge';
+
+/** Private contact: privacy requests, security reports and anything that should not be public. */
+export const CONTACT_EMAIL = 'shipbadge.dev@gmail.com';
+export const CONTACT_MAILTO = `mailto:${CONTACT_EMAIL}`;
+
+/** The law that governs the Terms of Service. */
+export const GOVERNING_LAW = 'the State of Washington, United States';
 
 /** The user agent the scanner sends, with its documentation page. */
 export const BOT_USER_AGENT = `ShipbadgeBot/1.0 (+${SITE_URL}/bot)`;
@@ -27,4 +37,5 @@ export const SITE_INDEXABLE = process.env.SITE_INDEXABLE === 'true';
 
 /** Pages whose text changed on December 10, 2026 (the interest counter, the scan limits) carry this date instead. */
 export const LAST_UPDATED_DEC_10 = 'December 10, 2026';
+export const LAST_UPDATED_DEC_12 = 'December 12, 2026';
 export const LAST_UPDATED = 'December 9, 2026';

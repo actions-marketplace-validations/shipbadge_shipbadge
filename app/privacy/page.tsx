@@ -1,7 +1,7 @@
 import { JsonLd } from '@/components/JsonLd';
 import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
-import { CONTACT_URL, LAST_UPDATED_DEC_10 } from '@/lib/site';
+import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_URL, LAST_UPDATED_DEC_12 } from '@/lib/site';
 import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 
 const PAGE = {
@@ -19,7 +19,7 @@ export default function PrivacyPage() {
       eyebrow="Shipbadge legal"
       title="Privacy Policy"
       headingId="dl-privacy-heading"
-      updated={LAST_UPDATED_DEC_10}
+      updated={LAST_UPDATED_DEC_12}
     >
       <JsonLd
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
@@ -108,8 +108,9 @@ export default function PrivacyPage() {
 
       <H2>Contact</H2>
       <P>
-        For privacy questions, open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A>. Please do
-        not post private details in a public issue. See also our <L to="/terms">Terms</L> and{' '}
+        For privacy questions, open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A>. For
+        requests that involve private details, email <A href={CONTACT_MAILTO}>{CONTACT_EMAIL}</A>{' '}
+        instead of opening a public issue. See also our <L to="/terms">Terms</L> and{' '}
         <L to="/acceptable-use">Acceptable Use</L> policy.
       </P>
     </LegalPage>
