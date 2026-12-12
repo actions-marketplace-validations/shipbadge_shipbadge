@@ -35,9 +35,9 @@ Example:
 - Remote MCP server (Streamable HTTP, no auth, rate limited per IP): `https://shipbadge.com/api/mcp`
   with tools `scan_site` and `explain_check`. Manifest: https://shipbadge.com/.well-known/mcp.json.
   Claude Code: `claude mcp add --transport http shipbadge https://shipbadge.com/api/mcp`
-- CLI: `node bin/shipbadge.mjs <url> [--json] [--fail-on high]` from a clone of the repository (npm package coming soon).
+- CLI: `npx shipbadge <url> [--json] [--fail-on high]` (npm package `shipbadge`).
   Exit codes: 0 ok, 1 findings at or above `--fail-on`, 2 usage or network error, 3 rate limited.
-- GitHub Action: `uses: shipbadge/shipbadge@v1` with `url:` (available once the repository is public and tagged).
+- GitHub Action: `uses: shipbadge/shipbadge@v1` with `url:`.
 - Details: https://shipbadge.com/llms-full.txt (section "MCP server, CLI and GitHub Action")
 
 ## What it checks

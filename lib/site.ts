@@ -6,7 +6,7 @@
 /** Canonical origin used by the sitemap, canonical links, Open Graph and JSON-LD. */
 export const SITE_URL = 'https://shipbadge.com';
 
-/** Public source repository (private until launch). */
+/** Public source repository. */
 export const REPO_URL = 'https://github.com/shipbadge/shipbadge';
 
 /** The brand's X (Twitter) account. */

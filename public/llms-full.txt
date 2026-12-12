@@ -122,9 +122,9 @@ Client configs:
     // VS Code: .mcp.json in the workspace
     { "mcpServers": { "shipbadge": { "type": "http", "url": "https://shipbadge.com/api/mcp" } } }
 
-**CLI.** Zero dependencies, Node 18 or newer: `node bin/shipbadge.mjs <url> [--json] [--fail-on critical|high|medium|low|none] [--allow-stale] [--api https://shipbadge.com]`. From a clone of the repository: `node bin/shipbadge.mjs <url>` (npm package coming soon). Exit codes: 0 ok, 1 a finding at or above `--fail-on` (default `high`), 2 usage or network error, 3 rate limited, site limit (`TARGET_LIMIT`), only a stale result available, or scanner busy (the free limit is per IP address). A `stale` result (the site reached its daily scan limit) is not evaluated unless you pass `--allow-stale`.
+**CLI.** Zero dependencies, Node 18 or newer: `npx shipbadge <url> [--json] [--fail-on critical|high|medium|low|none] [--allow-stale] [--api https://shipbadge.com]` (npm package `shipbadge`). From a clone of the repository: `node bin/shipbadge.mjs <url>`. Exit codes: 0 ok, 1 a finding at or above `--fail-on` (default `high`), 2 usage or network error, 3 rate limited, site limit (`TARGET_LIMIT`), only a stale result available, or scanner busy (the free limit is per IP address). A `stale` result (the site reached its daily scan limit) is not evaluated unless you pass `--allow-stale`.
 
-**GitHub Action** (available once the repository is public and tagged):
+**GitHub Action:**
 
     - uses: shipbadge/shipbadge@v1
       with:
