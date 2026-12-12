@@ -11,7 +11,9 @@
   "files": [
     "bin",
     "src",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "engines": {
     "node": ">=18"
@@ -28,5 +30,8 @@
     "exposure",
     "ci",
     "ai"
-  ]
+  ],
+  "bugs": {
+    "url": "https://github.com/shipbadge/shipbadge/issues"
+  }
 }
