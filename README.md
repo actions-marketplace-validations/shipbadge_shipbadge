@@ -240,10 +240,10 @@ claude mcp add --transport http shipbadge https://shipbadge.com/api/mcp
 Zero dependencies, Node 18 or newer.
 
 ```bash
-node bin/shipbadge.mjs https://staging.your-app.example --fail-on high   # from a clone
+npx shipbadge https://staging.your-app.example --fail-on high
 ```
 
-An npm package is coming soon; until then run the CLI from a clone of the repository.
+Or install it with `npm install -g shipbadge`. From a clone, `node bin/shipbadge.mjs` runs the same CLI.
 
 Options: `--json`, `--fail-on critical|high|medium|low|none` (default `high`), `--api <url>`,
 `--allow-stale`.
@@ -251,8 +251,8 @@ Exit codes: `0` ok, `1` a finding at or above `--fail-on`, `2` usage or network 
 limited, the site's daily scan limit, or only a stale stored result available (the free limit is per
 IP address). When a site has reached its daily scan limit the API returns its latest stored report
 marked `stale`; the CLI does not evaluate it by default (exit 3, with its age), `--allow-stale`
-evaluates it anyway. The package for npm is prepared in
-[`packages/cli`](packages/cli) ; it is not published to npm yet.
+evaluates it anyway. The npm package [`shipbadge`](https://www.npmjs.com/package/shipbadge) is built from
+[`packages/cli`](packages/cli).
 
 ### GitHub Action
 
