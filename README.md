@@ -256,7 +256,7 @@ evaluates it anyway. The npm package [`shipbadge`](https://www.npmjs.com/package
 
 ### GitHub Action
 
-Available once the repository is public and tagged `v1`:
+Published as `v1` (see the [v1.0.0 release](https://github.com/shipbadge/shipbadge/releases/tag/v1.0.0)):
 
 ```yaml
 - uses: shipbadge/shipbadge@v1

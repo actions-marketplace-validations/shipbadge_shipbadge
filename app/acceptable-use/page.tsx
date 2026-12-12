@@ -1,7 +1,7 @@
 import { JsonLd } from '@/components/JsonLd';
 import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
-import { CONTACT_URL } from '@/lib/site';
+import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_URL, LAST_UPDATED_DEC_12 } from '@/lib/site';
 import { A, Code, H2, L, LegalPage, P, Pre, UL } from '@/components/legal/LegalKit';
 
 const PAGE = {
@@ -15,7 +15,12 @@ export const metadata = pageMetadata(PAGE);
 
 export default function AcceptableUsePage() {
   return (
-    <LegalPage eyebrow="Shipbadge legal" title="Acceptable Use" headingId="dl-aup-heading" updated>
+    <LegalPage
+      eyebrow="Shipbadge legal"
+      title="Acceptable Use"
+      headingId="dl-aup-heading"
+      updated={LAST_UPDATED_DEC_12}
+    >
       <JsonLd
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
       />
@@ -85,7 +90,8 @@ export default function AcceptableUsePage() {
         If you think Shipbadge was used against your site or someone else&apos;s in a way that
         breaks these rules, open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A>. Include the
         site, the approximate time, and the ShipbadgeBot request lines from your logs if you have
-        them. Please do not post secrets or private details in a public issue.
+        them. Please do not post secrets or private details in a public issue; email{' '}
+        <A href={CONTACT_MAILTO}>{CONTACT_EMAIL}</A> for those.
       </P>
 
       <P gapTop>

@@ -40,8 +40,8 @@ export function GET() {
           authentication: 'none',
           rateLimited: 'same per-IP limit as POST /api/scan',
         },
-        cli: 'node bin/shipbadge.mjs <url> [--json] [--fail-on high] from a clone of the repository (npm package coming soon)',
-        githubAction: 'shipbadge/shipbadge@v1 (once the repository is public and tagged)',
+        cli: 'npx shipbadge <url> [--json] [--fail-on high] (npm package shipbadge)',
+        githubAction: 'shipbadge/shipbadge@v1',
       },
       safety: {
         ssrfProtection: true,
