@@ -475,7 +475,9 @@ ops note in `docs/COST.md`).
 CI (`.github/workflows/ci.yml`) runs four jobs on every push and pull request:
 
 - **check:** lint, Prettier, typecheck, Vitest, build, Playwright
-- **author-check:** every commit author, committer and trailer identity must be on the allowlist
+- **author-check:** every commit author, committer and trailer identity must be on the allowlist; the
+  only exception is the author of a merge commit GitHub itself creates (two or more parents,
+  committer GitHub), which may be the maintainer account by exact name and noreply address
 - **gitleaks:** full-history secret scan
 - **denylist:** grep over tracked files for patterns that must never be committed
 
