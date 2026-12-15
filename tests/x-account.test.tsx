@@ -30,6 +30,6 @@ describe('X account', () => {
   });
 
   it('structured data lists X in sameAs', () => {
-    expect(webApplicationJsonLd().sameAs).toEqual([X_URL]);
+    expect(webApplicationJsonLd().sameAs).toContain(X_URL);
   });
 });

@@ -110,7 +110,7 @@ export const STEP_CHIPS = [
 
 /** Homepage meta description. */
 export const LANDING_META_DESCRIPTION =
-  'A free security score and AI-ready score for AI-built apps. Paste a URL to find exposed secrets, open .env files, weak headers and health-page leaks, with a fix for each finding. Free quick scans, no signup.';
+  'Free security and AI-ready scores for AI-built apps. Find leaked API keys, open .env files and weak headers, with a fix for each. Free quick scans, no signup.';
 
 /** Scan page meta description. */
 export const SCAN_META_DESCRIPTION =

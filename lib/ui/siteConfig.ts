@@ -16,7 +16,7 @@ export const SCAN_FORM_NOTE = 'Free quick scan · read-only';
 
 export const BRAND = {
   name: 'Shipbadge',
-  tagline: 'Free exposure scan for AI-built apps',
+  tagline: 'Free security scan for AI-built apps',
   domain: 'shipbadge.com',
 } as const;
 

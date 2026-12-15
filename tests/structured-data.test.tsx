@@ -34,6 +34,23 @@ describe('structured data', () => {
     });
   });
 
+  it('WebApplication links every official profile and names the publisher', () => {
+    const app = webApplicationJsonLd();
+    expect(app.sameAs).toEqual([
+      'https://x.com/shipbadge',
+      'https://github.com/shipbadge/shipbadge',
+      'https://www.npmjs.com/package/shipbadge',
+      'https://github.com/marketplace/actions/shipbadge-scan',
+    ]);
+    expect(app.image).toBe(`${SITE_URL}/og.png`);
+    expect(app.publisher).toMatchObject({
+      '@type': 'Organization',
+      name: 'Shipbadge',
+      url: SITE_URL,
+      logo: `${SITE_URL}/icon.svg`,
+    });
+  });
+
   it('the home page keeps WebApplication and FAQPage only', () => {
     const types = ldBlocks(renderToStaticMarkup(createElement(HomePage))).map((b) => b['@type']);
     expect(types).toEqual(['WebApplication', 'FAQPage']);

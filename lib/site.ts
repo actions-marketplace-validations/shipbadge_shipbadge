@@ -9,6 +9,10 @@ export const SITE_URL = 'https://shipbadge.com';
 /** Public source repository. */
 export const REPO_URL = 'https://github.com/shipbadge/shipbadge';
 
+/** Where the CLI and the GitHub Action are published. */
+export const NPM_URL = 'https://www.npmjs.com/package/shipbadge';
+export const ACTION_MARKETPLACE_URL = 'https://github.com/marketplace/actions/shipbadge-scan';
+
 /** The brand's X (Twitter) account. */
 export const X_HANDLE = '@shipbadge';
 export const X_URL = 'https://x.com/shipbadge';

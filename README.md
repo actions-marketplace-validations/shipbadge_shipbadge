@@ -1,4 +1,4 @@
-# Shipbadge: free exposure scan for AI-built apps
+# Shipbadge: free security scan for AI-built apps
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/shipbadge/shipbadge/actions/workflows/ci.yml/badge.svg)](https://github.com/shipbadge/shipbadge/actions/workflows/ci.yml)
@@ -7,12 +7,7 @@ Paste a URL, get a 0 to 100 exposure score and a ready-to-paste fix for every fi
 read-only, no signup, no API key. Built on AWS Amplify Gen 3 for the AWS "Amplify Your Ideas"
 hackathon.
 
-<!-- TODO: add docs/screenshot.png (scan result page) and embed it here. -->
-
-> **Screenshot: TODO** (`docs/screenshot.png` is not committed yet).
-
-**Live:** <https://shipbadge.com> (live at launch).
-Current preview deployment: TODO (link added once the production deploy is approved).
+**Try it:** <https://shipbadge.com> (or `npx shipbadge https://your-app.example`).
 
 Only scan sites you own or are authorized to test.
 

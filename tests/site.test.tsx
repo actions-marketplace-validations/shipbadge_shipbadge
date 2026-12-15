@@ -127,6 +127,10 @@ describe('static files', () => {
       ].map((p) => `${SITE_URL}${p}`),
     );
   });
+
+  it('sitemap gives every page a last-modified date', () => {
+    for (const entry of sitemap()) expect(entry.lastModified).toBeInstanceOf(Date);
+  });
 });
 
 describe('OpenAPI spec and LLM docs', () => {

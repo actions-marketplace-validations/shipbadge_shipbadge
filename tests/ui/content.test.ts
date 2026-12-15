@@ -66,6 +66,8 @@ describe('copy hygiene', () => {
     expect(text).not.toMatch(/token sale|airdrop|coming soon|mailto:|x\.com\/|t\.me\//i);
     expect(text).not.toMatch(/\$\d/);
     expect(LANDING_META_DESCRIPTION).toMatch(/Free quick scans/);
+    // Google shows about 155 to 160 characters of a description.
+    expect(LANDING_META_DESCRIPTION.length).toBeLessThanOrEqual(160);
   });
 
   it('names the bot ShipbadgeBot and keeps the opt-out and scope claims', () => {
