@@ -83,6 +83,8 @@ follow per-path rules. To opt out entirely add this to your robots.txt:
 ## Pages
 
 - [Scanner](https://shipbadge.com/scan)
+- [Docs: web, CLI, GitHub Action, MCP server, API](https://shipbadge.com/docs)
+- [About Shipbadge](https://shipbadge.com/about)
 - [How scoring works (methodology)](https://shipbadge.com/methodology)
 - [About ShipbadgeBot](https://shipbadge.com/bot)
 - [Acceptable Use](https://shipbadge.com/acceptable-use)

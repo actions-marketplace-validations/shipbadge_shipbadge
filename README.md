@@ -199,7 +199,10 @@ Errors are JSON, `{"success": false, "error": "...", "code": "..."}`:
 
 **Rate limits (defaults):** 10 scans per day per IP (UTC), 100 per day for a whole IPv4 /24 or IPv6 /48,
 a burst limit of 6 requests per 10 seconds, and a global daily cap of 300 (by default). A cached report of the
-same home page is returned without using a scan.
+same home page is returned without using a scan. The per-IP limit follows the client address (an IPv4
+address or an IPv6 /64, from `CloudFront-Viewer-Address`): one person reaching the site from several
+addresses, such as IPv4 and IPv6, gets one allowance per address, bounded by the network limit. See
+[docs/QUOTA-CHECKS.md](docs/QUOTA-CHECKS.md).
 
 ## Agents: MCP, CLI and GitHub Action
 

@@ -222,6 +222,7 @@ describe('abuse-trail log line', () => {
     expect(typeof l[0].durationMs).toBe('number');
     expect(typeof l[0].cpuMs).toBe('number');
     expect(Object.keys(l[0]).sort()).toEqual([
+      'addr',
       'code',
       'cpuMs',
       'durationMs',
@@ -229,7 +230,11 @@ describe('abuse-trail log line', () => {
       'host',
       'mode',
       'status',
+      'xffHops',
     ]);
+    // Which header gave the client address and how long the proxy chain was: never the address.
+    expect(l[0].addr).toBe('viewer');
+    expect(l[0].xffHops).toBe(0);
     expect(JSON.stringify(l[0])).not.toMatch(/private|token|abc123|pw|203\.0\.113/);
   });
 

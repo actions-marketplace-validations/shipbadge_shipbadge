@@ -4,6 +4,8 @@ import { SITE_URL } from '@/lib/site';
 const PATHS = [
   '/',
   '/scan',
+  '/docs',
+  '/about',
   '/methodology',
   '/bot',
   '/acceptable-use',

@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   clientQuotaKey,
+  forwardedHopCount,
   parseViewerAddress,
   wideIdentity,
   normalizeIp,
   quotaIdentity,
+  resolveClientAddress,
   resolveClientIp,
 } from '../lib/server/clientIp';
 
@@ -146,5 +148,47 @@ describe('wideIdentity', () => {
   it('is the IPv4 /24 or the IPv6 /48', () => {
     expect(wideIdentity('203.0.113.7')).toBe('v4/24:203.0.113');
     expect(wideIdentity('2001:db8:85a3:1:2:3:4:5')).toBe('v6/48:2001:db8:85a3');
+  });
+});
+
+describe('internal addresses are never the client (the limit would follow a proxy hop)', () => {
+  it.each(['10.0.0.5:443', '127.0.0.1:1', '192.168.1.2:80', '100.64.0.9:5', '[fd00::1]:443'])(
+    'a viewer address %s is not trusted: the X-Forwarded-For client slot is used instead',
+    (viewer) => {
+      const xff = '203.0.113.7, 10.0.0.1, 10.0.0.2, 10.0.0.3';
+      expect(resolveClientAddress(h({ 'cloudfront-viewer-address': viewer }))).toBeUndefined();
+      expect(
+        resolveClientAddress(h({ 'cloudfront-viewer-address': viewer, 'x-forwarded-for': xff })),
+      ).toEqual({ ip: '203.0.113.7', source: 'xff' });
+    },
+  );
+
+  it('an internal address in the X-Forwarded-For client slot gives no address', () => {
+    expect(
+      resolveClientIp(
+        h({ 'x-forwarded-for': '203.0.113.7, 10.1.2.3, 10.0.0.1, 10.0.0.2, 10.0.0.3' }),
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveClientIp(h({ 'x-forwarded-for': '::ffff:10.0.0.9, 10.0.0.1, 10.0.0.2, 10.0.0.3' })),
+    ).toBeUndefined();
+  });
+
+  it('says which header the address came from', () => {
+    expect(resolveClientAddress(h({ 'cloudfront-viewer-address': '203.0.113.7:1' }))).toEqual({
+      ip: '203.0.113.7',
+      source: 'viewer',
+    });
+  });
+
+  it('a viewer header carrying two values (a forged one and a real one) is not trusted', () => {
+    expect(
+      resolveClientAddress(h({ 'cloudfront-viewer-address': '198.51.100.1:1, 203.0.113.7:2' })),
+    ).toBeUndefined();
+  });
+
+  it('counts X-Forwarded-For entries for the log line', () => {
+    expect(forwardedHopCount(h({}))).toBe(0);
+    expect(forwardedHopCount(h({ 'x-forwarded-for': 'a, b, c, d' }))).toBe(4);
   });
 });

@@ -14,9 +14,9 @@ import { CheckRow, ExampleTargetsRow, ScanBar } from '@/components/ScanBar';
 /** Value tiles under the scan box. Product facts only; no third-party statistics. */
 function proofTiles() {
   return [
-    { value: 'Passive', label: 'read-only checks, no exploit attempts' },
+    { value: '2 scores', label: 'security and AI-ready, from one scan' },
+    { value: 'A fix', label: 'for every finding, ready to hand to your agent' },
     { value: 'Free', label: 'no signup, scan straight from your browser' },
-    { value: 'Pre-deploy', label: 'made for agents to call, not just people' },
   ];
 }
 
@@ -51,7 +51,7 @@ export const HeroSection: React.FC = () => {
         <Box>
           <Box
             component={NextLink}
-            href={sectionHref('quantum')}
+            href={sectionHref('agents')}
             sx={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -86,9 +86,9 @@ export const HeroSection: React.FC = () => {
                 letterSpacing: '0.04em',
               }}
             >
-              NEW
+              FREE
             </Box>
-            Quantum-safe TLS and certificate checks →
+            Also a CLI, GitHub Action and MCP server →
           </Box>
         </Box>
 
@@ -136,9 +136,13 @@ export const HeroSection: React.FC = () => {
               mb: '34px',
             }}
           >
-            Paste a URL. Shipbadge looks for exposed secrets, open .env files, weak headers and
-            health-page leaks, and tells you how to fix each one. Built so coding agents can run it
-            before every deploy.
+            Paste a URL to get a free security score and AI-ready score, with a fix for every
+            finding. Shipbadge looks for exposed secrets, open .env files, weak headers and
+            health-page leaks. No signup. Coding agents can run it before every deploy with{' '}
+            <Box component="code" sx={{ fontFamily: SH.mono, fontSize: '0.9em', color: SH.text }}>
+              npx shipbadge
+            </Box>
+            , the GitHub Action or the MCP server.
           </Box>
         </Box>
 

@@ -10,8 +10,14 @@ import {
   CONTACT_URL,
   GOVERNING_LAW,
   OPERATOR_NAME,
+  REPO_URL,
   SITE_URL,
+  X_HANDLE,
 } from '@/lib/site';
+import { DEFAULT_SCAN_DAILY_LIMIT } from '@/lib/limits';
+import AboutPage from '@/app/about/page';
+import DocsPage from '@/app/docs/page';
+import { SiteFooter } from '@/components/SiteFooter';
 import { SCANNER_USER_AGENT } from '@/lib/scanner/identity';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
@@ -110,6 +116,8 @@ describe('static files', () => {
       [
         '',
         '/scan',
+        '/docs',
+        '/about',
         '/methodology',
         '/bot',
         '/acceptable-use',
@@ -368,6 +376,69 @@ describe('Legal and bot pages', () => {
       expect(text(createElement(pages[key]))).toContain('Last updated: December 12, 2026');
     },
   );
+});
+
+describe('About and Docs pages', () => {
+  it('/about states the product, every way to run it and the contacts, from the site constants', () => {
+    const t = text(createElement(AboutPage));
+    expect(t).toMatch(/free, passive, read-only security scan for AI-built apps/);
+    expect(t).toMatch(/security score and an AI-ready score, with a fix for every finding/);
+    for (const s of [
+      'npx shipbadge',
+      'shipbadge/shipbadge@v1',
+      `${SITE_URL}/api/mcp`,
+      'com.shipbadge/shipbadge',
+      CONTACT_EMAIL,
+      CONTACT_URL,
+      X_HANDLE,
+      REPO_URL,
+    ])
+      expect(t).toContain(s);
+  });
+
+  it('/docs covers the web, CLI, Action, MCP server and API with the published names', () => {
+    const t = text(createElement(DocsPage));
+    for (const s of [
+      'npx shipbadge https://staging.your-app.example --fail-on high',
+      'uses: shipbadge/shipbadge@v1',
+      `claude mcp add --transport http shipbadge ${SITE_URL}/api/mcp`,
+      'com.shipbadge/shipbadge',
+      `curl -X POST ${SITE_URL}/api/scan`,
+      '/openapi.json',
+      '/llms-full.txt',
+      `${DEFAULT_SCAN_DAILY_LIMIT} scans a day per IP address`,
+    ])
+      expect(t).toContain(s);
+  });
+
+  it('the footer links both pages and shows the contact email next to "Contact and issues"', () => {
+    const t = text(createElement(SiteFooter));
+    const html = renderToStaticMarkup(createElement(SiteFooter));
+    expect(html).toContain('href="/about"');
+    expect(html).toContain('href="/docs"');
+    expect(html).toContain(`href="${CONTACT_MAILTO}"`);
+    expect(t).toContain(`Contact and issues ${CONTACT_EMAIL}`);
+  });
+});
+
+describe('home page order', () => {
+  it('leads with the scan; the quantum section comes after the agent tooling', () => {
+    const page = read('app/page.tsx');
+    const order = [
+      '<HeroSection />',
+      '<StepsSection />',
+      '<AgentsSection />',
+      '<QuantumSection />',
+      '<FaqSection />',
+    ].map((s) => page.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const hero = read('components/landing/Hero.tsx');
+    expect(hero).not.toMatch(/sectionHref\('quantum'\)|Quantum-safe/);
+    expect(hero).toMatch(/free security score and AI-ready score/);
+    expect(hero).toMatch(/fix for every/);
+    expect(hero).toMatch(/CLI, GitHub Action and MCP server/);
+  });
 });
 
 describe('hygiene of shipped sources', () => {

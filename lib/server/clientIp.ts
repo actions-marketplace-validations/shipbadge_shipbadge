@@ -1,5 +1,6 @@
 import 'server-only';
 import net from 'node:net';
+import { isBlockedIp } from '../scanner/ssrf';
 
 /**
  * Client IP resolution for Amplify Gen 3 compute (CloudFront in front).
@@ -8,6 +9,12 @@ import net from 'node:net';
  * the authoritative source. Fallback: the X-Forwarded-For entry that is 4th from the END (each hop
  * appends the address it saw; everything further left is client-controlled). Never the leftmost
  * XFF entry and never `True-Client-IP`.
+ *
+ * The free-scan limit is only as good as this address: a visitor whose requests arrive from
+ * different addresses (IPv4 and IPv6, a rotating egress pool, a proxy or CDN in front of the site)
+ * gets a separate allowance per address. A private, loopback, link-local, CGNAT or other reserved
+ * address is never a real viewer (CloudFront only sees public peers), so it is an internal hop and
+ * is not accepted as the client: keying on it would give every request a hop's address.
  */
 
 /** XFF position from the end that holds the client address when the viewer header is absent. */
@@ -94,19 +101,44 @@ function firstHeader(headers: Headers, name: string): string | undefined {
   return v === null ? undefined : v;
 }
 
+/** A public address: the only kind CloudFront can see as a viewer. */
+function isPublicAddress(ip: string): boolean {
+  return !isBlockedIp(ip);
+}
+
+/** Which header the client address came from (logged, never the address itself). */
+export type ClientAddressSource = 'viewer' | 'xff';
+
 /**
- * Resolve the client address for a request. Returns undefined when nothing trustworthy is there.
- * The result is already normalised (no port); use quotaIdentity() for the quota bucket key.
+ * Resolve the client address for a request and say where it came from. Undefined when nothing
+ * trustworthy is there. The address is already normalised (no port).
  */
-export function resolveClientIp(headers: Headers): string | undefined {
+export function resolveClientAddress(
+  headers: Headers,
+): { ip: string; source: ClientAddressSource } | undefined {
   const viewer = parseViewerAddress(firstHeader(headers, 'cloudfront-viewer-address'));
-  if (viewer) return viewer;
+  if (viewer && isPublicAddress(viewer)) return { ip: viewer, source: 'viewer' };
 
   const xff = firstHeader(headers, 'x-forwarded-for');
   if (!xff) return undefined;
   const hops = xff.split(',');
   if (hops.length < XFF_FROM_END) return undefined;
-  return normalizeIp(hops[hops.length - XFF_FROM_END]);
+  const ip = normalizeIp(hops[hops.length - XFF_FROM_END]);
+  return ip && isPublicAddress(ip) ? { ip, source: 'xff' } : undefined;
+}
+
+/**
+ * Resolve the client address for a request. Returns undefined when nothing trustworthy is there.
+ * The result is already normalised (no port); use quotaIdentity() for the quota bucket key.
+ */
+export function resolveClientIp(headers: Headers): string | undefined {
+  return resolveClientAddress(headers)?.ip;
+}
+
+/** Number of X-Forwarded-For entries (logged as the shape of the proxy chain; never the values). */
+export function forwardedHopCount(headers: Headers): number {
+  const xff = firstHeader(headers, 'x-forwarded-for');
+  return xff ? xff.split(',').length : 0;
 }
 
 /** Quota bucket identity for a request, or undefined when no client address can be resolved. */

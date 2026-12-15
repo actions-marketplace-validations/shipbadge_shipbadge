@@ -18,10 +18,10 @@ Every check is passive: it reads what the site already serves publicly.
 
 - Secrets in JavaScript bundles and pages: API keys and tokens, cloud and payment keys, private key blocks; values are redacted in the report.
 - Public client identifiers (for example a Supabase anon key or Firebase web key) are reported as notes, with a warning when they may expose data.
-- Supabase REST endpoints that answer anonymous probes or may expose rows without row level security.
-- Exposed files: /.env, /.env.local, /.env.production, /.git/HEAD, /backup.zip, /dump.sql, /config.json.
-- Health and debug pages that leak internals: /health, /api/health, /debug.
-- Public source maps that reveal original source code.
+- Supabase anonymous reads (deep scans only): whether the Supabase REST endpoint answers anonymous reads or returns rows without row level security. Quick scans never send this request.
+- Exposed files: /.env and /.git/HEAD (every scan); /.env.local, /.env.production, /backup.zip, /dump.sql and /config.json (deep scans only).
+- Health and debug pages that leak internals: /health (every scan); /api/health and /debug (deep scans only).
+- Public source maps that reveal original source code (deep scans only). Quick scans still read source maps linked from the page, for secrets.
 - Security headers: Content-Security-Policy, Strict-Transport-Security, X-Frame-Options, X-Content-Type-Options, Referrer-Policy.
 - CORS: a wildcard origin, and a wildcard origin combined with credentials.
 - Cookie flags, from the Set-Cookie headers of the page response: session-like cookies without Secure, HttpOnly or SameSite (medium), other cookies without Secure or SameSite (low). CSRF/XSRF token cookies are never asked to be HttpOnly, and cookies being deleted are ignored. Only cookie names are reported, never values.
@@ -184,6 +184,8 @@ No accounts and no payment data. A pseudonymous keyed hash of your IP address is
 ## Pages
 
 - Scanner: https://shipbadge.com/scan
+- Docs (web, CLI, GitHub Action, MCP server, API): https://shipbadge.com/docs
+- About Shipbadge: https://shipbadge.com/about
 - How scoring works (methodology): https://shipbadge.com/methodology
 - About ShipbadgeBot: https://shipbadge.com/bot
 - Acceptable Use: https://shipbadge.com/acceptable-use

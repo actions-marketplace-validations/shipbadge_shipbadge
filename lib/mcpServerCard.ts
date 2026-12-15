@@ -12,7 +12,8 @@ export const SERVER_CARD_URL = `${SITE_URL}/api/mcp/server-card`;
 export function serverCard() {
   return {
     $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
-    name: 'app.shipbadge/scanner',
+    // The MCP registry entry's name; the card must match it.
+    name: 'com.shipbadge/shipbadge',
     title: 'Shipbadge',
     version: MCP_SERVER_VERSION,
     description:

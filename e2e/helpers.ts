@@ -5,6 +5,8 @@ import { buildMockScanReport } from '../lib/ui/mockScanReport';
 export const PAGES = [
   '/',
   '/scan',
+  '/docs',
+  '/about',
   '/methodology',
   '/bot',
   '/acceptable-use',

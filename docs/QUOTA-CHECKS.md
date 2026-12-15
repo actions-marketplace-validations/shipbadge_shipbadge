@@ -31,6 +31,44 @@ ceiling" for a key, that key is answered 429 from memory until the day rolls ove
 version of this document showed cache hits for an exhausted client; that behaviour is gone on
 purpose, so a refused client cannot keep the database awake).
 
+## Dec 12 review: a 4th live scan at a limit of 3
+
+A pre-launch review on the live site got 4 live scans from what it saw as one client while the limit
+was 3. What was checked in the code (Dec 13):
+
+- The counting is right. `tests/scan-limit-sql.test.ts` runs the real scan route, the real Data API
+  wrapper and the real migrations (PGlite): one client address gets exactly the limit (10 now), then
+  429 `RATE_LIMITED`; a cached home page and the pre-warmed examples stay free after it, and MCP
+  spends the same allowance. Forged `X-Forwarded-For`, `True-Client-IP` and port changes do not
+  matter.
+- The limit is keyed on the client address and nothing else (there are no cookies). A visitor whose
+  requests arrive from more than one address gets one allowance per address: IPv4 and IPv6 from one
+  machine, an egress that rotates addresses (cloud sandboxes, corporate NAT pools, VPNs, privacy
+  relays), or a proxy or CDN in front of the custom domain, which makes CloudFront see the proxy's
+  address. Only the per-network limit (100 per /24 or /48) bounds that. The same test file
+  reproduces the IPv4/IPv6 and rotating-egress cases.
+- Fixed: a private or reserved address is no longer accepted as the client, neither from
+  `CloudFront-Viewer-Address` nor from the X-Forwarded-For fallback. Before, a proxy chain one hop
+  longer than the measured one put an internal hop at the 4th-from-end slot, and its address changed
+  per request, so every request got a fresh allowance. Such a request is now refused as "no client
+  address" (503), never put into a per-hop bucket.
+- New in the `scan_request` log line: `addr` (`viewer`, `xff` or `none`: which header gave the client
+  address) and `xffHops` (how many X-Forwarded-For entries the request had). Never the address.
+
+Confirm which case hit the review (read-only):
+
+```bash
+# Which header keyed each scan, and the proxy chain length
+aws amplifygen3 logs get -e production --since 24h --filter scan_request
+# The address CloudFront saw per request (compare the review's requests)
+aws amplifygen3 logs get --log-type access -e production --since 24h \
+  --filter '{ $.path = "/api/scan" }'
+# A limit override left in the environment (SCAN_IP_DAILY_LIMIT, or the older SCAN_DAILY_LIMIT)
+aws amplifygen3 var list --all -e production
+```
+
+Then repeat check 1 from one machine with `curl -4` only, and again with `curl -6` only.
+
 ## What could not be checked live, and why
 
 - **`authenticated` role against the RPCs and tables.** Sign-up is disabled, so there is no user to
