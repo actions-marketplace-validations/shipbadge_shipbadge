@@ -12,15 +12,15 @@ afterEach(() => {
 });
 
 describe('scanner env', () => {
-  it('has safe defaults: 3 scans, 30 requests, 300 global, 18 s deadline, 45 s hard timeout', () => {
+  it('has safe defaults: 10 scans, 60 requests, 300 global, 18 s deadline, 45 s hard timeout', () => {
     expect(validateScannerEnv({ ...KEYED, NODE_ENV: 'test' } as never)).toMatchObject({
-      SCAN_DAILY_LIMIT: 3,
-      SCAN_DAILY_REQUEST_CEILING: 30,
+      SCAN_DAILY_LIMIT: 10,
+      SCAN_DAILY_REQUEST_CEILING: 60,
       SCAN_GLOBAL_DAILY_CAP: 300,
       SCAN_DEADLINE_MS: 18000,
       SCAN_HARD_TIMEOUT_MS: 45000,
       SCAN_MAX_INFLIGHT: 8,
-      SCAN_DAILY_LIMIT_WIDE: 30,
+      SCAN_DAILY_LIMIT_WIDE: 100,
       SCAN_CACHE_TTL_SEC: 600,
     });
   });
@@ -30,7 +30,7 @@ describe('scanner env', () => {
       validateScannerEnv({ ...KEYED, SCAN_GLOBAL_DAILY_CAP: '50', SCAN_DAILY_LIMIT: '' } as never),
     ).toMatchObject({
       SCAN_GLOBAL_DAILY_CAP: 50,
-      SCAN_DAILY_LIMIT: 3,
+      SCAN_DAILY_LIMIT: 10,
     });
   });
 
@@ -46,7 +46,7 @@ describe('scanner env', () => {
       expect(env).toMatchObject({
         SCAN_GLOBAL_DAILY_CAP: 300,
         SCAN_TARGET_DAILY_CAP: 20,
-        SCAN_DAILY_LIMIT: 3,
+        SCAN_DAILY_LIMIT: 10,
       });
     }
     expect(() => validateScannerEnv({ ...KEYED, SCAN_DEADLINE_MS: '-5' } as never)).toThrow(

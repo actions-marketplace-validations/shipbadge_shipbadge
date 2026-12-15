@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callScan, resetQuota, uniqueSite } from './helpers/scanRoute';
 import type { FakeScanDb } from './helpers/fakeScanDb';
 import { setScanDbForTests } from '../lib/server/db';
+import { DEFAULT_SCAN_DAILY_LIMIT } from '../lib/limits';
 import { getScannerEnv } from '../lib/server/env';
 import { MAINTENANCE_BUDGET_MS, prewarmExamples } from '../lib/server/prewarm';
 import { hmacQuotaKey } from '../lib/server/quotaKey';
@@ -100,12 +101,13 @@ describe('prewarmExamples', () => {
     const secret = getScannerEnv().QUOTA_HMAC_KEY;
     const own = hmacQuotaKey(secret, 'maintenance|example-prewarm');
     expect([...db.quota.keys()]).toEqual([own]);
-    // A visitor at the default limit still has all three scans, and the service counted 8 + 3.
+    // A visitor at the default limit still has all its scans, and the service counted 8 + the limit.
+    vi.stubEnv('SCAN_BURST_MAX', '50'); // the burst limiter is not what this test is about
     const viewer = '203.0.113.9:1111';
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < DEFAULT_SCAN_DAILY_LIMIT; i++) {
       expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(200);
     }
-    expect(db.globalScans).toBe(11);
+    expect(db.globalScans).toBe(8 + DEFAULT_SCAN_DAILY_LIMIT);
   });
 
   it('a click on a chip afterwards is a cache hit that spends nothing, even for a viewer at the limit', async () => {
@@ -113,13 +115,14 @@ describe('prewarmExamples', () => {
     const runs = m.runScan.mock.calls.length;
     vi.stubEnv('SCAN_BURST_MAX', '50'); // the burst limiter is not what this test is about
     const viewer = '203.0.113.20:2222';
-    for (let i = 0; i < 3; i++) await callScan({ url: uniqueSite() }, { viewer });
+    for (let i = 0; i < DEFAULT_SCAN_DAILY_LIMIT; i++)
+      await callScan({ url: uniqueSite() }, { viewer });
     for (const t of EXAMPLE_TARGETS) {
       const res = await callScan({ url: t.url }, { viewer });
       expect(res.status, t.url).toBe(200);
       expect(res.body.cached, t.url).toBe(true);
     }
-    expect(m.runScan.mock.calls.length).toBe(runs + 3); // only the 3 unique-site scans above
+    expect(m.runScan.mock.calls.length).toBe(runs + DEFAULT_SCAN_DAILY_LIMIT); // only the unique-site scans above
   });
 
   it('serves the http example as http and never answers the https site of that name from it', async () => {

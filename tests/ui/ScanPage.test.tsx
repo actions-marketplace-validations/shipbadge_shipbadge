@@ -70,7 +70,7 @@ describe('ScanClient (the /scan page)', () => {
 
     expect(screen.queryByText(/Exposure score/)).not.toBeInTheDocument();
     expect(screen.getByText('Free quick scan · read-only')).toBeInTheDocument();
-    expect(screen.getByText('3 free scans a day')).toBeInTheDocument();
+    expect(screen.getByText('10 free scans a day')).toBeInTheDocument();
     const text = document.body.textContent ?? '';
     expect(text).not.toMatch(/\$\d|coming soon|token sale|airdrop|mailto:|twitter\.com\/|t\.me\//i);
   });

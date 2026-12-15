@@ -153,7 +153,7 @@ POST /api/scan {url}
 - **Redaction.** Reports hold redacted previews of secrets, never full values.
 - **Caps.** Size and time limits per fetch and per scan (default whole-scan budget 18 s, hard
   request cap 45 s).
-- **Quota and privacy.** 3 free scans per day per IP by default (`SCAN_IP_DAILY_LIMIT`). The IP is stored only as a keyed HMAC hash,
+- **Quota and privacy.** 10 free scans per day per IP by default (`SCAN_IP_DAILY_LIMIT`). The IP is stored only as a keyed HMAC hash,
   with the scanned hostname, for 14 days. Reports are cached up to 10 minutes (the example sites, 26 hours) and stored up to
   2 days. No third-party trackers.
 - **Identity.** The scanner sends `ShipbadgeBot/1.0 (+https://shipbadge.com/bot)` and only runs
@@ -197,8 +197,8 @@ Errors are JSON, `{"success": false, "error": "...", "code": "..."}`:
 | 504    | `TARGET_TIMEOUT`     | The scanned site took too long                       |
 | 500    | `SCAN_FAILED`        | Unexpected failure                                   |
 
-**Rate limits (defaults):** 3 scans per day per IP (UTC), 30 per day for a whole IPv4 /24 or IPv6 /48,
-a burst limit of 6 requests per 10 seconds, and a global daily cap of 300. A cached report of the
+**Rate limits (defaults):** 10 scans per day per IP (UTC), 100 per day for a whole IPv4 /24 or IPv6 /48,
+a burst limit of 6 requests per 10 seconds, and a global daily cap of 300 (by default). A cached report of the
 same home page is returned without using a scan.
 
 ## Agents: MCP, CLI and GitHub Action
@@ -310,9 +310,9 @@ Names and defaults only; set secrets with `aws amplifygen3 var set NAME --secret
 | `SCANNER_DENYLIST`                                | no        |                  | Comma-separated hostnames or suffixes the scanner refuses                                                                                                                                                                                  |
 | `SCAN_DEADLINE_MS`                                | no        | `18000`          | Whole-scan time budget                                                                                                                                                                                                                     |
 | `SCAN_HARD_TIMEOUT_MS`                            | no        | `45000`          | Hard cap per request (must exceed `SCAN_DEADLINE_MS`)                                                                                                                                                                                      |
-| `SCAN_IP_DAILY_LIMIT`                             | no        | `3`              | Scans per IP per day (`SCAN_DAILY_LIMIT` is the older name and still works when this is empty). The hero, scanner and final call-to-action copy follow it live (`/api/capabilities`); the FAQ, API docs and `llms` files state the default |
-| `SCAN_DAILY_REQUEST_CEILING`                      | no        | `30`             | Requests per IP per day, refused ones included                                                                                                                                                                                             |
-| `SCAN_DAILY_LIMIT_WIDE`                           | no        | `30`             | Scans per day for a whole /24 (IPv4) or /48 (IPv6)                                                                                                                                                                                         |
+| `SCAN_IP_DAILY_LIMIT`                             | no        | `10`             | Scans per IP per day (`SCAN_DAILY_LIMIT` is the older name and still works when this is empty). The hero, scanner and final call-to-action copy follow it live (`/api/capabilities`); the FAQ, API docs and `llms` files state the default |
+| `SCAN_DAILY_REQUEST_CEILING`                      | no        | `60`             | Requests per IP per day, refused ones included                                                                                                                                                                                             |
+| `SCAN_DAILY_LIMIT_WIDE`                           | no        | `100`            | Scans per day for a whole /24 (IPv4) or /48 (IPv6)                                                                                                                                                                                         |
 | `SCAN_GLOBAL_DAILY_CAP`                           | no        | `300`            | Live scans per UTC day for the whole service (1 to 100000)                                                                                                                                                                                 |
 | `SCAN_TARGET_DAILY_CAP`                           | no        | `20`             | Live (non-cached) scans of one target host per UTC day (1 to 100000); the four example sites are exempt                                                                                                                                    |
 | `SCAN_CACHE_TTL_SEC`                              | no        | `600`            | How long a report is served again without spending a scan (the example sites keep 26 hours)                                                                                                                                                |
@@ -366,12 +366,12 @@ user agent or referrer is stored. Read the counts with `GET /api/maintenance/int
 #### Raising the limits for a judging window
 
 The defaults do not change. The owner can raise them on production with environment variables and a
-redeploy, no code change: `aws amplifygen3 var set SCAN_IP_DAILY_LIMIT 10 -e production` (and, if one
+redeploy, no code change: `aws amplifygen3 var set SCAN_IP_DAILY_LIMIT 20 -e production` (and, if one
 office or school shares a network, `SCAN_DAILY_LIMIT_WIDE`, `SCAN_DAILY_REQUEST_CEILING` and
 `SCAN_GLOBAL_DAILY_CAP`), then `var unset` afterwards. The wide limit must stay at or above the
 per-IP limit to have any effect. The hero, scanner and closing call-to-action read the live per-IP limit from `/api/capabilities`
 (cached for 5 minutes at the edge), so their "free scans a day" text follows it. The FAQ, the API
-docs, `openapi.json` and the `llms` files are static and state the default of 3.
+docs, `openapi.json` and the `llms` files are static and state the default of 10.
 
 #### Example sites are pre-scanned
 
@@ -451,7 +451,7 @@ tables and caveats in [`docs/COST.md`](docs/COST.md).
 | CPU per scan (`process.cpuUsage`), p50 / p90 | 52 ms / 93 ms (mean 63 ms, cold first request 290 ms)                           |
 | Scan latency, p50 / p95                      | 513 ms / 4.2 s (slowest sites are badssl TLS failures)                          |
 | Scans per month inside 14,400 vCPU-seconds   | about 277,000 at p50; about 155,000 at p90; about 49,600 at the cold worst case |
-| At the 300 per day global cap                | about 840 vCPU-seconds a month, under 6% of the allowance                       |
+| At the default 300 per day global cap        | about 840 vCPU-seconds a month, under 6% of the allowance                       |
 | Prebuilt vs source build ("Built" step)      | 1.2 s vs 21 s                                                                   |
 | Prebuilt deploy of the scanner               | 18 to 34 s service-side                                                         |
 | Database wake after about 10 idle minutes    | 3.2 s once, then 157 to 281 ms warm                                             |

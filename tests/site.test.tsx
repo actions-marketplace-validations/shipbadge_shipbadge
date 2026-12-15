@@ -58,7 +58,7 @@ describe('static files', () => {
     const llms = read('public/llms.txt');
     expect(llms).toContain(`POST ${SITE_URL}/api/scan`);
     expect(llms).toContain('{"url"');
-    expect(llms).toMatch(/3 scans per day per IP/);
+    expect(llms).toMatch(/10 scans per day per IP/);
     expect(llms).toContain('User-agent: ShipbadgeBot');
     expect(llms).toContain(BOT_USER_AGENT);
     expect(llms).toContain(CONTACT_URL);
@@ -207,7 +207,7 @@ describe('OpenAPI spec and LLM docs', () => {
       'SCANNER_BUSY',
       'PAYLOAD_TOO_LARGE',
       'HTML body (not JSON)',
-      '3 scans per day per IP',
+      '10 scans per day per IP',
       'GET requests only',
       `${SITE_URL}/privacy`,
       `${SITE_URL}/terms`,

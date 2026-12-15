@@ -3,7 +3,7 @@
  * copy, so the "N free scans a day" wording follows SCAN_DAILY_LIMIT instead of a second constant.
  * No server-only imports: the UI uses the default and the formatter.
  */
-export const DEFAULT_SCAN_DAILY_LIMIT = 3;
+export const DEFAULT_SCAN_DAILY_LIMIT = 10;
 
 /** Scans the whole service runs per UTC day, by default (SCAN_GLOBAL_DAILY_CAP). */
 export const DEFAULT_SCAN_GLOBAL_DAILY_CAP = 300;
@@ -67,12 +67,12 @@ export function scanDailyLimitFromEnv(
   return lenientCap(legacy, DEFAULT_SCAN_DAILY_LIMIT, 'SCAN_DAILY_LIMIT');
 }
 
-/** "3 scans a day", "1 scan a day". */
+/** "10 scans a day", "1 scan a day". */
 export function scansADay(limit: number = DEFAULT_SCAN_DAILY_LIMIT): string {
   return `${limit} ${limit === 1 ? 'scan' : 'scans'} a day`;
 }
 
-/** "3 free scans a day", "1 free scan a day". */
+/** "10 free scans a day", "1 free scan a day". */
 export function freeScansLabel(limit: number = DEFAULT_SCAN_DAILY_LIMIT): string {
   return `${limit} free ${limit === 1 ? 'scan' : 'scans'} a day`;
 }

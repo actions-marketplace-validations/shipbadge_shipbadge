@@ -1,6 +1,7 @@
 /** Cheap request guards (body size, URL length), the in-flight cap, and config errors, all in the route. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { callScan, freshIp, resetQuota, uniqueSite } from './helpers/scanRoute';
+import { DEFAULT_SCAN_DAILY_LIMIT as LIMIT } from '../lib/limits';
 
 const m = vi.hoisted(() => ({ runScan: vi.fn(), validate: vi.fn() }));
 vi.mock('../lib/scanner/engine', async (importOriginal) => {
@@ -91,7 +92,7 @@ describe('body size', () => {
     expect(pulled).toBeLessThan(64 * 1024);
   });
 
-  it('413 is cheap: no quota is spent (the same viewer still gets 3 scans)', async () => {
+  it('413 is cheap: no quota is spent (the same viewer still gets its full allowance)', async () => {
     const viewer = '203.0.113.50:1';
     for (let i = 0; i < 5; i++) {
       const r = await post({
@@ -100,7 +101,8 @@ describe('body size', () => {
       });
       expect(r.status).toBe(413);
     }
-    for (let i = 0; i < 3; i++)
+    vi.stubEnv('SCAN_BURST_MAX', '1000');
+    for (let i = 0; i < LIMIT; i++)
       expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(200);
     expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429);
   });
@@ -161,8 +163,9 @@ describe('in-flight cap', () => {
     expect((await a).status).toBe(200);
     expect((await b).status).toBe(200);
 
-    // The refused request spent nothing: this viewer still has all 3 scans.
-    for (let i = 0; i < 3; i++)
+    // The refused request spent nothing: this viewer still has all its scans.
+    vi.stubEnv('SCAN_BURST_MAX', '1000');
+    for (let i = 0; i < LIMIT; i++)
       expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(200);
     expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429);
   });

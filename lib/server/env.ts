@@ -50,9 +50,9 @@ export const scannerEnvSchema = z.object({
    */
   SCAN_IP_DAILY_LIMIT: capFromEnv('SCAN_IP_DAILY_LIMIT', DEFAULT_SCAN_DAILY_LIMIT),
   SCAN_DAILY_LIMIT: capFromEnv('SCAN_DAILY_LIMIT', DEFAULT_SCAN_DAILY_LIMIT),
-  SCAN_DAILY_REQUEST_CEILING: intFromEnv(30),
+  SCAN_DAILY_REQUEST_CEILING: intFromEnv(60),
   /** Scans per day for a whole IPv4 /24 or IPv6 /48 (several clients behind one network). */
-  SCAN_DAILY_LIMIT_WIDE: intFromEnv(30),
+  SCAN_DAILY_LIMIT_WIDE: intFromEnv(100),
   /** Scans the whole service runs per UTC day. */
   SCAN_GLOBAL_DAILY_CAP: capFromEnv('SCAN_GLOBAL_DAILY_CAP', DEFAULT_SCAN_GLOBAL_DAILY_CAP),
   /** Live (non-cached) scans of one target host per UTC day. The example targets are exempt. */

@@ -1,6 +1,7 @@
 /** Review fixes for M3: burst message, cache labels, fragments, viewer address, refusal cache, wide bucket. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callScan, freshIp, resetQuota, uniqueSite } from './helpers/scanRoute';
+import { DEFAULT_SCAN_DAILY_LIMIT as LIMIT } from '../lib/limits';
 import type { FakeScanDb } from './helpers/fakeScanDb';
 import { normalizeScanUrl } from '../lib/scanner/scanUrl';
 import { allowBurst, resetBurst } from '../lib/server/burst';
@@ -61,9 +62,10 @@ describe('T1: the burst limit has its own code and message', () => {
     expect(burst.headers.get('retry-after')).toBe('10');
 
     vi.unstubAllEnvs();
+    vi.stubEnv('SCAN_BURST_MAX', '1000');
     resetBurst();
     const v2 = freshIp();
-    for (let i = 0; i < 3; i++) await callScan({ url: uniqueSite() }, { viewer: v2 });
+    for (let i = 0; i < LIMIT; i++) await callScan({ url: uniqueSite() }, { viewer: v2 });
     const daily = await callScan({ url: uniqueSite() }, { viewer: v2 });
     expect(daily.body).toEqual({
       success: false,
@@ -117,9 +119,10 @@ describe('S1: a fragment cannot poison the cache', () => {
 
 describe('S2: viewer address handling in the route', () => {
   it('an unbracketed IPv6 viewer address with a port is bucketed by its /64', async () => {
+    vi.stubEnv('SCAN_BURST_MAX', '1000');
     const a = '2001:db8:85a3:1:aaaa:bbbb:cccc:dddd:60776';
     const b = '2001:db8:85a3:1:1111:2222:3333:4444:4443';
-    for (let i = 0; i < 3; i++)
+    for (let i = 0; i < LIMIT; i++)
       expect((await callScan({ url: uniqueSite() }, { viewer: i % 2 ? a : b })).status).toBe(200);
     expect((await callScan({ url: uniqueSite() }, { viewer: a })).status).toBe(429);
     expect(
@@ -150,12 +153,13 @@ const uncacheable = () => `${uniqueSite()}/page`;
 
 describe('S3: refusal cache and the wide bucket', () => {
   it('once the database says daily limit, later requests from the key never reach it', async () => {
+    vi.stubEnv('SCAN_BURST_MAX', '1000');
     const viewer = freshIp();
-    for (let i = 0; i < 3; i++) await callScan({ url: uncacheable() }, { viewer });
+    for (let i = 0; i < LIMIT; i++) await callScan({ url: uncacheable() }, { viewer });
     const fourth = await callScan({ url: uncacheable() }, { viewer });
     expect(fourth.status).toBe(429);
-    const calls = db.calls.begin.length; // 4 database calls so far
-    expect(calls).toBe(4);
+    const calls = db.calls.begin.length; // one database call per request so far
+    expect(calls).toBe(LIMIT + 1);
     resetBurst();
     for (let i = 0; i < 5; i++) {
       const r = await callScan({ url: uncacheable() }, { viewer });

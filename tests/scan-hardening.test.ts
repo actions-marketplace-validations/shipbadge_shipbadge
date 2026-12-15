@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { callScan, freshIp, resetQuota, uniqueSite } from './helpers/scanRoute';
+import { DEFAULT_SCAN_DAILY_LIMIT as LIMIT } from '../lib/limits';
 
 const m = vi.hoisted(() => ({ runScan: vi.fn(), validate: vi.fn() }));
 
@@ -26,10 +27,14 @@ const REPORT = { meta: { scanId: 's1' }, summary: { score: 90 }, findings: [], d
 
 beforeEach(() => {
   resetQuota();
+  vi.stubEnv('SCAN_BURST_MAX', '1000'); // the burst limiter is not what these tests are about
   m.validate.mockReset().mockImplementation(async (u: string) => new URL(u));
   m.runScan.mockReset().mockResolvedValue(REPORT);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 /** Whether one more scan from the same viewer still fits after the call (quota refunded or not). */
 async function scansLeftAfter(url: unknown, err?: unknown, validateErr?: unknown): Promise<number> {
@@ -41,7 +46,7 @@ async function scansLeftAfter(url: unknown, err?: unknown, validateErr?: unknown
   m.validate.mockReset().mockImplementation(async (u: string) => new URL(u));
   m.runScan.mockReset().mockResolvedValue(REPORT);
   let ok = 0;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < LIMIT + 2; i++) {
     const r = await callScan({ url: `https://${uniqueSite()}` }, { viewer });
     if (r.status === 200) ok += 1;
   }
@@ -69,14 +74,14 @@ describe('free scan quota accounting', () => {
     m.validate.mockReset().mockImplementation(async (u: string) => new URL(u));
   });
 
-  it('a refunded rejection leaves all 3 slots; a failed scan costs one', async () => {
-    expect(await scansLeftAfter('ftp://nope')).toBe(3);
+  it('a refunded rejection leaves all slots; a failed scan costs one', async () => {
+    expect(await scansLeftAfter('ftp://nope')).toBe(LIMIT);
     expect(
       await scansLeftAfter(
         'https://x.test',
         new ScanFetchError(504, 'TARGET_TIMEOUT', 'timed out'),
       ),
-    ).toBe(2);
+    ).toBe(LIMIT - 1);
   });
 
   it.each([
@@ -103,9 +108,9 @@ describe('free scan quota accounting', () => {
     expect(res.status).toBe(status);
     m.runScan.mockReset().mockResolvedValue(REPORT);
     let ok = 0;
-    for (let i = 0; i < 4; i++)
+    for (let i = 0; i < LIMIT + 1; i++)
       if ((await callScan({ url: `https://${uniqueSite()}` }, { viewer })).status === 200) ok += 1;
-    expect(ok).toBe(status === 200 ? 2 : 2); // 3 slots minus the one this call used
+    expect(ok).toBe(LIMIT - 1); // all slots minus the one this call used
   });
 });
 
@@ -240,8 +245,9 @@ describe('abuse-trail log line', () => {
 
   it('logs quota 429s and malformed bodies, hostname only when parseable', async () => {
     const viewer = '203.0.113.5:1';
-    for (let i = 0; i < 3; i++)
-      await callScan({ url: 'https://Limited.example/secret?x=1' }, { viewer });
+    // distinct hosts: one network may take only a few live scans of any one target a day
+    for (let i = 0; i < LIMIT; i++)
+      await callScan({ url: `https://filler-${i}.example/secret?x=1` }, { viewer });
     log.mockClear();
     await callScan({ url: 'https://Limited.example/secret?x=1' }, { viewer });
     await callScan('{"url": nope', { raw: true });

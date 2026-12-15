@@ -117,7 +117,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMITED (daily limit, 3 scans per IP by default and the live value is in /api/capabilities; try again tomorrow), TARGET_LIMIT (this site already had its daily share of live scans and there is no stored report to show; Retry-After is the seconds until UTC midnight) or RATE_LIMITED_BURST (wait a few seconds). On RATE_LIMITED and TARGET_LIMIT the requester's own quota is not spent by the refused request.",
+            "description": "RATE_LIMITED (daily limit, 10 scans per IP by default and the live value is in /api/capabilities; try again tomorrow), TARGET_LIMIT (this site already had its daily share of live scans and there is no stored report to show; Retry-After is the seconds until UTC midnight) or RATE_LIMITED_BURST (wait a few seconds). On RATE_LIMITED and TARGET_LIMIT the requester's own quota is not spent by the refused request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -125,7 +125,7 @@
                 },
                 "example": {
                   "success": false,
-                  "error": "RATE_LIMITED (daily limit, 3 scans per IP by default and the live value is in /api/capabilities; try again tomorrow) or RATE_LIMITED_BURST (wait a few seconds).",
+                  "error": "RATE_LIMITED (daily limit, 10 scans per IP by default and the live value is in /api/capabilities; try again tomorrow) or RATE_LIMITED_BURST (wait a few seconds).",
                   "code": "RATE_LIMITED"
                 }
               }

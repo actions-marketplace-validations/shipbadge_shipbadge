@@ -1,6 +1,7 @@
 /** The scan route's decisions against the (fake) quota database: 429, 503, cache, refunds, fail closed. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callScan, freshIp, resetQuota, uniqueSite } from './helpers/scanRoute';
+import { DEFAULT_SCAN_DAILY_LIMIT as LIMIT } from '../lib/limits';
 import type { FakeScanDb } from './helpers/fakeScanDb';
 import { unavailable } from './helpers/fakeScanDb';
 import { DnsNotFoundError } from '../lib/scanner/ssrf';
@@ -39,9 +40,10 @@ afterEach(() => {
 });
 
 describe('quota decisions', () => {
-  it('the 4th scan from one viewer is 429 RATE_LIMITED with Retry-After; others are unaffected', async () => {
+  it('the scan after the daily limit from one viewer is 429 RATE_LIMITED with Retry-After; others are unaffected', async () => {
     const opts = { viewer: '203.0.113.7:1111' };
-    for (let i = 0; i < 3; i++)
+    vi.stubEnv('SCAN_BURST_MAX', '1000');
+    for (let i = 0; i < LIMIT; i++)
       expect((await callScan({ url: uniqueSite() }, opts)).status).toBe(200);
     const fourth = await callScan({ url: uniqueSite() }, opts);
     expect(fourth.status).toBe(429);
@@ -51,13 +53,14 @@ describe('quota decisions', () => {
       code: 'RATE_LIMITED',
     });
     expect(Number(fourth.headers.get('retry-after'))).toBeGreaterThan(0);
-    expect(m.runScan).toHaveBeenCalledTimes(3);
+    expect(m.runScan).toHaveBeenCalledTimes(LIMIT);
     expect((await callScan({ url: uniqueSite() }, { viewer: '203.0.113.8:1' })).status).toBe(200);
   });
 
   it('forged X-Forwarded-For / True-Client-IP / port cannot change the bucket', async () => {
+    vi.stubEnv('SCAN_BURST_MAX', '1000');
     const viewer = '203.0.113.7:1111';
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < LIMIT; i++) {
       const headers = {
         'x-forwarded-for': `10.0.0.${i}, 1.1.1.1, 2.2.2.2, 3.3.3.3`,
         'true-client-ip': `9.9.9.${i}`,
@@ -109,6 +112,7 @@ describe('quota decisions', () => {
 
 describe('cache', () => {
   it('a second scan of the same site within the TTL is served from the cache and spends no scan', async () => {
+    vi.stubEnv('SCAN_BURST_MAX', '1000');
     const viewer = '203.0.113.50:1';
     const site = `https://${uniqueSite()}/`;
     const first = await callScan({ url: site }, { viewer });
@@ -124,9 +128,9 @@ describe('cache', () => {
     expect(new Date(again.body.cachedAt).toISOString()).toBe(again.body.cachedAt);
     expect(m.runScan).toHaveBeenCalledTimes(1);
     expect(lines().at(-1)).toMatchObject({ status: 200, code: 'CACHE_HIT' });
-    // 1 scan spent, not 2: two more distinct sites still fit, the next does not
-    expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(200);
-    expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(200);
+    // 1 scan spent, not 2: the rest of the allowance still fits, the next does not
+    for (let i = 0; i < LIMIT - 1; i++)
+      expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(200);
     expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(429);
   });
 
