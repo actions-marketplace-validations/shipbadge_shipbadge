@@ -20,11 +20,12 @@ export default function HomePage() {
       <JsonLd data={webApplicationJsonLd()} />
       <JsonLd data={faqJsonLd()} />
       <HeroSection />
-      <QuantumSection />
       <StepsSection />
       <SampleResultSection />
       <AgentExposureSection />
       <AgentsSection />
+      {/* A secondary feature: after the core scan and the agent tooling. */}
+      <QuantumSection />
       <FaqSection />
       <TeamInterest />
       <FinalCta />

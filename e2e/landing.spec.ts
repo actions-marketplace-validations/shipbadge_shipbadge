@@ -13,7 +13,7 @@ test.describe('landing to result', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: /Catch what your AI-built app leaks/ }),
     ).toBeVisible();
-    await expect(page.getByText('3 free scans a day').first()).toBeVisible();
+    await expect(page.getByText('10 free scans a day').first()).toBeVisible();
 
     await page
       .getByRole('button', { name: 'Scan example expired.badssl.com (Expired cert)' })

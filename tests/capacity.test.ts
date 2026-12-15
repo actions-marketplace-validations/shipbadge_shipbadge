@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callScan, resetQuota, uniqueSite } from './helpers/scanRoute';
 import type { FakeScanDb } from './helpers/fakeScanDb';
-import { scanDailyLimitFromEnv, lenientCap } from '../lib/limits';
+import { DEFAULT_SCAN_DAILY_LIMIT, scanDailyLimitFromEnv, lenientCap } from '../lib/limits';
 import { isExampleTarget, scanCacheKey } from '../lib/exampleTargets';
 import { DnsNotFoundError } from '../lib/scanner/ssrf';
 import { getScannerEnv } from '../lib/server/env';
@@ -267,7 +267,10 @@ describe('capacity settings are read lazily and never break scanning', () => {
     vi.stubEnv('SCAN_GLOBAL_DAILY_CAP', 'nonsense');
     vi.stubEnv('SCAN_IP_DAILY_LIMIT', 'nonsense');
     expect((await callScan({ url: url(uniqueSite()) })).status).toBe(200);
-    expect(db.calls.begin[0]).toMatchObject({ globalCap: 300, dailyLimit: 3 });
+    expect(db.calls.begin[0]).toMatchObject({
+      globalCap: 300,
+      dailyLimit: DEFAULT_SCAN_DAILY_LIMIT,
+    });
   });
 
   it('a bad value is ignored with one warning that names the setting', () => {

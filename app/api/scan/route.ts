@@ -10,6 +10,7 @@ import {
 } from '../../../lib/scanner/ssrf';
 import { getScannerEnv } from '../../../lib/server/env';
 import { quotaKeysForRequest } from '../../../lib/server/quotaKey';
+import { forwardedHopCount } from '../../../lib/server/clientIp';
 import { refusedReason, refusedSeconds, rememberRefusal } from '../../../lib/server/refusal';
 import { allowBurst } from '../../../lib/server/burst';
 import { checkJsonPost, GUARD_MESSAGES } from '../../../lib/server/requestGuard';
@@ -100,13 +101,11 @@ export async function POST(request: Request): Promise<Response> {
   const started = Date.now();
   const cpuStart = process.cpuUsage();
 
-  let host = 'none';
+  const trail: Trail = { host: 'none', addr: 'none' };
   let outcome: { status: number; code: string; response: Response };
 
   try {
-    outcome = await handle(request, { started, cpuStart }, (h) => {
-      host = h;
-    });
+    outcome = await handle(request, { started, cpuStart }, trail);
   } catch (error) {
     // Detail stays in the server log; the caller only sees a generic message. This also covers a
     // configuration error from getScannerEnv().
@@ -120,11 +119,13 @@ export async function POST(request: Request): Promise<Response> {
   const cpu = process.cpuUsage(cpuStart);
   logScanRequest({
     mode: 'free',
-    host,
+    host: trail.host,
     status: outcome.status,
     code: outcome.code,
     durationMs: Date.now() - started,
     cpuMs: Math.round((cpu.user + cpu.system) / 1000),
+    addr: trail.addr,
+    xffHops: forwardedHopCount(request.headers),
   });
   return outcome.response;
 }
@@ -132,6 +133,12 @@ export async function POST(request: Request): Promise<Response> {
 interface Timing {
   started: number;
   cpuStart: NodeJS.CpuUsage;
+}
+
+/** What the log line says about a request: the target hostname and where the client address came from. */
+interface Trail {
+  host: string;
+  addr: 'viewer' | 'xff' | 'none';
 }
 
 type Outcome = { status: number; code: string; response: Response };
@@ -190,11 +197,10 @@ function shareTokenFor(cacheKey: string | null, report: unknown): string | undef
   }
 }
 
-async function handle(
-  request: Request,
-  timing: Timing,
-  setHost: (host: string) => void,
-): Promise<Outcome> {
+async function handle(request: Request, timing: Timing, trail: Trail): Promise<Outcome> {
+  const setHost = (host: string) => {
+    trail.host = host;
+  };
   const env = getScannerEnv();
 
   // 0. Cheap guards before anything is parsed or any quota is spent: same-origin and JSON only.
@@ -234,8 +240,10 @@ async function handle(
   }
 
   // 3. Who is asking. With no usable client address the request is refused: sharing one bucket
-  //    would let a single user exhaust it for everybody.
+  //    would let a single user exhaust it for everybody, and keying on an internal hop's address
+  //    would give every request a fresh allowance.
   const keys = quotaKeysForRequest(env.QUOTA_HMAC_KEY, request.headers);
+  if (keys) trail.addr = keys.source;
   if (!keys) {
     console.warn(JSON.stringify({ event: 'scan_no_client_address' }));
     return scanError(

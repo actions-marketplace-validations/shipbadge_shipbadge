@@ -206,6 +206,27 @@ describe('metadata, JSON-LD and discovery', () => {
     expect(full).toContain('v=spf1 -all');
   });
 
+  it('llms-full.txt marks the deep-only checks the way the methodology does', () => {
+    const lines = read('public/llms-full.txt').split('\n');
+    const lineWith = (needle: string) => lines.find((l) => l.includes(needle)) ?? '';
+    const deepPaths = SENSITIVE_PATH_PROBES.map((p) => p.path).filter(
+      (p) => !QUICK_PATH_PROBES.includes(p),
+    );
+    expect(deepPaths.length).toBeGreaterThan(0);
+    for (const path of deepPaths) {
+      // Each deep-only path is listed after the "(every scan)" part of its line, under "deep scans only".
+      const line = lineWith(` ${path}`);
+      expect(line, path).toMatch(/deep scans only/);
+      expect(line.indexOf(path), path).toBeGreaterThan(line.indexOf('(every scan)'));
+    }
+    for (const path of QUICK_PATH_PROBES) {
+      const line = lineWith(` ${path}`);
+      expect(line.indexOf(path), path).toBeLessThan(line.indexOf('(every scan)'));
+    }
+    expect(lineWith('Public source maps')).toMatch(/deep scans only/);
+    expect(lineWith('Supabase anonymous reads')).toMatch(/deep scans only/);
+  });
+
   it('the footer and the report view link to it', () => {
     expect(read('components/SiteFooter.tsx')).toContain('href="/methodology"');
     expect(read('components/ReportView.tsx')).toContain('href="/methodology"');

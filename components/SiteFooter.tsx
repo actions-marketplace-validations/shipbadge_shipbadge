@@ -1,6 +1,6 @@
 import React from 'react';
 import { Box } from '@mui/material';
-import { X_HANDLE, X_URL } from '@/lib/site';
+import { CONTACT_EMAIL, CONTACT_MAILTO, X_HANDLE, X_URL } from '@/lib/site';
 import { SxLink } from '@/components/SxLink';
 import {
   BRAND,
@@ -91,6 +91,9 @@ export const SiteFooter: React.FC = () => (
           <SxLink href="/scan" sx={linkSx}>
             Scanner
           </SxLink>
+          <SxLink href="/docs" sx={linkSx}>
+            Docs
+          </SxLink>
           <Box component="a" href="/openapi.json" sx={linkSx}>
             API
           </Box>
@@ -102,6 +105,9 @@ export const SiteFooter: React.FC = () => (
           </SxLink>
         </Column>
         <Column title="Community">
+          <SxLink href="/about" sx={linkSx}>
+            About
+          </SxLink>
           {COMMUNITY_LINKS.map((l) => (
             <Box
               component="a"
@@ -114,6 +120,9 @@ export const SiteFooter: React.FC = () => (
               {l.label}
             </Box>
           ))}
+          <Box component="a" href={CONTACT_MAILTO} sx={{ ...linkSx, overflowWrap: 'anywhere' }}>
+            {CONTACT_EMAIL}
+          </Box>
           <Box
             component="a"
             href={X_URL}

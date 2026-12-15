@@ -16,7 +16,7 @@ export const SCAN_FORM_NOTE = 'Free quick scan · read-only';
 
 export const BRAND = {
   name: 'Shipbadge',
-  tagline: 'Free exposure scan for AI-built apps',
+  tagline: 'Free security scan for AI-built apps',
   domain: 'shipbadge.com',
 } as const;
 
@@ -27,10 +27,10 @@ export interface SiteLink {
 
 /** Landing-page sections, in page order. */
 export const SECTION_LINKS: SiteLink[] = [
-  { label: 'Quantum-safe', to: 'quantum' },
   { label: 'How it works', to: 'how' },
   { label: 'Agent exposure', to: 'agent-exposure' },
   { label: 'For agents', to: 'agents' },
+  { label: 'Quantum-safe', to: 'quantum' },
   { label: 'FAQ', to: 'faq' },
 ];
 
@@ -51,6 +51,7 @@ export interface ExampleTarget {
 
 /** Public purpose-built test sites visitors can scan in 1 click to see real findings. */
 export const EXAMPLE_TARGETS: readonly ExampleTarget[] = [
+  { url: 'https://example.com/', label: 'example.com', hint: 'P-256 CA + headers' },
   { url: 'https://expired.badssl.com/', label: 'expired.badssl.com', hint: 'Expired cert' },
   {
     url: 'https://self-signed.badssl.com/',
@@ -58,5 +59,4 @@ export const EXAMPLE_TARGETS: readonly ExampleTarget[] = [
     hint: 'Untrusted cert',
   },
   { url: 'http://http.badssl.com/', label: 'http.badssl.com', hint: 'No HTTPS' },
-  { url: 'https://example.com/', label: 'example.com', hint: 'P-256 CA + headers' },
 ];

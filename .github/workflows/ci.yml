@@ -72,7 +72,8 @@ jobs:
           PUSH_AFTER: ${{ github.sha }}
         run: |
           # Allowlist, not denylist: every author and committer must be the project identity or
-          # GitHub itself, and every email the project address (or GitHub's noreply).
+          # GitHub itself, and every email the project address (or GitHub's noreply). The one
+          # exception, the author of a merge commit GitHub creates, is described in the loop.
           if [ "$EVENT" = "pull_request" ]; then
             range="origin/main..$PR_HEAD"
           elif [ -n "$PUSH_BEFORE" ] && ! echo "$PUSH_BEFORE" | grep -Eq '^0+$'; then
@@ -85,14 +86,32 @@ jobs:
           mail_ok() {
             echo "$1" | grep -Eq '^dev@shipbadge\.com$|^dev@deploylens\.app$|^noreply@github\.com$'
           }
-          while IFS='|' read -r sha an ae cn ce; do
-            for name in "$an" "$cn"; do
+          # Hash and parents come first: git generates them and they never contain "|". Names and
+          # emails can, and any "|" in one pushes leftover text into the last field, the committer
+          # email, which then fails its exact checks. Keep a free-text field last.
+          while IFS='|' read -r sha parents an ae cn ce; do
+            names=("$an" "$cn")
+            mails=("$ae" "$ce")
+            # Narrow exception: when a PR is merged on GitHub (gh pr merge --merge or the merge
+            # button), GitHub creates the merge commit as committer GitHub <noreply@github.com> but
+            # records the account that clicked merge as its author. Only the maintainer account,
+            # by exact name and exact noreply address, qualifies, and only on a real merge commit
+            # (two or more parents). For such a commit only the author check is skipped; the
+            # committer and trailer checks below still run.
+            if echo "$parents" | grep -Eq '^[0-9a-f]+( [0-9a-f]+)+$' &&
+              [ "$cn" = "GitHub" ] && [ "$ce" = "noreply@github.com" ] &&
+              [ "$an" = "MaybeJustShipIt" ] && [ "$ae" = "56239098+MaybeJustShipIt@users.noreply.github.com" ]; then
+              echo "commit $sha is a GitHub merge commit by the maintainer account; author check skipped"
+              names=("$cn")
+              mails=("$ce")
+            fi
+            for name in "${names[@]}"; do
               case "$name" in
                 Shipbadge|Deploylens|GitHub) ;;
                 *) echo "::error::commit $sha has a name that is not allowlisted"; status=1 ;;
               esac
             done
-            for mail in "$ae" "$ce"; do
+            for mail in "${mails[@]}"; do
               mail_ok "$mail" || { echo "::error::commit $sha has an email that is not the project address or a GitHub noreply address"; status=1; }
             done
             # Trailers (Co-authored-by, Signed-off-by) are identities too. Allowed: the project
@@ -105,5 +124,5 @@ jobs:
               if [ "$tmail" = "noreply@anthropic.com" ] && echo "$tname" | grep -Eq '^Claude [A-Za-z0-9. ]+$'; then continue; fi
               echo "::error::commit $sha has a trailer identity that is not allowlisted"; status=1
             done < <(git show -s --format=%B "$sha" | grep -iE '^(co-authored-by|signed-off-by):' || true)
-          done < <(git log --format='%h|%an|%ae|%cn|%ce' "$range")
+          done < <(git log --format='%h|%P|%an|%ae|%cn|%ce' "$range")
           exit $status

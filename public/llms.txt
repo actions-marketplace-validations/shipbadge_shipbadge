@@ -13,7 +13,7 @@ OpenAPI 3.1 spec: https://shipbadge.com/openapi.json
 
 - Endpoint: `POST https://shipbadge.com/api/scan`
 - Body: JSON `{"url": "https://your-app.example"}`
-- Limit: 3 scans per day per IP address by default; the live value is in `/api/capabilities`. A recent result for the same site's home page (for the
+- Limit: 10 scans per day per IP address by default; the live value is in `/api/capabilities`. A recent result for the same site's home page (for the
   example sites on the scanner, up to 26 hours old) may be
   returned again without using a scan (`"cached": true`).
 - Response: JSON with `success` and a `report` containing a 0-100 score, severity counts, a list
@@ -83,6 +83,8 @@ follow per-path rules. To opt out entirely add this to your robots.txt:
 ## Pages
 
 - [Scanner](https://shipbadge.com/scan)
+- [Docs: web, CLI, GitHub Action, MCP server, API](https://shipbadge.com/docs)
+- [About Shipbadge](https://shipbadge.com/about)
 - [How scoring works (methodology)](https://shipbadge.com/methodology)
 - [About ShipbadgeBot](https://shipbadge.com/bot)
 - [Acceptable Use](https://shipbadge.com/acceptable-use)

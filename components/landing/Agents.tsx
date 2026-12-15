@@ -85,10 +85,10 @@ function toolingLines(apiBase: string): Line[] {
       ['p', ' } } }'],
     ],
     [],
-    [['c', '# CLI, from a clone (not on npm yet): exit 1 on a high finding']],
+    [['c', '# CLI (npm package shipbadge): exit 1 on a high finding']],
     [
-      ['k', 'node'],
-      ['p', ' bin/shipbadge.mjs https://staging.your-app.com --fail-on high'],
+      ['k', 'npx'],
+      ['p', ' shipbadge https://staging.your-app.com --fail-on high'],
     ],
   ];
 }

@@ -121,6 +121,8 @@ describe('Server Card and catalog', () => {
     const etag = res.headers.get('etag')!;
     const card = await res.json();
     expect(card.name).toMatch(/^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/);
+    // The name the server is listed under in the MCP registry.
+    expect(card.name).toBe('com.shipbadge/shipbadge');
     expect(card).toMatchObject({
       $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
       remotes: [{ type: 'streamable-http', url: 'https://shipbadge.com/api/mcp' }],
