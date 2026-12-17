@@ -4,16 +4,21 @@ import { FREE_SCANS_LABEL } from '@/lib/ui/siteConfig';
 
 /** Looked up once per page load; every component then shares the answer. */
 let liveLabel: string | null = null;
+/** Reset on failure (see fetchLiveLabel) so a later mount retries. */
 let pending: Promise<string | null> | null = null;
 
 function fetchLiveLabel(): Promise<string | null> {
   pending ??= (async () => {
     try {
       const res = await fetch('/api/capabilities', { headers: { accept: 'application/json' } });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        pending = null;
+        return null;
+      }
       const n: unknown = (await res.json())?.pricing?.freeQuick?.dailyScansPerIp;
       return typeof n === 'number' && Number.isInteger(n) && n >= 1 ? freeScansLabel(n) : null;
     } catch {
+      pending = null;
       return null;
     }
   })();
