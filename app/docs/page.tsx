@@ -2,7 +2,7 @@ import { JsonLd } from '@/components/JsonLd';
 import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
 import { scansADay } from '@/lib/limits';
-import { REPO_URL, SITE_URL } from '@/lib/site';
+import { NPM_URL, REPO_URL, SITE_URL } from '@/lib/site';
 import { A, Code, H2, L, LegalPage, P, Pre, UL } from '@/components/legal/LegalKit';
 
 const PAGE = {
@@ -47,7 +47,7 @@ export default function DocsPage() {
 
       <H2>CLI</H2>
       <P>
-        The npm package <Code>shipbadge</Code>. No dependencies; Node 18 or newer.
+        The <A href={NPM_URL}>npm package shipbadge</A>. No dependencies; Node 18 or newer.
       </P>
       <Pre>{'npx shipbadge https://staging.your-app.example --fail-on high'}</Pre>
       <P gapTop>
@@ -55,7 +55,9 @@ export default function DocsPage() {
         <Code>high</Code>), <Code>--api &lt;url&gt;</Code>, <Code>--allow-stale</Code>. Exit codes:{' '}
         <Code>0</Code> ok, <Code>1</Code> a finding at or above <Code>--fail-on</Code>,{' '}
         <Code>2</Code> usage or network error, <Code>3</Code> rate limited, the site&apos;s daily
-        scan limit, or only a stale stored result available.
+        scan limit, or only a stale stored result available, <Code>4</Code> unexpected internal
+        error. A private, local or non-website address (such as <Code>localhost</Code>) is refused
+        by the firewall with HTTP 403 and the CLI exits <Code>2</Code> with a message saying so.
       </P>
 
       <H2>GitHub Action</H2>
@@ -63,8 +65,9 @@ export default function DocsPage() {
       <P gapTop>
         Inputs: <Code>url</Code> (required), <Code>fail-on</Code> (default <Code>high</Code>),{' '}
         <Code>allow-stale</Code> (default <Code>false</Code>), <Code>api</Code>. Output:{' '}
-        <Code>score</Code>. GitHub-hosted runners share IP addresses, so on a rate limit the action
-        warns instead of failing the job.
+        <Code>score</Code> (security score, 0-100) and <Code>ai-score</Code> (AI-ready score, 0-100,
+        when the report has one). GitHub-hosted runners share IP addresses, so on a rate limit the
+        action warns instead of failing the job.
       </P>
 
       <H2>MCP server</H2>
@@ -81,6 +84,11 @@ export default function DocsPage() {
       <P gapTop>
         Discovery: <A href="/.well-known/mcp.json">/.well-known/mcp.json</A> and the server card at{' '}
         <A href="/api/mcp/server-card">/api/mcp/server-card</A>.
+      </P>
+      <P gapTop>
+        Private and local addresses (such as <Code>localhost</Code> or <Code>10.0.0.1</Code>) are
+        refused by the firewall with HTTP 403 before they reach the MCP server, so that answer is
+        not JSON-RPC.
       </P>
 
       <H2>HTTP API</H2>
