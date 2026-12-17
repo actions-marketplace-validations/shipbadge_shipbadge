@@ -98,6 +98,7 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
       <Box
         component="button"
         type="button"
+        aria-label={label} // the visible label is transparent while "Copied" shows
         data-copied={state === 'copied' ? '' : undefined}
         data-failed={state === 'failed' ? '' : undefined}
         onClick={() => void handleCopy()}

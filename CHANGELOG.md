@@ -2,6 +2,11 @@
 
 The `v1.0.x` tags cover the GitHub Action. The npm CLI is versioned separately.
 
+## [v1.0.2](https://github.com/shipbadge/shipbadge/releases/tag/v1.0.2) — 2026-12-17
+
+- Bundles CLI 0.1.1: an address the firewall blocks now gets a clear message instead of
+  "the API answered HTTP 403". Exit codes are unchanged.
+
 ## [v1.0.1](https://github.com/shipbadge/shipbadge/releases/tag/v1.0.1) — 2026-12-15
 
 - Docs only, the Action is unchanged: the free limit is 10 scans per day per IP, and the CLI is on npm.
