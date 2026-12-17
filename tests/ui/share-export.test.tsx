@@ -64,6 +64,22 @@ describe('Create share link', () => {
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(input.value));
   });
 
+  it('offers Share on X only once the link exists, as a plain new-tab link', async () => {
+    mockFetch(() => created());
+    render(<ReportActions report={report()} shareToken={TOKEN} />);
+    expect(screen.queryByTestId('share-on-x')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /create share link/i }));
+    const link = await screen.findByTestId('share-on-x');
+    expect(link.tagName).toBe('A');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    const href = new URL(link.getAttribute('href')!);
+    expect(`${href.origin}${href.pathname}`).toBe('https://x.com/intent/post');
+    expect(href.searchParams.get('url')).toBe(`${window.location.origin}/r/${ID}`);
+    expect(href.searchParams.get('text')).not.toMatch(/undefined|null|NaN|n\/a/i);
+    expect(href.searchParams.get('text')).not.toContain('example.com');
+  });
+
   it('shows the server message on failure and lets the user retry', async () => {
     let first = true;
     mockFetch(() => {
