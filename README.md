@@ -223,6 +223,9 @@ a burst limiter and an 8 KB body cap. Revisions 2026-07-28 (`server/discover`) a
 route as is; the 1.x `@modelcontextprotocol/sdk` client and the 2.x `@modelcontextprotocol/client` (auto and pinned to 2026-07-28) are used in `tests/mcp.interop.test.ts`
 to prove it speaks the protocol.
 
+Private and local addresses (such as `localhost` or `10.0.0.1`) are refused by the firewall with
+HTTP 403 before they reach the MCP server, so that answer is not JSON-RPC.
+
 Tools: `scan_site` `{url}` (text summary plus the full report as `structuredContent`; a rate limit or
 blocked target is a tool error) and `explain_check` `{check}` (a methodology entry, no request to any
 site).

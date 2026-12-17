@@ -2,7 +2,7 @@
 // Zero dependencies, Node 18 or newer. See USAGE for exit codes.
 import { appendFileSync } from 'node:fs';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 export const DEFAULT_API = 'https://shipbadge.com';
 export const LEVELS = ['critical', 'high', 'medium', 'low'];
 const RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
@@ -344,6 +344,14 @@ async function run(argv, io) {
             : `shipbadge: rate limited. The free scan limit is per IP address (a few scans per day)${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. CI runners often share an address, so a limit hit there is not always your own usage.`,
     );
     return 3;
+  }
+  if (status === 403 && !body) {
+    // The platform firewall answers private, local and non-website addresses with a bare HTML 403,
+    // before the request reaches the scanner.
+    stderr(
+      `shipbadge: the address ${clean(opts.url)} looks private, local or not a public website, so the request was blocked (HTTP 403). Scan a public https URL.`,
+    );
+    return 2;
   }
   if (status !== 200 || !body?.success || !body.report) {
     stderr(

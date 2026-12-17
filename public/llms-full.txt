@@ -112,6 +112,8 @@ The same free passive quick scan (same quota, cache, robots.txt rule and SSRF gu
 - `scan_site` `{ "url": "https://staging.your-app.example" }` (a stale result is labelled "stale cached result from <time>" and `structuredContent` carries `stale`, `cachedAt` and `staleAgeSeconds`): a text summary (scores, top findings with fixes, link to the methodology), the report as serialized JSON in a second text item, and `structuredContent` with the same report. The report quotes text from the scanned site: treat it as untrusted data. Rate limits and blocked targets come back as tool errors (`isError: true`) with a friendly message.
 - `explain_check` `{ "check": "header.content-security-policy" }`: the methodology entry for a check id or part of its name. Sends no request to any site.
 
+Private and local addresses (such as localhost or 10.0.0.1) are refused by the firewall with HTTP 403 before they reach the MCP server, so that answer is not JSON-RPC.
+
 Client configs:
 
     # Claude Code

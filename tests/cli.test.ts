@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   main,
+  VERSION,
   parseArgs,
   formatMarkdown,
   failingFindings,
@@ -109,6 +110,8 @@ describe('arguments', () => {
   it('--help and --version exit 0', async () => {
     expect((await run(['--help'], ok())).code).toBe(0);
     expect((await run(['-v'], ok())).out).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(VERSION).toBe('0.1.1');
+    expect(JSON.parse(readFileSync('packages/cli/package.json', 'utf8')).version).toBe(VERSION);
   });
 });
 
@@ -224,6 +227,19 @@ describe('scan', () => {
     expect(bad.code).toBe(2);
     expect(bad.err).toContain('Bad URL.');
     expect((await run(['x.test'], { status: 502 })).code).toBe(2);
+  });
+
+  it('exit 2 with a friendly message when the firewall answers 403 without JSON', async () => {
+    const r = await run(['http://169.254.169.254'], { status: 403 });
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('looks private, local or not a public website');
+    expect(r.err).toContain('Scan a public https URL');
+    expect(r.err).not.toContain('API answered');
+  });
+  it('keeps the API error text for a 403 that does carry a JSON body', async () => {
+    const r = await run(['x.test'], { status: 403, body: { success: false, error: 'Nope.' } });
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('Nope.');
   });
 });
 
