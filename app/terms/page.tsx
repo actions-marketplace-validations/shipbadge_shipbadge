@@ -6,7 +6,7 @@ import {
   CONTACT_MAILTO,
   CONTACT_URL,
   GOVERNING_LAW,
-  LAST_UPDATED_DEC_12,
+  LAST_UPDATED_DEC_13,
   OPERATOR_NAME,
 } from '@/lib/site';
 import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
@@ -26,7 +26,7 @@ export default function TermsPage() {
       eyebrow="Shipbadge legal"
       title="Terms of Service"
       headingId="dl-terms-heading"
-      updated={LAST_UPDATED_DEC_12}
+      updated={LAST_UPDATED_DEC_13}
     >
       <JsonLd
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
@@ -85,8 +85,8 @@ export default function TermsPage() {
 
       <H2>Contact</H2>
       <P>
-        For questions, abuse reports or opt-out requests, open an issue at{' '}
-        <A href={CONTACT_URL}>{CONTACT_URL}</A>. For anything private, email{' '}
+        For public questions, open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A>. For abuse
+        reports, opt-out requests or anything private, email{' '}
         <A href={CONTACT_MAILTO}>{CONTACT_EMAIL}</A>.
       </P>
     </LegalPage>

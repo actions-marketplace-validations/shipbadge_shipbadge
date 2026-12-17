@@ -7,11 +7,15 @@ body:
       value: |
         Thanks for the report. Do not report security vulnerabilities here: follow
         [SECURITY.md](https://github.com/shipbadge/shipbadge/blob/main/SECURITY.md) to report them privately.
+
+        This issue is public. Use a minimal, fictional example. Sanitize logs, screenshots and
+        error messages: remove secrets, tokens, cookies, private hostnames and personal data.
+        Do not attach raw scan reports or share links.
   - type: textarea
     id: what-happened
     attributes:
       label: What happened
-      description: What went wrong? Include error messages or codes if you saw any.
+      description: What went wrong? Include an error code or a sanitized message if available.
     validations:
       required: true
   - type: textarea
@@ -46,8 +50,8 @@ body:
   - type: input
     id: scanned-url
     attributes:
-      label: Scanned URL (optional)
-      description: Only if the site is public and you are fine with sharing it here.
+      label: Example URL (optional)
+      description: Prefer a fictional domain. Omit credentials, sensitive paths, query strings and fragments.
       placeholder: https://example.com
     validations:
       required: false

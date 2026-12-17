@@ -35,9 +35,14 @@ Example:
 - Remote MCP server (Streamable HTTP, no auth, rate limited per IP): `https://shipbadge.com/api/mcp`
   with tools `scan_site` and `explain_check`. Manifest: https://shipbadge.com/.well-known/mcp.json.
   Claude Code: `claude mcp add --transport http shipbadge https://shipbadge.com/api/mcp`
-- CLI: `npx shipbadge <url> [--json] [--fail-on high]` (npm package `shipbadge`).
-  Exit codes: 0 ok, 1 findings at or above `--fail-on`, 2 usage or network error, 3 rate limited.
-- GitHub Action: `uses: shipbadge/shipbadge@v1` with `url:`.
+- CLI: `npx shipbadge <url> [--json] [--fail-on high] [--allow-stale]` (npm package `shipbadge`).
+  Exit codes: `0` success, `1` finding at or above `--fail-on`, `2` usage, network or other API error,
+  `3` rate or site limit (429), scanner busy (503) or stale result without `--allow-stale`,
+  `4` unexpected internal error.
+- GitHub Action: `uses: shipbadge/shipbadge@v1` with `url:`. Set `allow-stale: true` to evaluate stale results.
+  Outputs: `score` (security) and `ai-score` (AI readiness, when available), both 0-100.
+  On CLI exit 3 the Action warns and skips without failing the job or setting score outputs.
+  Other exit codes pass through.
 - Details: https://shipbadge.com/llms-full.txt (section "MCP server, CLI and GitHub Action")
 
 ## What it checks
@@ -73,7 +78,8 @@ Only scan sites you own or are authorized to test.
 
 ## Opt-out and the bot
 
-The scanner identifies itself as `ShipbadgeBot/1.0 (+https://shipbadge.com/bot)`. It reads
+The scanner identifies itself as `ShipbadgeBot/1.0 (+https://shipbadge.com/bot)`. It runs on
+request except for a scheduled daily refresh of the scanner's example sites. It reads
 robots.txt first and stops if the page is disallowed. The checks for commonly exposed files do not
 follow per-path rules. To opt out entirely add this to your robots.txt:
 
@@ -94,4 +100,6 @@ follow per-path rules. To opt out entirely add this to your robots.txt:
 
 ## Contact
 
-Questions, abuse reports and opt-outs: https://github.com/shipbadge/shipbadge/issues
+Public questions and bugs: https://github.com/shipbadge/shipbadge/issues
+Abuse reports, opt-out requests and shared report takedowns: shipbadge.dev@gmail.com
+Report vulnerabilities privately: https://github.com/shipbadge/shipbadge/security/advisories/new

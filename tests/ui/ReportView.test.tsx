@@ -60,9 +60,9 @@ describe('ReportView', () => {
     expect(screen.getByText('Sample report')).toBeInTheDocument();
     expect(screen.queryByText('Live result')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Grade F · At risk' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Score 42 out of 100' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Score 33 out of 100' })).toBeInTheDocument();
     expect(
-      screen.getByText('Exposure score 42/100 · quick scan · 4 pages · 4.2s'),
+      screen.getByText('Exposure score 33/100 · quick scan · 4 pages · 4.2s'),
     ).toBeInTheDocument();
     expect(screen.getByText('1 Critical')).toBeInTheDocument();
     expect(screen.getByText('2 Info')).toBeInTheDocument();

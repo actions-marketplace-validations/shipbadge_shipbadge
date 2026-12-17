@@ -3,6 +3,8 @@ import { join, resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { buildMockScanReport } from '@/lib/ui/mockScanReport';
 import {
   BOT_USER_AGENT,
   CONTACT_EMAIL,
@@ -65,6 +67,19 @@ describe('site constants', () => {
 });
 
 describe('static files', () => {
+  it('routes vulnerability reports privately from every public issue form', () => {
+    const dir = '.github/ISSUE_TEMPLATE';
+    const config = read(`${dir}/config.yml`);
+    expect(config).toContain('blank_issues_enabled: false');
+    expect(config).toContain(`${REPO_URL}/security/advisories/new`);
+    expect(config).toContain(CONTACT_EMAIL);
+    for (const form of ['bug_report', 'feature_request', 'question']) {
+      const template = read(`${dir}/${form}.yml`);
+      expect(template).toContain('privately');
+      expect(template).toContain(`${REPO_URL}/blob/main/SECURITY.md`);
+    }
+  });
+
   it('llms.txt documents the free endpoint, the limit and the opt-out', () => {
     const llms = read('public/llms.txt');
     expect(llms).toContain(`POST ${SITE_URL}/api/scan`);
@@ -204,6 +219,61 @@ describe('OpenAPI spec and LLM docs', () => {
     }
   });
 
+  it('validates complete and partial report fixtures and rejects missing UI fields', () => {
+    // Zod resolves local JSON Schema refs under $defs rather than OpenAPI components.
+    const schema = z.fromJSONSchema({
+      $defs: JSON.parse(
+        JSON.stringify(spec.components.schemas).replaceAll('#/components/schemas/', '#/$defs/'),
+      ),
+      $ref: '#/$defs/ScanResponse',
+    });
+    const report = buildMockScanReport('https://example.com/');
+    const valid = (value: unknown) => schema.safeParse({ success: true, report: value }).success;
+    expect(valid(report)).toBe(true);
+    const partial = buildMockScanReport('http://example.com/');
+    delete partial.aiReadiness;
+    partial.meta.partial = { reason: 'timeout', message: 'Time limit reached.' };
+    expect(valid(partial)).toBe(true);
+    expect(valid({ ...report, disclaimers: undefined })).toBe(false);
+    expect(valid({ ...report, meta: { ...report.meta, partial: { reason: 'timeout' } } })).toBe(
+      false,
+    );
+    expect(valid({ ...report, tls: { ...report.tls, version: null } })).toBe(true);
+    expect(valid({ ...report, tls: { ...report.tls, pqHybrid: undefined } })).toBe(false);
+    for (const key of [
+      'scanId',
+      'targetUrl',
+      'mode',
+      'startedAt',
+      'completedAt',
+      'pagesFetched',
+      'durationMs',
+    ]) {
+      expect(valid({ ...report, meta: { ...report.meta, [key]: undefined } }), key).toBe(false);
+    }
+    for (const key of Object.keys(report.summary)) {
+      expect(valid({ ...report, summary: { ...report.summary, [key]: undefined } }), key).toBe(
+        false,
+      );
+    }
+    for (const key of ['description', 'evidence']) {
+      expect(
+        valid({ ...report, findings: [{ ...report.findings[0], [key]: undefined }] }),
+        key,
+      ).toBe(false);
+    }
+  });
+
+  it('documents MCP protocol errors separately from tool failures', () => {
+    const responses = spec.paths['/api/mcp'].post.responses;
+    expect(responses[200].description).toContain('result.isError');
+    for (const code of [-32700, -32600, -32602, -32020, -32022]) {
+      expect(responses[400].description).toContain(String(code));
+    }
+    expect(responses[405].description).toContain('Allow: POST');
+    expect(responses[503].description).toContain('Retry-After: 5');
+  });
+
   it('every $ref resolves', () => {
     const refs = [...JSON.stringify(spec).matchAll(/"\$ref":"#\/components\/schemas\/(\w+)"/g)].map(
       (m) => m[1],
@@ -322,7 +392,7 @@ describe('Privacy page', () => {
     expect(privacy).toMatch(/aggregate, anonymous statistics/);
     expect(privacy).toMatch(/no accounts/i);
     expect(privacy).toMatch(/no payment data/);
-    expect(privacy).toContain('Last updated: December 12, 2026');
+    expect(privacy).toContain('Last updated: December 13, 2026');
     expect(privacy).toContain(CONTACT_EMAIL);
   });
 
@@ -397,14 +467,27 @@ describe('Legal and bot pages', () => {
     expect(t).toMatch(/do not follow per-path robots rules/);
   });
 
+  it('discloses scheduled example refreshes and the private abuse contact', () => {
+    for (const copy of [
+      text(createElement(BotPage)),
+      text(createElement(AcceptableUsePage)),
+      read('README.md'),
+      read('public/llms.txt'),
+      read('public/llms-full.txt'),
+    ]) {
+      expect(copy).toMatch(/scheduled daily refresh of the (scanner's )?example sites/);
+      expect(copy).toContain(CONTACT_EMAIL);
+    }
+  });
+
   it('disclaimer keeps its December 9, 2026 date (its text did not change)', () => {
     expect(text(createElement(pages.disclaimer))).toContain('Last updated: December 9, 2026');
   });
 
   it.each(['terms', 'aup', 'privacy'] as const)(
-    '%s shows December 12, 2026 (operator and contact added)',
+    '%s shows December 13, 2026 (contact guidance updated)',
     (key) => {
-      expect(text(createElement(pages[key]))).toContain('Last updated: December 12, 2026');
+      expect(text(createElement(pages[key]))).toContain('Last updated: December 13, 2026');
     },
   );
 });
@@ -479,7 +562,7 @@ describe('hygiene of shipped sources', () => {
   it('has no social handle, email (but the brand mailbox), price, payment wording or local path', () => {
     const bad =
       /x\.com\/|twitter\.com\/|t\.me\/|mailto:|\/Users\/|@(gmail|yahoo|outlook|hotmail|icloud|proton)\.|token sale|airdrop|googletagmanager|gtag\(|google-analytics/i;
-    // The brand mailbox lives in lib/site.ts; only security.txt spells it out (it cannot import).
+    // Static contact files cannot import the brand mailbox from lib/site.ts.
     const hits = files.filter((f) =>
       bad.test(
         readFileSync(f, 'utf8').replaceAll(CONTACT_MAILTO, '').replaceAll(CONTACT_EMAIL, ''),

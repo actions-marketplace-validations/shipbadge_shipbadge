@@ -108,7 +108,7 @@ const BusyHelp: React.FC<{ error: ScanUiError; onExample: (url: string) => void 
       </>
     )}
     <Box component="p" sx={{ m: 0, mt: '8px', color: SH.muted, fontSize: '13px' }}>
-      Results stay cached for 10 minutes, so a repeat scan of the same site does not use another
+      Home-page results are normally cached for 10 minutes. A cached result does not use another
       scan.
     </Box>
   </Box>
@@ -281,8 +281,8 @@ export const ScanClient: React.FC = () => {
       setMock(false);
       setBadge(result.badge ?? null);
       setShareToken(result.shareToken ?? null);
-      setCachedAgo(result.cached ? formatCachedAgo(result.cachedAt, Date.now()) : null);
-      // '' = stale but its time is unusable (the note then drops the time instead of guessing one)
+      // Keep the result label even if its timestamp is unusable (''), not a live scan (null).
+      setCachedAgo(result.cached ? (formatCachedAgo(result.cachedAt, Date.now()) ?? '') : null);
       setStaleAt(result.stale ? (formatCompletedAt(result.cachedAt) ?? '') : null);
       revealResult.current = true;
       setPhase('done');

@@ -1,6 +1,5 @@
 // Shipbadge CLI: scan a public site through the free API and print the result.
-// Zero dependencies, Node 18 or newer. Exit codes: 0 ok, 1 finding at or above --fail-on,
-// 2 usage or network or API error, 3 rate limited or scanner busy, 4 unexpected internal error.
+// Zero dependencies, Node 18 or newer. See USAGE for exit codes.
 import { appendFileSync } from 'node:fs';
 
 export const VERSION = '0.1.0';
@@ -26,9 +25,8 @@ Options:
 
 Use -- before a URL that starts with a dash.
 
-Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage or network error,
-3 rate limited, target limit, only a stale result available, or scanner busy (the free scan
-limit is per IP address),
+Exit codes: 0 success, 1 finding at or above --fail-on, 2 usage, network or other API error,
+3 rate or site limit (429), scanner busy (503) or stale result without --allow-stale,
 4 unexpected internal error.`;
 
 export const MIN_NODE_MAJOR = 18;

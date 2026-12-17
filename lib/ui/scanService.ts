@@ -1,3 +1,4 @@
+import { isScanReport } from './sharedReport';
 import type { BadgeInfo, ScanApiResponse, ScanHandoff, ScanReport, ScanUiError } from './types';
 
 /** Same-origin scan endpoint. */
@@ -73,6 +74,16 @@ function parseRetryAfter(header: string | null): number | undefined {
 type ScanErrorBody =
   ScanApiResponse | { error?: string; message?: string; code?: string; reason?: string };
 
+/** Reserve null for non-JSON responses (notably the firewall's HTML 403). */
+async function readEnvelope(res: Response): Promise<Record<string, unknown> | null> {
+  try {
+    const value = await res.json();
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Map a scanner API error to UI copy. Known codes get friendly text first; a code this client does
  * not know keeps the server's own message; then the HTTP status decides. `jsonBody` is false when
@@ -85,7 +96,8 @@ export function mapHttpErrorToUi(
   jsonBody = true,
 ): ScanUiError {
   const serverMsg =
-    ('error' in body && body.error) || ('message' in body && body.message) || undefined;
+    ('error' in body && typeof body.error === 'string' && body.error) ||
+    ('message' in body && typeof body.message === 'string' && body.message);
   const code = 'code' in body && typeof body.code === 'string' ? body.code.toUpperCase() : '';
   const retryAfterSeconds = parseRetryAfter(retryAfterHeader);
 
@@ -187,15 +199,8 @@ export async function runFreeQuickScan(url: string): Promise<ScanRunResult> {
     return { ok: false, error: { kind: 'network', message: SCAN_ERROR_MESSAGES.network } };
   }
 
-  let body: ScanErrorBody = {};
-  let jsonBody = true;
-  try {
-    body = (await res.json()) as ScanApiResponse;
-  } catch {
-    jsonBody = false;
-  }
-
-  if (res.ok && 'success' in body && body.success && body.report) {
+  const body = await readEnvelope(res);
+  if (res.ok && body?.success === true && isScanReport(body.report)) {
     return {
       ok: true,
       report: body.report,
@@ -213,7 +218,9 @@ export async function runFreeQuickScan(url: string): Promise<ScanRunResult> {
 
   return {
     ok: false,
-    error: mapHttpErrorToUi(res.status, body, res.headers.get('retry-after'), jsonBody),
+    error: res.ok
+      ? { kind: 'unknown', message: 'The scanner returned an invalid report. Please try again.' }
+      : mapHttpErrorToUi(res.status, body ?? {}, res.headers.get('retry-after'), body !== null),
   };
 }
 
@@ -244,12 +251,7 @@ export async function createShareLink(shareToken: string): Promise<ShareRunResul
   } catch {
     return { ok: false, message: SCAN_ERROR_MESSAGES.network };
   }
-  let body: { success?: boolean; path?: unknown; expiresAt?: unknown; code?: unknown } = {};
-  try {
-    body = await res.json();
-  } catch {
-    /* not JSON */
-  }
+  const body = (await readEnvelope(res)) ?? {};
   if (
     res.ok &&
     body.success === true &&

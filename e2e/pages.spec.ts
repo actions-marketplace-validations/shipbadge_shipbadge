@@ -75,7 +75,7 @@ test.describe('legal pages', () => {
     await expect(body).toContainText('aggregate, anonymous statistics');
     await expect(body).toContainText('no payment data');
     await expect(body).toContainText('We do not use Google Analytics');
-    await expect(body).toContainText('Last updated: December 12, 2026');
+    await expect(body).toContainText('Last updated: December 13, 2026');
     await expect(body).toContainText('shipbadge.dev@gmail.com');
     await expect(
       page.locator('a[href="https://github.com/shipbadge/shipbadge/issues"]').first(),
@@ -85,7 +85,7 @@ test.describe('legal pages', () => {
   test('terms name the operator, governing law and private contact', async ({ page }) => {
     await page.goto('/terms');
     const main = page.locator('main');
-    await expect(main).toContainText('Last updated: December 12, 2026');
+    await expect(main).toContainText('Last updated: December 13, 2026');
     await expect(main).toContainText('Shipbadge is run by Shipbadge');
     await expect(main).toContainText(
       'governed by the laws of the State of Washington, United States',
@@ -95,7 +95,7 @@ test.describe('legal pages', () => {
 
   test('acceptable use and disclaimer render with their dates', async ({ page }) => {
     for (const [path, date] of [
-      ['/acceptable-use', 'December 12, 2026'],
+      ['/acceptable-use', 'December 13, 2026'],
       ['/disclaimer', 'December 9, 2026'],
     ]) {
       await page.goto(path);

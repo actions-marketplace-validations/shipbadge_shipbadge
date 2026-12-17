@@ -2,6 +2,12 @@ name: Feature request
 description: Suggest an idea or an improvement for Shipbadge.
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Report vulnerabilities privately using
+        [SECURITY.md](https://github.com/shipbadge/shipbadge/blob/main/SECURITY.md).
+        Keep secrets and private details out of examples.
   - type: textarea
     id: problem
     attributes:

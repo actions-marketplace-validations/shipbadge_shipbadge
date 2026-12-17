@@ -4,6 +4,7 @@ import {
   SCAN_ENDPOINT,
   SCAN_ERROR_MESSAGES,
   SCAN_HANDOFF_KEY,
+  createShareLink,
   formatCachedAgo,
   mapHttpErrorToUi,
   normalizeScanUrl,
@@ -346,10 +347,29 @@ describe('runFreeQuickScan', () => {
     });
   });
 
-  it('treats a 200 without a report as an unknown error', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(200, { success: true }));
-    const result = await runFreeQuickScan('example.com');
-    expect(result).toMatchObject({ ok: false, error: { kind: 'unknown' } });
+  it.each([null, false, 1, 'text', [], { success: true }, { success: true, report: 1 }])(
+    'returns controlled scan and share errors for a malformed JSON envelope: %j',
+    async (body) => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(200, body))
+        .mockResolvedValueOnce(jsonResponse(201, body));
+      await expect(runFreeQuickScan('example.com')).resolves.toMatchObject({
+        ok: false,
+        error: { kind: 'unknown', message: expect.any(String) },
+      });
+      await expect(createShareLink('test')).resolves.toMatchObject({
+        ok: false,
+        message: expect.any(String),
+      });
+    },
+  );
+
+  it('still maps the HTTP status when the JSON envelope is null', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(429, null, { 'Retry-After': '10' }));
+    await expect(runFreeQuickScan('example.com')).resolves.toMatchObject({
+      ok: false,
+      error: { kind: 'rate_limit', retryAfterSeconds: 10 },
+    });
   });
 
   it('never reads import.meta.env or a base URL: the endpoint is same-origin', async () => {

@@ -21,7 +21,7 @@ test.describe('landing to result', () => {
 
     await expect(page).toHaveURL(/\/scan$/);
     await expect(page.getByRole('status').first()).toContainText('Scanning expired.badssl.com');
-    await expect(page.getByText(/Exposure score 42\/100/)).toBeVisible();
+    await expect(page.getByText(/Exposure score 33\/100/)).toBeVisible();
     await expect(page.getByText('Live result')).toBeVisible();
     expect(bodies).toEqual([{ url: 'https://expired.badssl.com/' }]);
 
@@ -40,7 +40,7 @@ test.describe('landing to result', () => {
     await page.getByLabel('Website URL to scan').fill('my-app.dev');
     await page.locator('#top').getByRole('button', { name: 'Scan free →' }).click();
 
-    await expect(page.getByText(/Exposure score 42\/100/)).toBeVisible();
+    await expect(page.getByText(/Exposure score 33\/100/)).toBeVisible();
     expect(bodies).toEqual([{ url: 'https://my-app.dev/' }]);
   });
 

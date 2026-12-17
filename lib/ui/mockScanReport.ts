@@ -52,7 +52,7 @@ export function buildMockScanReport(targetUrl: string): ScanReport {
       medium: 1,
       low: 1,
       info: tls ? 2 : 1,
-      score: 42,
+      score: tls ? 33 : 34, // The public identifier is neutral; the TLS note costs one point.
     },
     findings: [
       {
@@ -114,6 +114,7 @@ export function buildMockScanReport(targetUrl: string): ScanReport {
       },
       {
         id: 'f6',
+        ruleId: 'secret.public_client_identifier',
         severity: 'info',
         category: 'misconfig',
         title: 'Supabase project URL in client',

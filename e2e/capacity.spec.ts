@@ -91,7 +91,9 @@ test.describe('busy and limit messages', () => {
           page.getByTestId('busy-help').getByRole('button', { name: 'example.com' }),
         ).toHaveCount(0);
       }
-      await expect(alert(page)).toContainText('Results stay cached for 10 minutes');
+      await expect(alert(page)).toContainText(
+        'Home-page results are normally cached for 10 minutes',
+      );
       await expect(alert(page)).not.toContainText(/RATE_LIMITED|TARGET_LIMIT|SCANNER_BUSY/);
       await expectBusyLayout(page);
       expect(problems.filter((p) => !/429|503/.test(p))).toEqual([]);
@@ -126,6 +128,7 @@ test.describe('busy and limit messages', () => {
     await run(page);
     await page.getByTestId('busy-help').getByRole('button', { name: 'example.com' }).click();
     await expect(page.getByTestId('cached-note')).toBeVisible();
+    await expect(page.getByText('Cached result', { exact: true })).toBeVisible();
     expect(bodies.at(-1)).toEqual({ url: 'https://example.com/' });
   });
 
@@ -144,6 +147,7 @@ test.describe('busy and limit messages', () => {
     const note = page.getByTestId('stale-note');
     await expect(note).toContainText('Showing the latest result from');
     await expect(note).toContainText("This site has reached today's scan limit.");
+    await expect(page.getByText('Stale result', { exact: true })).toBeVisible();
     await expect(page.getByTestId('cached-note')).toHaveCount(0);
   });
 

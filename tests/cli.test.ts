@@ -11,6 +11,7 @@ import {
   scanEndpoint,
   clean,
   cell,
+  USAGE,
 } from '../packages/cli/src/cli.mjs';
 
 const finding = (severity: string, title = `${severity} finding`) => ({
@@ -59,6 +60,29 @@ function run(
     ...(now === undefined ? {} : { now }),
   }).then((code: number) => ({ code, out: out.join('\n'), err: err.join('\n'), calls }));
 }
+
+describe('published CLI and Action contracts', () => {
+  const normalize = (s: string) => s.replaceAll('`', '').replace(/\s+/g, ' ');
+  const docs = (file: string) => normalize(readFileSync(file, 'utf8'));
+  const exits = normalize(USAGE.slice(USAGE.indexOf('Exit codes:')));
+
+  it.each(['README.md', 'packages/cli/README.md', 'public/llms.txt', 'public/llms-full.txt'])(
+    '%s agrees with --help on exit codes',
+    (file) => {
+      expect(exits).toContain('4 unexpected internal error');
+      expect(docs(file)).toContain(exits);
+    },
+  );
+
+  it('keeps the Action outputs and skip behavior in sync with the README', () => {
+    const contract = docs('README.md').match(/Outputs: .*?Other exit codes pass through\./)?.[0];
+    expect(contract).toContain('score (security) and ai-score (AI readiness, when available)');
+    expect(contract).toContain('CLI exit 3');
+    for (const file of ['public/llms.txt', 'public/llms-full.txt']) {
+      expect(docs(file)).toContain(contract);
+    }
+  });
+});
 
 describe('arguments', () => {
   it('parses flags in both forms', () => {

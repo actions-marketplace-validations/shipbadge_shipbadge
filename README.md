@@ -158,10 +158,10 @@ POST /api/scan {url}
 - **Caps.** Size and time limits per fetch and per scan (default whole-scan budget 18 s, hard
   request cap 45 s).
 - **Quota and privacy.** 10 free scans per day per IP by default (`SCAN_IP_DAILY_LIMIT`). The IP is stored only as a keyed HMAC hash,
-  with the scanned hostname, for 14 days. Reports are cached up to 10 minutes (the example sites, 26 hours) and stored up to
-  2 days. No third-party trackers.
-- **Identity.** The scanner sends `ShipbadgeBot/1.0 (+https://shipbadge.com/bot)` and only runs
-  when a person or agent asks for a specific URL. It never crawls on its own.
+  with the scanned hostname, for 14 days. Home-page reports are normally cached for 10 minutes
+  (popular sites: 60 minutes; examples: 26 hours) and stored for up to 2 days. No third-party trackers.
+- **Identity.** The scanner sends `ShipbadgeBot/1.0 (+https://shipbadge.com/bot)`. It runs on
+  request from a person or agent, except for a scheduled daily refresh of the scanner's example sites.
 
 More: [About ShipbadgeBot](https://shipbadge.com/bot),
 [Acceptable Use](https://shipbadge.com/acceptable-use), [SECURITY.md](SECURITY.md).
@@ -254,16 +254,19 @@ Or install it with `npm install -g shipbadge`. From a clone, `node bin/shipbadge
 
 Options: `--json`, `--fail-on critical|high|medium|low|none` (default `high`), `--api <url>`,
 `--allow-stale`.
-Exit codes: `0` ok, `1` a finding at or above `--fail-on`, `2` usage or network error, `3` rate
-limited, the site's daily scan limit, or only a stale stored result available (the free limit is per
-IP address), `4` unexpected internal error. When a site has reached its daily scan limit the API
-returns its latest stored report marked `stale`; the CLI does not evaluate it by default (exit 3, with its age), `--allow-stale`
-evaluates it anyway. The npm package [`shipbadge`](https://www.npmjs.com/package/shipbadge) is built from
+Exit codes: `0` success, `1` finding at or above `--fail-on`, `2` usage, network or other API error,
+`3` rate or site limit (429), scanner busy (503) or stale result without `--allow-stale`,
+`4` unexpected internal error.
+
+When a site reaches its daily limit, the API may return a stored report marked `stale`. The CLI
+shows its age and skips it unless you pass `--allow-stale` to evaluate it.
+The npm package [`shipbadge`](https://www.npmjs.com/package/shipbadge) is built from
 [`packages/cli`](packages/cli).
 
 ### GitHub Action
 
-Published as `v1` (see the [v1.0.0 release](https://github.com/shipbadge/shipbadge/releases/tag/v1.0.0)):
+Published as `v1` (see the [v1.0.0 release](https://github.com/shipbadge/shipbadge/releases/tag/v1.0.0)
+and [changelog](CHANGELOG.md)):
 
 ```yaml
 - uses: shipbadge/shipbadge@v1
@@ -275,12 +278,11 @@ Published as `v1` (see the [v1.0.0 release](https://github.com/shipbadge/shipbad
 Inputs: `url` (required), `fail-on` (default `high`), `allow-stale` (default `false`: a stale stored
 result of a site that reached its daily scan limit is skipped with a warning), `api` (default
 `https://shipbadge.com`).
-Outputs: `score` (security score, 0-100) and `ai-score` (AI-ready score, 0-100, when the report has
-one). It writes a job summary with the scores and a findings table (and the time and age of a
-cached or stale result). **Shared runners:** the
-free limit is per IP address and GitHub-hosted runners share addresses, so a scan can be refused for
-reasons that are not yours. On a rate limit (exit code 3) the action warns (`::warning::`) and does
-not fail the job; re-run later. `.github/workflows/action-selftest.yml` tests the action against a
+Outputs: `score` (security) and `ai-score` (AI readiness, when available), both 0-100.
+On CLI exit 3 the Action warns and skips without failing the job or setting score outputs.
+Other exit codes pass through. Evaluated reports get a job summary with scores, findings and the
+age of any cached result. GitHub-hosted runners share IP addresses, so a rate limit may reflect
+other jobs. `.github/workflows/action-selftest.yml` tests the action against a
 mock API (`scripts/mock-scan-server.mjs`), never a live scan.
 
 ## Run locally
@@ -514,8 +516,10 @@ runtime and AI-readiness feature are new, built from December 9 for this project
 To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md): dev setup, the checks to run before a pull
 request, and how review works. Repo rules for coding agents are in [`AGENTS.md`](AGENTS.md).
 
-Questions, bug reports, abuse reports and opt-outs go to the
+For public questions and bug reports, use the
 [issue tracker](https://github.com/shipbadge/shipbadge/issues).
+For abuse reports, opt-out requests or shared report takedowns, email shipbadge.dev@gmail.com.
+Site owners can also [opt out via robots.txt](https://shipbadge.com/bot).
 
 Report vulnerabilities privately, as described in [`SECURITY.md`](SECURITY.md): through
 [GitHub private vulnerability reporting](https://github.com/shipbadge/shipbadge/security/advisories/new)

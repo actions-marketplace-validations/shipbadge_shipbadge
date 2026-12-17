@@ -1,0 +1,15 @@
+name: Question or other issue
+description: Ask a public question or raise a topic that does not fit the other forms.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Report vulnerabilities privately using
+        [SECURITY.md](https://github.com/shipbadge/shipbadge/blob/main/SECURITY.md).
+        Keep secrets and private details out of examples.
+  - type: textarea
+    id: topic
+    attributes:
+      label: What would you like to discuss?
+    validations:
+      required: true
