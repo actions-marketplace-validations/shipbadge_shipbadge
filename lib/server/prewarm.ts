@@ -18,10 +18,10 @@ import { hmacQuotaKey } from './quotaKey';
 
 const PREWARM_IDENTITY = 'maintenance|example-prewarm';
 /**
- * The synthetic identity's own daily cap: three full runs of the four examples. Repeated calls to
+ * The synthetic identity's own daily cap: three full runs of the five examples. Repeated calls to
  * the maintenance endpoint therefore cannot keep spending the service-wide scans.
  */
-const PREWARM_DAILY_LIMIT = 12;
+const PREWARM_DAILY_LIMIT = 15;
 const PREWARM_REQUEST_CEILING = 1000;
 /**
  * The whole maintenance request (purge and prewarm) must answer within this, counted from the

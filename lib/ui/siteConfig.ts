@@ -57,6 +57,7 @@ export interface ExampleTarget {
 
 /** Public purpose-built test sites visitors can scan in 1 click to see real findings. */
 export const EXAMPLE_TARGETS: readonly ExampleTarget[] = [
+  { url: 'https://shipbadge.com/', label: 'shipbadge.com', hint: 'Passing' },
   { url: 'https://example.com/', label: 'example.com', hint: 'P-256 CA + headers' },
   { url: 'https://expired.badssl.com/', label: 'expired.badssl.com', hint: 'Expired cert' },
   {

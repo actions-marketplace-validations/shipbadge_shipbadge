@@ -6,6 +6,7 @@ import { normalizeHostname } from './hostname';
  * exact URLs get the long cache lifetime and may be cached over plain http.
  */
 export const EXAMPLE_SCAN_URLS = [
+  'https://shipbadge.com/',
   'https://expired.badssl.com/',
   'https://self-signed.badssl.com/',
   'http://http.badssl.com/',

@@ -328,7 +328,7 @@ Names and defaults only; set secrets with `aws amplifygen3 var set NAME --secret
 | `SCAN_DAILY_REQUEST_CEILING`                      | no        | `60`             | Requests per IP per day, refused ones included                                                                                                                                                                                             |
 | `SCAN_DAILY_LIMIT_WIDE`                           | no        | `100`            | Scans per day for a whole /24 (IPv4) or /48 (IPv6)                                                                                                                                                                                         |
 | `SCAN_GLOBAL_DAILY_CAP`                           | no        | `300`            | Live scans per UTC day for the whole service (1 to 100000)                                                                                                                                                                                 |
-| `SCAN_TARGET_DAILY_CAP`                           | no        | `20`             | Live (non-cached) scans of one target host per UTC day (1 to 100000); the four example sites are exempt                                                                                                                                    |
+| `SCAN_TARGET_DAILY_CAP`                           | no        | `20`             | Live (non-cached) scans of one target host per UTC day (1 to 100000); the five example sites are exempt                                                                                                                                    |
 | `SCAN_CACHE_TTL_SEC`                              | no        | `600`            | How long a report is served again without spending a scan (the example sites keep 26 hours)                                                                                                                                                |
 | `SCAN_BURST_MAX` / `SCAN_BURST_WINDOW_SEC`        | no        | `6` / `10`       | Per-instance burst limiter                                                                                                                                                                                                                 |
 | `SCAN_MAX_INFLIGHT`                               | no        | `8`              | Concurrent scans per server instance                                                                                                                                                                                                       |
@@ -389,11 +389,11 @@ docs, `openapi.json` and the `llms` files are static and state the default of 10
 
 #### Example sites are pre-scanned
 
-The four example chips on the scanner (`expired.badssl.com`, `self-signed.badssl.com`,
-`http.badssl.com`, `example.com`) are scanned fresh by the daily `POST /api/maintenance` run and
+The five example chips on the scanner (`shipbadge.com`, `expired.badssl.com`,
+`self-signed.badssl.com`, `http.badssl.com`, `example.com`) are scanned fresh by the daily `POST /api/maintenance` run and
 stored in the report cache for 26 hours (allowlist and lifetime in `lib/exampleTargets.ts`), so a
 click is a free cache hit. The run uses its own synthetic quota identity, so no visitor's scans are
-spent; it counts toward `SCAN_GLOBAL_DAILY_CAP` (4 scans a day, and at most 12 a day for the prewarm identity) and it uses the same engine, robots
+spent; it counts toward `SCAN_GLOBAL_DAILY_CAP` (5 scans a day, and at most 15 a day for the prewarm identity) and it uses the same engine, robots
 rules and SSRF guards as any scan.
 
 ### Scripts
