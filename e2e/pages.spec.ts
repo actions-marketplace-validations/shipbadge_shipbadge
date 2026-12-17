@@ -162,6 +162,7 @@ test.describe('headers, metadata and static files', () => {
     const og = await request.get('/og.png');
     expect(og.status()).toBe(200);
     expect(og.headers()['content-type']).toBe('image/png');
+    expect((await og.body()).length).toBeLessThan(300 * 1024);
   });
 });
 

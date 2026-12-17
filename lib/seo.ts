@@ -5,6 +5,9 @@ import { BRAND } from '@/lib/ui/siteConfig';
 /** Open Graph image, rendered at build time by app/og.png/route.tsx. */
 export const OG_IMAGE_PATH = '/og.png';
 
+/** Alt text for the Open Graph image: what it shows, and that the numbers are a made-up example. */
+export const OG_IMAGE_ALT = `${BRAND.name}: ${BRAND.tagline}. Preview of a security score, an AI-ready score and the agent-ready badge, with example numbers.`;
+
 /** Robots directive for every page: noindex until SITE_INDEXABLE=true at build time. */
 export const ROBOTS_META: NonNullable<Metadata['robots']> = SITE_INDEXABLE
   ? { index: true, follow: true }
@@ -24,7 +27,7 @@ export function pageMetadata(opts: {
     url: OG_IMAGE_PATH,
     width: 1200,
     height: 630,
-    alt: `${BRAND.name}: ${BRAND.tagline}`,
+    alt: OG_IMAGE_ALT,
   };
   return {
     title: opts.title ?? { absolute: fullTitle },
@@ -44,7 +47,7 @@ export function pageMetadata(opts: {
       creator: X_HANDLE,
       title: fullTitle,
       description: opts.description,
-      images: [OG_IMAGE_PATH],
+      images: [{ url: OG_IMAGE_PATH, alt: OG_IMAGE_ALT }],
     },
   };
 }
