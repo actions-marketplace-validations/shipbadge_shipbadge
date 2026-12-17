@@ -56,8 +56,8 @@ export default function DocsPage() {
         <Code>0</Code> ok, <Code>1</Code> a finding at or above <Code>--fail-on</Code>,{' '}
         <Code>2</Code> usage or network error, <Code>3</Code> rate limited, the site&apos;s daily
         scan limit, or only a stale stored result available, <Code>4</Code> unexpected internal
-        error. A private, local or non-website address (such as <Code>localhost</Code>) is refused
-        by the firewall with HTTP 403 and the CLI exits <Code>2</Code> with a message saying so.
+        error. Private and local addresses are refused, and the CLI exits <Code>2</Code> with a
+        message saying so.
       </P>
 
       <H2>GitHub Action</H2>
@@ -86,9 +86,10 @@ export default function DocsPage() {
         <A href="/api/mcp/server-card">/api/mcp/server-card</A>.
       </P>
       <P gapTop>
-        Private and local addresses (such as <Code>localhost</Code> or <Code>10.0.0.1</Code>) are
-        refused by the firewall with HTTP 403 before they reach the MCP server, so that answer is
-        not JSON-RPC.
+        Private and local addresses are refused. Sent with a scheme, such as{' '}
+        <Code>http://localhost:3000</Code> or <Code>http://10.0.0.1</Code>, they are stopped by the
+        firewall with an HTML HTTP 403 before they reach the MCP server, so that answer is not
+        JSON-RPC. A bare <Code>localhost</Code> gets a normal tool error.
       </P>
 
       <H2>HTTP API</H2>

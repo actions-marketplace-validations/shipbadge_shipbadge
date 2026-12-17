@@ -232,8 +232,8 @@ describe('scan', () => {
   it('exit 2 with a friendly message when the firewall answers 403 without JSON', async () => {
     const r = await run(['http://169.254.169.254'], { status: 403 });
     expect(r.code).toBe(2);
-    expect(r.err).toContain('looks private, local or not a public website');
-    expect(r.err).toContain('Scan a public https URL');
+    expect(r.err).toContain('usually means a private, local or IP address');
+    expect(r.err).toContain('Scan a public site by its https URL');
     expect(r.err).not.toContain('API answered');
   });
   it('keeps the API error text for a 403 that does carry a JSON body', async () => {

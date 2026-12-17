@@ -223,8 +223,9 @@ a burst limiter and an 8 KB body cap. Revisions 2026-07-28 (`server/discover`) a
 route as is; the 1.x `@modelcontextprotocol/sdk` client and the 2.x `@modelcontextprotocol/client` (auto and pinned to 2026-07-28) are used in `tests/mcp.interop.test.ts`
 to prove it speaks the protocol.
 
-Private and local addresses (such as `localhost` or `10.0.0.1`) are refused by the firewall with
-HTTP 403 before they reach the MCP server, so that answer is not JSON-RPC.
+Private and local addresses are refused. Sent with a scheme, such as `http://localhost:3000` or
+`http://10.0.0.1`, they are stopped by the firewall with an HTML HTTP 403 before they reach the MCP
+server, so that answer is not JSON-RPC. A bare `localhost` gets a normal tool error.
 
 Tools: `scan_site` `{url}` (text summary plus the full report as `structuredContent`; a rate limit or
 blocked target is a tool error) and `explain_check` `{check}` (a methodology entry, no request to any
@@ -268,8 +269,8 @@ The npm package [`shipbadge`](https://www.npmjs.com/package/shipbadge) is built 
 
 ### GitHub Action
 
-Published as `v1` (see the [v1.0.0 release](https://github.com/shipbadge/shipbadge/releases/tag/v1.0.0)
-and [changelog](CHANGELOG.md)):
+Published as `v1` (see the [releases](https://github.com/shipbadge/shipbadge/releases) and
+[changelog](CHANGELOG.md)):
 
 ```yaml
 - uses: shipbadge/shipbadge@v1
@@ -483,7 +484,8 @@ its monthly BCU-hours run out, so check usage daily (see the ops note in `docs/C
 
 The current test counts are in the CI run logs.
 
-CI (`.github/workflows/ci.yml`) runs four jobs on every push and pull request:
+CI (`.github/workflows/ci.yml`) runs four jobs on every push and pull request (pull requests from
+forks skip `author-check`):
 
 - **check:** lint, Prettier, typecheck, Vitest, build, Playwright
 - **author-check:** every commit author, committer and trailer identity must be on the allowlist; the

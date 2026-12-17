@@ -319,7 +319,7 @@
             "description": "JSON-RPC parse error (-32700), invalid request or batch (-32600), invalid protocol metadata or missing clientCapabilities (-32602), header/body mismatch or missing required version metadata (-32020), or unsupported protocol version in the header or envelope (-32022, with supported versions in error.data.supported)."
           },
           "403": {
-            "description": "A cross-site Origin header (-32600)."
+            "description": "A cross-site Origin header (-32600), or an HTML page from the firewall when the URL is a private or local address with a scheme, such as http://localhost:3000 (not JSON-RPC)."
           },
           "405": {
             "description": "GET and DELETE are not supported (-32000; Allow: POST)."

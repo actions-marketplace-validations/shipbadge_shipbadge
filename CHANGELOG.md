@@ -2,6 +2,10 @@
 
 The `v1.0.x` tags cover the GitHub Action. The npm CLI is versioned separately.
 
+## [v1.0.1](https://github.com/shipbadge/shipbadge/releases/tag/v1.0.1) — 2026-12-15
+
+- Docs only, the Action is unchanged: the free limit is 10 scans per day per IP, and the CLI is on npm.
+
 ## [v1.0.0](https://github.com/shipbadge/shipbadge/releases/tag/v1.0.0) — 2026-12-11
 
 - Released `shipbadge/shipbadge@v1` with a configurable finding threshold (`fail-on`, default `high`).

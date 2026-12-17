@@ -346,10 +346,10 @@ async function run(argv, io) {
     return 3;
   }
   if (status === 403 && !body) {
-    // The platform firewall answers private, local and non-website addresses with a bare HTML 403,
-    // before the request reaches the scanner.
+    // The platform firewall answers addresses such as http://localhost:3000 or http://10.0.0.1 with a
+    // bare HTML 403, before the request reaches the scanner.
     stderr(
-      `shipbadge: the address ${clean(opts.url)} looks private, local or not a public website, so the request was blocked (HTTP 403). Scan a public https URL.`,
+      `shipbadge: the firewall blocked ${clean(opts.url)} (HTTP 403). This usually means a private, local or IP address. Scan a public site by its https URL.`,
     );
     return 2;
   }
