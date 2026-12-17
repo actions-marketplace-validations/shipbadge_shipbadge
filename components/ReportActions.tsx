@@ -38,14 +38,21 @@ const actionSx = {
   '&:disabled': { opacity: 0.6, cursor: 'progress' },
 } as const;
 
-const DownloadButtons: React.FC<{ report: ScanReport }> = ({ report }) => (
+const DownloadButtons: React.FC<{ report: ScanReport; sample?: boolean }> = ({
+  report,
+  sample,
+}) => (
   <>
     <Box
       component="button"
       type="button"
       sx={actionSx}
       onClick={() =>
-        downloadText(reportFilename(report, 'md'), 'text/markdown', reportToMarkdown(report))
+        downloadText(
+          reportFilename(report, 'md'),
+          'text/markdown',
+          reportToMarkdown(report, { sample }),
+        )
       }
     >
       <Icon name="download" size={15} />
@@ -175,14 +182,21 @@ export interface ReportActionsProps {
   report: ScanReport;
   /** From the scan response. Absent for sample and shared reports, which show no share button. */
   shareToken?: string | null;
+  /**
+   * The made-up sample report: no fix prompt (its findings are not real), and the Markdown export
+   * is labelled as a sample. Its JSON carries the report's own "Demo data" disclaimer.
+   */
+  sample?: boolean;
 }
 
 /** Copy, export and share actions for a report. */
-export const ReportActions: React.FC<ReportActionsProps> = ({ report, shareToken }) => (
+export const ReportActions: React.FC<ReportActionsProps> = ({ report, shareToken, sample }) => (
   <>
-    <CopyButton text={() => buildAiFixPrompt(report)} label="Copy AI fix prompt" accent />
+    {!sample && (
+      <CopyButton text={() => buildAiFixPrompt(report)} label="Copy AI fix prompt" accent />
+    )}
     <CopyButton text={() => reportToJson(report)} label="Copy JSON" />
-    <DownloadButtons report={report} />
+    <DownloadButtons report={report} sample={sample} />
     {/* keyed: a different scan result starts again from the button */}
     {shareToken && <ShareControl key={shareToken} shareToken={shareToken} />}
   </>

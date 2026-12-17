@@ -59,6 +59,10 @@ jobs:
           exit $status
 
   author-check:
+    # Covers maintainer-controlled work only: pushes and pull requests from branches of this
+    # repository. Pull requests from forks are skipped, because outside contributors keep their own
+    # name and email on their commits.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

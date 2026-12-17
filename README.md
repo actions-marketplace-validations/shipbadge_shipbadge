@@ -90,6 +90,8 @@ the token), so a badge cannot pass for another site. Embed it as a link to the v
   `/r/{id}`, generated in the browser.
 - **Copy AI fix prompt.** One combined prompt for every security finding and AI-readiness check,
   ordered by severity. Scanned text is flattened, capped and fenced as untrusted data.
+- **Sample report.** The made-up sample (`/scan?demo=1`, or "View sample" when the scanner is
+  unavailable) has no fix prompt, and its exports are labelled as a sample with fictional findings.
 
 ## Architecture
 
@@ -291,8 +293,8 @@ Prerequisites:
 
 ```bash
 npm ci
-cp /dev/null .env.local   # then add the variables below
-npm run dev               # http://localhost:3000
+[ -f .env.local ] || touch .env.local   # then add the variables below
+npm run dev                             # http://localhost:3000
 ```
 
 The UI, the scanner engine and the tests run without a backend. A real `POST /api/scan` needs the
@@ -443,9 +445,9 @@ proof, and a step-by-step table of the skill guidance and CLI commands per miles
 - secrets with `var set --secret`, and the attacker-view checks against the Data API
 - security headers through Next.js `headers()`, because `amplify.jsonc` has no headers setting
 
-Commits that used the skill are tagged `[amplify-skill]` in their subject line; 11 such commits
-are present in this history. [`AGENTS.md`](AGENTS.md) tells coding agents to load the skill for all
-Amplify work.
+Commits that used the skill are tagged `[amplify-skill]` in their subject line; list them with
+`git log --oneline --grep='\[amplify-skill\]'`. [`AGENTS.md`](AGENTS.md) tells coding agents to load
+the skill for all Amplify work.
 
 ## Running cost
 
@@ -469,10 +471,12 @@ its monthly BCU-hours run out, so check usage daily (see the ops note in `docs/C
 
 ## Testing
 
-| Suite                | Tool                                                 | Count (current)                    |
-| -------------------- | ---------------------------------------------------- | ---------------------------------- |
-| Unit and integration | Vitest (the SQL runs on in-process Postgres, PGlite) | 1336 passing, 1 skipped (63 files) |
-| End to end           | Playwright, desktop and mobile                       | 119 passing                        |
+| Suite                | Tool                                                 | Command            |
+| -------------------- | ---------------------------------------------------- | ------------------ |
+| Unit and integration | Vitest (the SQL runs on in-process Postgres, PGlite) | `npm test`         |
+| End to end           | Playwright, desktop and mobile                       | `npm run test:e2e` |
+
+The current test counts are in the CI run logs.
 
 CI (`.github/workflows/ci.yml`) runs four jobs on every push and pull request:
 
@@ -485,6 +489,20 @@ CI (`.github/workflows/ci.yml`) runs four jobs on every push and pull request:
 
 [`docs/PARITY.md`](docs/PARITY.md) compares scores with the prototype scanner on the same sites;
 [`docs/QUOTA-CHECKS.md`](docs/QUOTA-CHECKS.md) records live quota and permission checks.
+
+## Roadmap
+
+Planned directions, not commitments. Order and scope may change.
+
+- An optional deep-scan mode in the public API and the MCP `scan_site` tool
+- A docs page for every check: what it looks for, its severity, whether it runs in the quick scan
+  or only the deep scan, and how to fix it
+- The GitHub Action posting (or updating) a pull request comment with the results
+- Opt-in scan history for verified site owners
+- An anonymous public stats page with daily counts only, and no hostnames
+
+Ideas and pull requests are welcome: open an [issue](https://github.com/shipbadge/shipbadge/issues)
+to discuss a direction, or see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Provenance
 

@@ -24,24 +24,34 @@ database settings described in [Run locally](README.md#run-locally) in the READM
 
 ## Before you open a pull request
 
-Run these and make sure they pass:
+Run the same checks CI runs in its `check` job, and make sure they pass:
 
 ```bash
 npm run lint
-npm run typecheck
-npm test
 npm run format:check
+npm run typecheck
+npm test                           # unit and integration tests (Vitest)
+npm run build                      # production build
+npx playwright install chromium    # once, for the end-to-end tests
+npm run test:e2e                   # end-to-end tests (Playwright)
 ```
 
-If you can, also run the end-to-end tests with `npm run test:e2e` (Playwright).
+The end-to-end tests need Playwright's Chromium and a production build from `npm run build`,
+because `playwright.config.ts` starts `next start`. If you cannot install the browser locally, you
+can skip them; CI runs them on every pull request.
 
 ## Pull requests
 
-1. Fork the repo, or create a branch if you have write access.
+1. Fork the repo and open the pull request from a branch in your fork. Maintainers with write
+   access may use a branch in this repository instead.
 2. Keep each pull request to one focused change.
 3. Describe what changed and why, and link related issues.
 4. Keep commits small and their messages clear.
 5. A maintainer reviews the pull request and may ask for changes.
+
+Commit under your own name and email; you do not need to change them. CI's `author-check` job, which
+allows only the project identity on commits, covers only commits that maintainers push to this
+repository. It is skipped for pull requests from forks.
 
 If you use a coding agent, point it at [`AGENTS.md`](AGENTS.md) for the repo rules.
 

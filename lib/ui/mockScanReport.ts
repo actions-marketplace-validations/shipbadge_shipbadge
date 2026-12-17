@@ -210,7 +210,7 @@ export function buildMockScanReport(targetUrl: string): ScanReport {
       'Passive scan only; not a penetration test or guarantee of security.',
       'Secrets are reported with redacted previews only; plaintext secrets are not stored.',
       'Verify findings before remediation; some patterns may be test fixtures.',
-      'Demo data — shown when mock mode is enabled or the scanner API is unavailable.',
+      'Demo data: this is a sample report with made-up findings, not a scan of this site.',
     ],
   };
 }

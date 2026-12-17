@@ -405,7 +405,11 @@ export const ReportView: React.FC<ReportViewProps> = ({
             mt: '14px',
           }}
         >
-          <ReportActions report={report} shareToken={mock || shared ? null : shareToken} />
+          <ReportActions
+            report={report}
+            sample={mock}
+            shareToken={mock || shared ? null : shareToken}
+          />
           <Box
             component={NextLink}
             href="/methodology"

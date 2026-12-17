@@ -147,7 +147,11 @@ test.describe('headers, metadata and static files', () => {
     expect(await llms.text()).toContain('POST https://shipbadge.com/api/scan');
     const sec = await request.get('/.well-known/security.txt');
     expect(sec.status()).toBe(200);
-    expect(await sec.text()).toContain('Contact: https://github.com/shipbadge/shipbadge/issues');
+    const secText = await sec.text();
+    expect(secText).toContain(
+      'Contact: https://github.com/shipbadge/shipbadge/security/advisories/new',
+    );
+    expect(secText).not.toContain('https://github.com/shipbadge/shipbadge/issues');
     const robots = await request.get('/robots.txt');
     expect(await robots.text()).toMatch(/User-Agent: \*\s+Allow: \//i);
     const map = await request.get('/sitemap.xml');

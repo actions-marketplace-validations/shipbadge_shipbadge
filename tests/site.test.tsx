@@ -19,6 +19,11 @@ import AboutPage from '@/app/about/page';
 import DocsPage from '@/app/docs/page';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SCANNER_USER_AGENT } from '@/lib/scanner/identity';
+import {
+  EXAMPLE_CACHE_TTL_SEC,
+  POPULAR_CACHE_TTL_SEC,
+  STALE_MAX_AGE_SEC,
+} from '@/lib/exampleTargets';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
 import PrivacyPage from '@/app/privacy/page';
@@ -71,10 +76,13 @@ describe('static files', () => {
     expect(llms).not.toMatch(/\$\d|token sale|airdrop|mailto:/i);
   });
 
-  it('security.txt points to the issues URL and has an Expires field', () => {
+  it('security.txt lists only private contacts (private reporting and the mailbox), not the issues URL, and has an Expires field', () => {
     const sec = read('public/.well-known/security.txt');
-    expect(sec).toContain(`Contact: ${CONTACT_URL}`);
+    expect(sec).toContain(`Contact: ${REPO_URL}/security/advisories/new`);
     expect(sec).toContain(`Contact: mailto:${CONTACT_EMAIL}`);
+    // Security reports must never be sent to public issues.
+    expect(sec).not.toContain(CONTACT_URL);
+    expect(sec).not.toMatch(/\/issues/);
     expect(sec).toMatch(/^Expires: \d{4}-\d{2}-\d{2}T/m);
     expect(sec).toContain(`Canonical: ${SITE_URL}/.well-known/security.txt`);
     // The brand mailbox is the only address allowed in it.
@@ -307,7 +315,7 @@ describe('Privacy page', () => {
     expect(privacy).toMatch(/pseudonymous keyed hash of your IP address/);
     expect(privacy).toMatch(/hostname that was scanned/);
     expect(privacy).toMatch(/kept for 14 days/);
-    expect(privacy).toMatch(/cached for up to 10 minutes/);
+    expect(privacy).toMatch(/normally cached for up to 10 minutes/);
     expect(privacy).toMatch(/stored for up to 2 days/);
     expect(privacy).toMatch(/redacted previews of any secrets/);
     expect(privacy).toMatch(/IPv4 \/24 or an IPv6 \/48/);
@@ -316,6 +324,25 @@ describe('Privacy page', () => {
     expect(privacy).toMatch(/no payment data/);
     expect(privacy).toContain('Last updated: December 12, 2026');
     expect(privacy).toContain(CONTACT_EMAIL);
+  });
+
+  it('names the cache exceptions the code has (lib/exampleTargets.ts) and keeps the retention periods', () => {
+    // EXAMPLE_CACHE_TTL_SEC (26 h), POPULAR_CACHE_TTL_SEC (60 min), STALE_MAX_AGE_SEC (2 days)
+    expect(EXAMPLE_CACHE_TTL_SEC).toBe(26 * 60 * 60);
+    expect(POPULAR_CACHE_TTL_SEC).toBe(60 * 60);
+    expect(STALE_MAX_AGE_SEC).toBe(2 * 24 * 60 * 60);
+    expect(privacy).toMatch(/example sites .* shown for up to 26 hours/);
+    expect(privacy).toMatch(
+      /at least 3 different networks .* keeps its report for up to 60 minutes/,
+    );
+    expect(privacy).toMatch(
+      /reached its daily scan limit, its latest stored report, up to 2 days old, is shown/,
+    );
+    expect(privacy).not.toMatch(/(?<!normally )cached for up to 10 minutes/);
+    // Scan records 14 days, cached reports 2 days, shared reports 30 days.
+    expect(privacy).toMatch(/kept for 14 days/);
+    expect(privacy).toMatch(/Cached reports are stored for up to 2 days/);
+    expect(privacy).toMatch(/expire after 30 days/);
   });
 
   it('describes the interest question accurately: a flag on the pseudonymous record, a daily total, no email, IP, user agent or referrer', () => {

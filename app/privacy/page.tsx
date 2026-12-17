@@ -60,11 +60,15 @@ export default function PrivacyPage() {
 
       <H2>Cached reports</H2>
       <P>
-        A finished report of a site&apos;s home page is cached for up to 10 minutes. During that
-        time anyone who scans the same site&apos;s home page is shown that report again instead of
-        triggering a new scan. Cached reports are stored for up to 2 days and then purged. Reports
-        contain only redacted previews of any secrets found, never the full values. We never store
-        plaintext secrets found on a scanned site.
+        A finished report of a site&apos;s home page is normally cached for up to 10 minutes. During
+        that time anyone who scans the same site&apos;s home page is shown that report again instead
+        of triggering a new scan. There are three exceptions. The example sites offered on the scan
+        page are scanned once a day, and their reports are shown for up to 26 hours. A site that at
+        least 3 different networks scanned in the last hour keeps its report for up to 60 minutes.
+        When a site has reached its daily scan limit, its latest stored report, up to 2 days old, is
+        shown instead of a new scan. Cached reports are stored for up to 2 days and then purged.
+        Reports contain only redacted previews of any secrets found, never the full values. We never
+        store plaintext secrets found on a scanned site.
       </P>
 
       <H2>Shared report links</H2>

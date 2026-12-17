@@ -256,3 +256,91 @@ describe('Export', () => {
     expect(reportFilename(r, 'md')).toBe('shipbadge-sub.exa-mple.com-8443.md');
   });
 });
+
+describe('Sample report (made-up findings)', () => {
+  let saved: Blob[];
+  beforeEach(() => {
+    saved = [];
+    URL.createObjectURL = (blob: Blob) => {
+      saved.push(blob);
+      return 'blob:test';
+    };
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  });
+
+  // The visitor's typed URL ends up in the sample, so it must never read as a real result.
+  const sample = (): ScanReport => buildMockScanReport('https://my-real-app.example/');
+  // The same data as a live result would carry it: without the sample's own "Demo data" line.
+  const live = (): ScanReport => {
+    const r = sample();
+    r.disclaimers = r.disclaimers.filter((d) => !d.startsWith('Demo data'));
+    return r;
+  };
+
+  it('shows no "Copy AI fix prompt" button, but keeps the JSON copy and the downloads', () => {
+    render(<ReportView report={sample()} mock />);
+    expect(screen.getByText('Sample report')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /copy AI fix prompt/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy JSON' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /download markdown/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /download json/i })).toBeInTheDocument();
+  });
+
+  it('a real result still offers the fix prompt', () => {
+    render(<ReportView report={live()} />);
+    expect(screen.getByText('Live result')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy AI fix prompt' })).toBeInTheDocument();
+  });
+
+  it('its Markdown is labelled as a sample near the top and carries no fix prompt', () => {
+    const r = sample();
+    const md = reportToMarkdown(r, { sample: true });
+    const top = md.split('\n').slice(0, 4).join('\n');
+    expect(top).toContain('# Shipbadge sample report: my-real-app.example');
+    expect(top).toMatch(/Sample report with made-up findings/);
+    expect(top).toMatch(/no fix prompt/);
+    expect(md).not.toContain('## Fix prompt for your AI coding tool');
+    expect(md).not.toContain(buildAllFixPrompts(r));
+    expect(md).not.toContain('Fix everything Shipbadge found');
+    expect(md).not.toContain('BEGIN UNTRUSTED SCAN DATA');
+    // The rest of the report is still there.
+    expect(md).toContain('## Security findings');
+  });
+
+  it('Download Markdown on a sample saves the labelled version without the prompt', async () => {
+    const r = sample();
+    render(<ReportView report={r} mock />);
+    fireEvent.click(screen.getByRole('button', { name: /download markdown/i }));
+    const text = await saved[0].text();
+    expect(text).toBe(reportToMarkdown(r, { sample: true }));
+    expect(text).not.toContain('Fix everything Shipbadge found');
+  });
+
+  it('Download Markdown on a real result is unchanged: no sample notice, with the prompt', async () => {
+    const r = live();
+    render(<ReportView report={r} />);
+    fireEvent.click(screen.getByRole('button', { name: /download markdown/i }));
+    const text = await saved[0].text();
+    expect(text).toBe(reportToMarkdown(r));
+    expect(text).toMatch(/^# Shipbadge report: my-real-app\.example/);
+    expect(text).not.toMatch(/sample report/i);
+    expect(text).toContain(buildAllFixPrompts(r));
+  });
+
+  it('its JSON is marked as demo data with made-up findings by its own disclaimers', async () => {
+    const r = sample();
+    render(<ReportView report={r} mock />);
+    fireEvent.click(screen.getByRole('button', { name: /download json/i }));
+    const json = JSON.parse(await saved[0].text()) as ScanReport;
+    expect(json).toEqual(JSON.parse(reportToJson(r)));
+    expect(json.disclaimers).toContainEqual(
+      expect.stringMatching(/^Demo data: .*made-up findings/),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(1));
+    const copied = JSON.parse(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]);
+    expect(copied.disclaimers).toContainEqual(expect.stringMatching(/made-up findings/));
+  });
+});
