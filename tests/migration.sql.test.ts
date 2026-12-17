@@ -6,6 +6,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { scanPublicEnvNames } from '../lib/scanner/rules/publicEnv';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const dir = join(__dirname, '..', 'migrations');
@@ -596,6 +597,27 @@ describe('share_create / share_get / share_delete', () => {
     expect(header.location).toBe('https://shared.test/page');
     expect(bare).toEqual({ id: 'n1', category: 'tls', title: 'No location', evidence: 'x' });
     expect(JSON.stringify(report)).not.toMatch(/abcd|app\.js|abc123|zzz/);
+  });
+
+  it('masks a public-env-name finding like every other secret finding', async () => {
+    const value = `${'Qw3rTy9uIo'.repeat(3)}Zx`;
+    const html = `<script id="__NEXT_DATA__">${JSON.stringify({ NEXT_PUBLIC_API_SECRET: value })}</script>`;
+    const [real] = scanPublicEnvNames(html, 'https://shared.test/?token=zzz');
+    expect(real.category).toBe('secret');
+    await reset();
+    await cacheReport('shared.test', {
+      ...rep(),
+      findings: [real],
+    });
+    await create();
+    const got = await get(ID);
+    const [masked] = (got!.report as { findings: Record<string, unknown>[] }).findings;
+    expect(masked.location).toBeUndefined();
+    expect(masked.evidence).toBe(
+      'Secret detected in a client-side bundle. Location hidden in shared reports.',
+    );
+    expect(masked.ruleId).toBe('secret.public_env_name');
+    expect(JSON.stringify(got)).not.toMatch(/Qw3r|NEXT_PUBLIC_API_SECRET|zzz/);
   });
 
   it('the cached row is untouched by a share', async () => {

@@ -243,7 +243,7 @@ export function isPublicByDesignKey(value: string): boolean {
 const PLACEHOLDER_RE =
   /^(?:your|my|example|sample|dummy|test|fake|demo|placeholder|changeme|change[_-]?me|replace|insert|todo|xxx|<)/i;
 
-function isPlaceholder(value: string): boolean {
+export function isPlaceholder(value: string): boolean {
   if (PLACEHOLDER_RE.test(value)) return true;
   if (new Set(value.toLowerCase()).size < 5) return true; // "aaaaaaaaaaaaaaaa", "1111-1111-..."
   return false;
@@ -410,11 +410,19 @@ function browserKeyFinding(
 }
 
 /** Stable, non-reversible identity for de-duplication so the raw value is never kept as a map key. */
-function fingerprint(raw: string): string {
+export function fingerprint(raw: string): string {
   return createHash('sha256').update(raw).digest('hex').slice(0, 16);
 }
 
-export function scanTextForSecrets(content: string, location: string): ScanFinding[] {
+/**
+ * `reported`, when given, collects a fingerprint of every value reported here, so a later check can
+ * skip a value that one of these rules already reported (the value itself is never kept).
+ */
+export function scanTextForSecrets(
+  content: string,
+  location: string,
+  reported?: Set<string>,
+): ScanFinding[] {
   const findings: ScanFinding[] = [];
   const seen = new Set<string>();
 
@@ -438,6 +446,7 @@ export function scanTextForSecrets(content: string, location: string): ScanFindi
       const key = `${rule.id}:${fingerprint(raw)}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      reported?.add(fingerprint(raw));
 
       if (rule.publicIdentifier) {
         const verdict = rule.publicIdentifier({ raw, name, context });

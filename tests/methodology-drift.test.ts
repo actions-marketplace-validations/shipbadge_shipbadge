@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CHECK_GROUPS, type CatalogCheck } from '../lib/scanner/checkCatalog';
 import type { ScanFinding, TlsCertFacts, TlsProbeResult } from '../lib/scanner/types';
 import { SECRET_RULES, scanTextForSecrets } from '../lib/scanner/rules/secrets';
+import { PUBLIC_ENV_RULE, scanPublicEnvNames } from '../lib/scanner/rules/publicEnv';
 import { SENSITIVE_PATH_PROBES } from '../lib/scanner/rules/paths';
 import { SECURITY_HEADERS, analyzeSecurityHeaders } from '../lib/scanner/rules/headers';
 import { analyzeCookies } from '../lib/scanner/rules/cookies';
@@ -133,6 +134,13 @@ async function observed(id: string): Promise<Set<string>> {
       ].join('');
       return sevs(scanTextForSecrets(text, U).filter((f) => f.ruleId === id));
     }
+    case PUBLIC_ENV_RULE.ruleId:
+      return sevs(
+        scanPublicEnvNames(
+          `<script id="__NEXT_DATA__">${JSON.stringify({ NEXT_PUBLIC_API_SECRET: rnd('env', 32) })}</script>`,
+          U,
+        ),
+      );
     case 'source_map':
       return new Set([SOURCE_MAP_SEVERITY]);
     case 'backend.supabase': {
