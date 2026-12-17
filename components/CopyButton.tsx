@@ -132,37 +132,35 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
         }}
       >
         {icon}
-        <span>{label}</span>
+        {/* The label keeps the button's width; the feedback text sits on top of it (no layout jump). */}
+        <Box component="span" sx={{ display: 'inline-grid' }}>
+          <Box component="span" sx={{ gridArea: '1 / 1', opacity: state === 'idle' ? 1 : 0 }}>
+            {label}
+          </Box>
+          {state !== 'idle' && (
+            <Box
+              component="span"
+              aria-hidden="true"
+              sx={{
+                gridArea: '1 / 1',
+                textAlign: 'center',
+                color: state === 'failed' ? SH.crit : SH.mint,
+              }}
+            >
+              {state === 'failed' ? 'Copy failed' : 'Copied'}
+            </Box>
+          )}
+        </Box>
       </Box>
       <Box
         component="span"
         role="status"
         sx={{
           position: 'absolute',
-          ...(compact
-            ? {
-                insetInlineEnd: 'calc(100% + 8px)',
-                insetBlockStart: '50%',
-                transform: 'translateY(-50%)',
-              }
-            : {
-                insetBlockEnd: 'calc(100% + 6px)',
-                insetInlineEnd: 0,
-              }),
-          zIndex: 5,
-          px: '8px',
-          py: '3px',
-          borderRadius: '6px',
-          background: SH.bg2,
-          border: `1px solid ${state === 'failed' ? SH.crit : SH.mintBorder}`,
-          fontSize: '12.5px',
-          fontWeight: 600,
-          fontFamily: SH.font,
-          color: state === 'failed' ? SH.crit : SH.mint,
-          opacity: statusMessage ? 1 : 0,
-          transition: 'opacity .15s',
-          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
-          pointerEvents: 'none',
+          width: '1px',
+          height: '1px',
+          overflow: 'hidden',
+          clipPath: 'inset(50%)',
           whiteSpace: 'nowrap',
         }}
       >
