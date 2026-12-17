@@ -164,3 +164,22 @@ test.describe('headers, metadata and static files', () => {
     expect(og.headers()['content-type']).toBe('image/png');
   });
 });
+
+test.describe('header nav', () => {
+  for (const width of [1200, 1280, 1440]) {
+    test(`Docs and About fit beside the other links at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      const nav = page.getByRole('navigation', { name: 'Main' });
+      await expect(nav.getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs');
+      await expect(nav.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about');
+      const brand = await page.getByRole('link', { name: 'Shipbadge home' }).boundingBox();
+      const first = await nav.getByRole('link').first().boundingBox();
+      const last = await nav.getByRole('link', { name: 'About' }).boundingBox();
+      const scan = await page.getByRole('button', { name: 'Scan free', exact: true }).boundingBox();
+      expect(brand!.x + brand!.width).toBeLessThanOrEqual(first!.x);
+      expect(last!.x + last!.width).toBeLessThanOrEqual(scan!.x);
+      await expectNoHorizontalOverflow(page);
+    });
+  }
+});

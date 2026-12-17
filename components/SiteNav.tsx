@@ -6,7 +6,7 @@ import { Icon } from '@/components/Icon';
 import dynamic from 'next/dynamic';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BRAND, SECTION_LINKS, sectionHref } from '@/lib/ui/siteConfig';
+import { BRAND, PAGE_LINKS, SECTION_LINKS, sectionHref } from '@/lib/ui/siteConfig';
 import { SH } from '@/lib/ui/theme/tokens';
 import { btnMintSx, btnSmSx, wrapSx } from '@/lib/ui/theme/styles';
 import { Logo } from '@/components/Logo';
@@ -104,6 +104,11 @@ export const SiteNav: React.FC = () => (
       >
         {SECTION_LINKS.map((l) => (
           <Box component={NextLink} key={l.to} href={sectionHref(l.to)} sx={navLinkSx}>
+            {l.label}
+          </Box>
+        ))}
+        {PAGE_LINKS.map((l) => (
+          <Box component={NextLink} key={l.to} href={l.to} sx={navLinkSx}>
             {l.label}
           </Box>
         ))}
