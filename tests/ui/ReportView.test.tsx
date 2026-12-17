@@ -52,6 +52,28 @@ const pqRow = () => {
   return label.parentElement!.parentElement as HTMLElement;
 };
 
+describe('ReportView CI snippet', () => {
+  it('shows the Gate this in CI card with the scanned site on a real result', () => {
+    render(<ReportView report={baseReport()} />);
+    const card = screen.getByTestId('ci-snippet');
+    expect(card).toHaveTextContent('Gate this in CI');
+    expect(card).toHaveTextContent(/only scan sites you own/i);
+    expect(screen.getByTestId('ci-snippet-code').textContent).toContain(
+      "url: 'https://example.com/'",
+    );
+    expect(screen.getByTestId('ci-snippet-code').textContent).toContain(
+      'uses: shipbadge/shipbadge@v1',
+    );
+    expect(within(card).getByRole('button', { name: 'Copy CI step' })).toBeInTheDocument();
+  });
+
+  it('is hidden on the sample report, like the AI fix prompt', () => {
+    render(<ReportView report={buildMockScanReport('https://example.com/')} mock />);
+    expect(screen.queryByTestId('ci-snippet')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy AI fix prompt' })).toBeNull();
+  });
+});
+
 describe('ReportView', () => {
   it('renders the mock report: grade, counts, sample tag, sorted findings and disclaimers', () => {
     const report = buildMockScanReport('https://example.com/');
