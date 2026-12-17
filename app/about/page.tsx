@@ -67,9 +67,10 @@ export default function AboutPage() {
       <H2>How it scans</H2>
       <P>
         Scans are read-only and send only GET requests: no exploits, no form submissions and no
-        logins with user credentials. The scanner, <L to="/bot">ShipbadgeBot</L>, only runs when a
-        person or an agent asks for a specific URL, and it reads robots.txt first. Only scan sites
-        you own or are authorized to test (see <L to="/acceptable-use">Acceptable Use</L>).
+        logins with user credentials. The scanner, <L to="/bot">ShipbadgeBot</L>, runs when a person
+        or an agent asks for a specific URL, plus a scheduled daily refresh of the example sites on
+        the scan page, and it reads robots.txt first. Only scan sites you own or are authorized to
+        test (see <L to="/acceptable-use">Acceptable Use</L>).
       </P>
 
       <H2>Contact</H2>

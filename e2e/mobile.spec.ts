@@ -78,7 +78,7 @@ test.describe('mobile tap targets and text size', () => {
       await page.goto('/scan');
       await page.getByLabel('Website URL to scan').fill('my-app.dev');
       await page.getByRole('button', { name: /Run free quick scan/ }).click();
-      await expect(page.getByText(/Exposure score 42\/100/)).toBeVisible();
+      await expect(page.getByText(/Exposure score 33\/100/)).toBeVisible();
       const result = await audit(page);
       expect(result.smallTargets, 'interactive elements under 44x44').toEqual([]);
       expect(result.smallText, 'text under 12px').toEqual([]);

@@ -140,7 +140,8 @@ const TlsRow: React.FC<{ label: string; tip: string; children: React.ReactNode }
 );
 
 function formatCertKey(cert: TlsCertificateSummary): string {
-  return `${cert.keyType} ${cert.keyBits}-bit${cert.curve ? ` (${cert.curve})` : ''}`;
+  const bits = cert.keyBits == null ? '' : ` ${cert.keyBits}-bit`;
+  return `${cert.keyType}${bits}${cert.curve ? ` (${cert.curve})` : ''}`;
 }
 
 function expiryDisplay(days: number): { text: string; color?: string } {
@@ -171,7 +172,7 @@ const TlsCertRows: React.FC<{ cert: TlsCertificateSummary }> = ({ cert }) => {
       </TlsRow>
       <TlsRow label="Issuer" tip="Certificate authority that issued the leaf certificate.">
         <Box component="span" sx={{ wordBreak: 'break-word' }}>
-          {cert.issuer}
+          {cert.issuer || '—'}
         </Box>
       </TlsRow>
       <TlsRow label="Expires" tip="Days until the leaf certificate's notAfter date.">
@@ -304,7 +305,7 @@ export const TlsReadinessCard: React.FC<{ tls: TlsSummary }> = ({ tls }) => {
 export interface ReportViewProps {
   report: ScanReport;
   mock?: boolean;
-  /** When the report came from the short result cache: how long ago it was made, e.g. "3 minutes ago". */
+  /** Age of a cached result, e.g. "3 minutes ago", or '' when its timestamp is unavailable. */
   cachedAgo?: string | null;
   /**
    * When the site reached its daily scan limit and this is its latest stored report: the time that
@@ -319,7 +320,7 @@ export interface ReportViewProps {
   shared?: boolean;
 }
 
-const liveTagSx = {
+const resultTagSx = {
   flexShrink: 0,
   fontSize: '10.5px',
   fontWeight: 700,
@@ -362,8 +363,14 @@ export const ReportView: React.FC<ReportViewProps> = ({
         mock ? (
           <SampleTag>Sample report</SampleTag>
         ) : (
-          <Box component="span" sx={liveTagSx}>
-            {shared ? 'Shared report' : 'Live result'}
+          <Box component="span" sx={resultTagSx}>
+            {shared
+              ? 'Shared report'
+              : staleAt != null
+                ? 'Stale result'
+                : cachedAgo != null
+                  ? 'Cached result'
+                  : 'Live result'}
           </Box>
         )
       }
@@ -405,7 +412,11 @@ export const ReportView: React.FC<ReportViewProps> = ({
             mt: '14px',
           }}
         >
-          <ReportActions report={report} shareToken={mock || shared ? null : shareToken} />
+          <ReportActions
+            report={report}
+            sample={mock}
+            shareToken={mock || shared ? null : shareToken}
+          />
           <Box
             component={NextLink}
             href="/methodology"

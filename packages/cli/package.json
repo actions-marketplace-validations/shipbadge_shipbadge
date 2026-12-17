@@ -1,6 +1,6 @@
 {
   "name": "shipbadge",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Free passive exposure scan for AI-built apps, from the command line and CI.",
   "license": "Apache-2.0",
   "type": "module",

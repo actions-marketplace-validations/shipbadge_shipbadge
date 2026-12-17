@@ -36,20 +36,34 @@ function fence(text: string): string[] {
   return [ticks + 'text', text, ticks];
 }
 
-/** A readable Markdown report: scores, findings with fixes, AI-readiness, TLS and the combined fix prompt. */
-export function reportToMarkdown(report: ScanReport): string {
+/** The notice at the top of a sample report's Markdown export. */
+export const SAMPLE_MARKDOWN_NOTICE =
+  '> **Sample report with made-up findings.** No scan of this site was run, so nothing below is a real result, and there is no fix prompt.';
+
+export interface MarkdownOptions {
+  /** The made-up sample report: labelled as such, and without the fix prompt. */
+  sample?: boolean;
+}
+
+/**
+ * A readable Markdown report: scores, findings with fixes, AI-readiness, TLS and the combined fix
+ * prompt. A sample report gets a notice at the top and no fix prompt.
+ */
+export function reportToMarkdown(report: ScanReport, options: MarkdownOptions = {}): string {
   const { meta, summary, tls, aiReadiness: ai } = report;
   const grade = scoreToGrade(summary.score);
   const findings = [...report.findings].sort(
     (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
   );
 
-  const lines: string[] = [
-    `# Shipbadge report: ${reportHost(report)}`,
+  const lines: string[] = options.sample
+    ? [`# Shipbadge sample report: ${reportHost(report)}`, '', SAMPLE_MARKDOWN_NOTICE]
+    : [`# Shipbadge report: ${reportHost(report)}`];
+  lines.push(
     '',
     `- Scanned: ${meta.completedAt} (${meta.mode} scan, ${meta.pagesFetched} pages)`,
     `- Security exposure score: **${summary.score}/100** (Grade ${grade})`,
-  ];
+  );
   if (ai) lines.push(`- AI-readiness score: **${ai.score}/100**`);
   lines.push(
     `- Findings: ${summary.critical} critical, ${summary.high} high, ${summary.medium} medium, ${summary.low} low, ${summary.info} info`,
@@ -88,7 +102,15 @@ export function reportToMarkdown(report: ScanReport): string {
     lines.push('');
   }
 
-  lines.push('## Fix prompt for your AI coding tool', '', ...fence(buildAllFixPrompts(report)), '');
+  // The sample's findings are made up, so a prompt to "fix" them would only mislead.
+  if (!options.sample) {
+    lines.push(
+      '## Fix prompt for your AI coding tool',
+      '',
+      ...fence(buildAllFixPrompts(report)),
+      '',
+    );
+  }
 
   if (report.disclaimers.length > 0) {
     lines.push('---', '', ...report.disclaimers.map((d) => `_${oneLine(d)}_`), '');

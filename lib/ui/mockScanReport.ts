@@ -52,7 +52,7 @@ export function buildMockScanReport(targetUrl: string): ScanReport {
       medium: 1,
       low: 1,
       info: tls ? 2 : 1,
-      score: 42,
+      score: tls ? 33 : 34, // The public identifier is neutral; the TLS note costs one point.
     },
     findings: [
       {
@@ -114,6 +114,7 @@ export function buildMockScanReport(targetUrl: string): ScanReport {
       },
       {
         id: 'f6',
+        ruleId: 'secret.public_client_identifier',
         severity: 'info',
         category: 'misconfig',
         title: 'Supabase project URL in client',
@@ -210,7 +211,7 @@ export function buildMockScanReport(targetUrl: string): ScanReport {
       'Passive scan only; not a penetration test or guarantee of security.',
       'Secrets are reported with redacted previews only; plaintext secrets are not stored.',
       'Verify findings before remediation; some patterns may be test fixtures.',
-      'Demo data — shown when mock mode is enabled or the scanner API is unavailable.',
+      'Demo data: this is a sample report with made-up findings, not a scan of this site.',
     ],
   };
 }

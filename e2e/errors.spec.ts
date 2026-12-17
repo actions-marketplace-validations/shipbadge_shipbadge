@@ -120,6 +120,9 @@ test.describe('scan error states', () => {
     const bodies = await mockScan(page, (route) => json(route, 200, okBody()));
     await page.goto('/scan?demo=1');
     await expect(page.getByText('Sample report', { exact: true })).toBeVisible();
+    // Its findings are made up, so it offers no fix prompt (the exports stay).
+    await expect(page.getByRole('button', { name: 'Copy JSON' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /copy AI fix prompt/i })).toHaveCount(0);
     expect(bodies).toHaveLength(0);
   });
 });

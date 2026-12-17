@@ -57,7 +57,7 @@ describe('ScanClient (the /scan page)', () => {
 
     expect(screen.getByRole('heading', { name: /Scan your AI-built app/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Run free quick scan/i })).toBeInTheDocument();
-    expect(await screen.findByText(/Exposure score 42\/100/)).toBeInTheDocument();
+    expect(await screen.findByText(/Exposure score 33\/100/)).toBeInTheDocument();
     expect(screen.getByText('Sample report')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /TLS & quantum readiness/ })).toBeInTheDocument();
     expect(screen.getByText(/· sample report/)).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe('ScanClient (the /scan page)', () => {
     runScan.mockResolvedValue(okReport('https://slow.example/'));
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByText(/Exposure score 42\/100/)).toBeInTheDocument();
+    expect(await screen.findByText('Live result')).toBeInTheDocument();
     expect(runScan).toHaveBeenCalledTimes(2);
     expect(runScan).toHaveBeenLastCalledWith('slow.example');
   });
@@ -113,7 +113,7 @@ describe('ScanClient (the /scan page)', () => {
       cached: false,
     });
 
-    expect(await screen.findByText(/Exposure score 42\/100/)).toBeInTheDocument();
+    expect(await screen.findByText('Live result')).toBeInTheDocument();
     expect(screen.queryByText('Sample report')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cached-note')).not.toBeInTheDocument();
     expect(screen.getByText('Yes')).toBeInTheDocument();
@@ -134,11 +134,21 @@ describe('ScanClient (the /scan page)', () => {
       startScan();
 
       const note = await screen.findByTestId('cached-note');
+      expect(screen.getByText('Cached result')).toBeInTheDocument();
+      expect(screen.queryByText('Live result')).not.toBeInTheDocument();
       expect(note).toHaveTextContent('Cached result from 7 minutes ago');
       expect(note).toHaveTextContent('did not use one of your free scans');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('keeps the cached label even without a timestamp', async () => {
+    runScan.mockResolvedValue({ ...okReport(), cached: true });
+    renderPage();
+    startScan();
+    expect(await screen.findByText('Cached result')).toBeInTheDocument();
+    expect(screen.queryByText('Live result')).not.toBeInTheDocument();
   });
 
   it('words a cached example scan as refreshed daily, not as a recent scan of the user', async () => {
@@ -171,7 +181,7 @@ describe('ScanClient (the /scan page)', () => {
     });
     try {
       const first = renderPage('demo=1');
-      expect(await screen.findByText(/Exposure score 42\/100/)).toBeInTheDocument();
+      expect(await screen.findByText(/Exposure score 33\/100/)).toBeInTheDocument();
       expect(scrollIntoView).not.toHaveBeenCalled();
       first.unmount();
 
@@ -276,7 +286,7 @@ describe('ScanClient (the /scan page)', () => {
       expect(alert).toHaveTextContent(whenRe);
       const help = screen.getByTestId('busy-help');
       expect(help).toHaveTextContent(/not a finding|network|within a few seconds|used/);
-      expect(help).toHaveTextContent('Results stay cached for 10 minutes');
+      expect(help).toHaveTextContent('Home-page results are normally cached for 10 minutes');
       expect(alert.textContent).not.toMatch(/RATE_LIMITED|TARGET_LIMIT|SCANNER_BUSY|BURST/);
       const withExamples = kind === 'target_limit' || kind === 'busy';
       if (!withExamples) {
@@ -328,6 +338,8 @@ describe('ScanClient (the /scan page)', () => {
     renderPage();
     startScan();
     const note = await screen.findByTestId('stale-note');
+    expect(screen.getByText('Stale result')).toBeInTheDocument();
+    expect(screen.queryByText('Live result')).not.toBeInTheDocument();
     expect(note).toHaveTextContent(
       /^Showing the latest result from .+\. This site has reached today's scan limit\.$/,
     );
@@ -343,7 +355,7 @@ describe('ScanClient (the /scan page)', () => {
 
     const first = renderPage();
 
-    expect(await screen.findByText(/Exposure score 42\/100/)).toBeInTheDocument();
+    expect(await screen.findByText('Live result')).toBeInTheDocument();
     expect(screen.getByRole('textbox')).toHaveValue('https://my-app.example/');
     expect(runScan).toHaveBeenCalledTimes(1);
     expect(runScan).toHaveBeenCalledWith('https://my-app.example/');
@@ -404,6 +416,6 @@ describe('ScanClient (the /scan page)', () => {
 
     expect(screen.getByRole('textbox')).toHaveValue('https://expired.badssl.com/');
     await waitFor(() => expect(runScan).toHaveBeenCalledWith('https://expired.badssl.com/'));
-    expect(await screen.findByText(/Exposure score 42\/100/)).toBeInTheDocument();
+    expect(await screen.findByText('Live result')).toBeInTheDocument();
   });
 });

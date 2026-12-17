@@ -17,13 +17,13 @@ export const ACTION_MARKETPLACE_URL = 'https://github.com/marketplace/actions/sh
 export const X_HANDLE = '@shipbadge';
 export const X_URL = 'https://x.com/shipbadge';
 
-/** Where public questions, abuse reports and opt-outs go. */
+/** Public questions and bug reports. */
 export const CONTACT_URL = `${REPO_URL}/issues`;
 
 /** Who runs the site, named on the legal pages. */
 export const OPERATOR_NAME = 'Shipbadge';
 
-/** Private contact: privacy requests, security reports and anything that should not be public. */
+/** Private contact for abuse, opt-outs, takedowns, privacy requests and security reports. */
 export const CONTACT_EMAIL = 'shipbadge.dev@gmail.com';
 export const CONTACT_MAILTO = `mailto:${CONTACT_EMAIL}`;
 
@@ -41,5 +41,5 @@ export const SITE_INDEXABLE = process.env.SITE_INDEXABLE === 'true';
 
 /** Pages whose text changed on December 10, 2026 (the interest counter, the scan limits) carry this date instead. */
 export const LAST_UPDATED_DEC_10 = 'December 10, 2026';
-export const LAST_UPDATED_DEC_12 = 'December 12, 2026';
+export const LAST_UPDATED_DEC_13 = 'December 13, 2026';
 export const LAST_UPDATED = 'December 9, 2026';

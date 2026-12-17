@@ -302,7 +302,7 @@
         },
         "responses": {
           "200": {
-            "description": "A JSON-RPC 2.0 response. Tool errors (rate limit, blocked target) are `result.isError: true`.",
+            "description": "A JSON-RPC 2.0 response. Unknown methods (-32601) and unknown tools or invalid parameters (-32602) use `error`. Tool failures (rate limit, blocked target) use `result.isError: true`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -313,22 +313,28 @@
             }
           },
           "202": {
-            "description": "A notification was accepted (no body)."
+            "description": "A notification or client response was accepted (no body)."
           },
           "400": {
-            "description": "Parse error or invalid request (JSON-RPC error -32700 or -32600)."
+            "description": "JSON-RPC parse error (-32700), invalid request or batch (-32600), invalid protocol metadata or missing clientCapabilities (-32602), header/body mismatch or missing required version metadata (-32020), or unsupported protocol version in the header or envelope (-32022, with supported versions in error.data.supported)."
           },
           "403": {
-            "description": "A cross-site Origin header (JSON-RPC error)."
+            "description": "A cross-site Origin header (-32600), or an HTML page from the firewall when the URL is a private or local address with a scheme, such as http://localhost:3000 (not JSON-RPC)."
+          },
+          "405": {
+            "description": "GET and DELETE are not supported (-32000; Allow: POST)."
           },
           "413": {
-            "description": "Body over 8192 bytes."
+            "description": "Body over 8192 bytes (-32600)."
           },
           "415": {
-            "description": "Content-Type is not application/json."
+            "description": "Content-Type is not application/json (-32600)."
           },
           "429": {
-            "description": "Too many requests in a short time (see Retry-After)."
+            "description": "Too many requests in a short time (-32000; see Retry-After)."
+          },
+          "503": {
+            "description": "Server busy: no client address available for quota checks (-32000; Retry-After: 5)."
           }
         }
       }
@@ -744,10 +750,19 @@
       },
       "Report": {
         "type": "object",
-        "required": ["meta", "summary", "findings"],
+        "required": ["meta", "summary", "findings", "disclaimers"],
         "properties": {
           "meta": {
             "type": "object",
+            "required": [
+              "scanId",
+              "targetUrl",
+              "mode",
+              "startedAt",
+              "completedAt",
+              "pagesFetched",
+              "durationMs"
+            ],
             "properties": {
               "scanId": {
                 "type": "string"
@@ -760,6 +775,7 @@
               },
               "mode": {
                 "type": "string",
+                "description": "The public scan endpoint only returns quick reports.",
                 "enum": ["quick"]
               },
               "startedAt": {
@@ -779,6 +795,7 @@
               "partial": {
                 "type": "object",
                 "description": "Present when some checks could not run.",
+                "required": ["reason", "message"],
                 "properties": {
                   "reason": {
                     "type": "string"
@@ -802,7 +819,7 @@
           },
           "summary": {
             "type": "object",
-            "required": ["score"],
+            "required": ["score", "critical", "high", "medium", "low", "info"],
             "properties": {
               "score": {
                 "type": "integer",
@@ -846,8 +863,43 @@
           },
           "tls": {
             "type": "object",
-            "additionalProperties": true,
-            "description": "TLS and post-quantum readiness summary (https targets only)."
+            "description": "TLS and post-quantum readiness summary (https targets only).",
+            "required": ["host", "port", "version", "pqHybrid"],
+            "properties": {
+              "host": { "type": "string" },
+              "port": { "type": "integer" },
+              "version": { "type": ["string", "null"] },
+              "pqHybrid": { "enum": [true, false, "unknown"] },
+              "keyExchangeGroup": { "type": "string" },
+              "cert": {
+                "type": "object",
+                "required": [
+                  "keyType",
+                  "notBefore",
+                  "notAfter",
+                  "daysUntilExpiry",
+                  "lifetimeDays",
+                  "maxLifetimeDays"
+                ],
+                "properties": {
+                  "subject": { "type": "string" },
+                  "issuer": { "type": "string" },
+                  "keyType": { "type": "string" },
+                  "keyBits": { "type": "integer" },
+                  "curve": { "type": "string" },
+                  "signatureAlgorithm": { "type": "string" },
+                  "notBefore": { "type": "string", "format": "date-time" },
+                  "notAfter": { "type": "string", "format": "date-time" },
+                  "daysUntilExpiry": { "type": "integer" },
+                  "lifetimeDays": { "type": "integer" },
+                  "maxLifetimeDays": { "type": "integer" },
+                  "autoRenewSignal": { "type": ["boolean", "string"] }
+                }
+              },
+              "chromeP256Distrust": { "type": "boolean" },
+              "leafOutlivesCutoff": { "type": "boolean" },
+              "error": { "type": "string" }
+            }
           },
           "aiReadiness": {
             "$ref": "#/components/schemas/AiReadiness"
@@ -856,7 +908,15 @@
       },
       "Finding": {
         "type": "object",
-        "required": ["id", "severity", "category", "title", "remediation"],
+        "required": [
+          "id",
+          "severity",
+          "category",
+          "title",
+          "description",
+          "evidence",
+          "remediation"
+        ],
         "properties": {
           "id": {
             "type": "string"

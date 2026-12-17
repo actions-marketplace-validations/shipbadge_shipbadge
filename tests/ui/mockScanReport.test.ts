@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { countBySeverity, scoreFromFindings } from '@/lib/scanner/scoring';
 import { buildMockScanReport } from '@/lib/ui/mockScanReport';
 
 describe('buildMockScanReport', () => {
+  it.each(['http', 'https'])('uses the published scoring rules for %s', (scheme) => {
+    const { findings, summary } = buildMockScanReport(`${scheme}://example.com/`);
+    expect(summary).toEqual({ ...countBySeverity(findings), score: scoreFromFindings(findings) });
+    // The public identifier costs nothing; only HTTPS adds a one-point TLS note.
+    expect(summary.score).toBe(100 - 25 - 2 * 15 - 8 - 3 - (scheme === 'https' ? 1 : 0));
+  });
+
   it('includes a TLS summary with PQ hybrid "unknown" for https targets', () => {
     const report = buildMockScanReport('https://example.com/');
 

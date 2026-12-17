@@ -12,6 +12,7 @@ export interface ScanFinding {
   evidence: string;
   location?: string;
   remediation: string;
+  ruleId?: string;
 }
 
 export interface ScanPartialInfo {
@@ -36,14 +37,14 @@ export interface ScanMeta {
 }
 
 export interface TlsCertificateSummary {
-  subject: string;
-  issuer: string;
+  subject?: string;
+  issuer?: string;
   /** e.g. 'EC' | 'RSA' */
   keyType: string;
-  keyBits: number;
+  keyBits?: number;
   /** Named curve for EC keys, e.g. 'prime256v1'. */
   curve?: string;
-  signatureAlgorithm: string;
+  signatureAlgorithm?: string;
   notBefore: string;
   notAfter: string;
   daysUntilExpiry: number;
@@ -62,7 +63,7 @@ export interface TlsSummary {
   host: string;
   port: number;
   /** e.g. 'TLSv1.3' */
-  version: string;
+  version: string | null;
   pqHybrid: PqHybridStatus;
   keyExchangeGroup?: string;
   cert?: TlsCertificateSummary;

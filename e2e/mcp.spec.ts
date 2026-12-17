@@ -79,4 +79,5 @@ test('the landing page shows the MCP config and the CLI one-liner', async ({ pag
   const section = page.locator('#agents');
   await expect(section).toContainText('claude mcp add --transport http shipbadge');
   await expect(section).toContainText('npx shipbadge https://staging.your-app.com');
+  await expect(section).not.toContainText('not on npm');
 });

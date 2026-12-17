@@ -35,7 +35,7 @@ describe('buildAiFixPrompt', () => {
     const prompt = buildAiFixPrompt(buildMockScanReport('https://my-app.vercel.app/'));
 
     expect(prompt).toContain('https://my-app.vercel.app/');
-    expect(prompt).toContain('Exposure score: 42/100 (Grade F, quick scan).');
+    expect(prompt).toContain('Exposure score: 33/100 (Grade F, quick scan).');
     expect(prompt).toContain('BEGIN UNTRUSTED SCAN DATA');
     expect(prompt).toContain('1. [CRITICAL] Likely API key in client bundle');
     expect(prompt).toContain('Fix: Move secrets to server-side environment variables.');

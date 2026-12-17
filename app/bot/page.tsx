@@ -1,13 +1,13 @@
 import { JsonLd } from '@/components/JsonLd';
 import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
-import { BOT_USER_AGENT, CONTACT_URL } from '@/lib/site';
+import { BOT_USER_AGENT, CONTACT_EMAIL, CONTACT_MAILTO } from '@/lib/site';
 import { A, Code, H2, L, LegalPage, P, Pre } from '@/components/legal/LegalKit';
 
 const PAGE = {
   title: 'ShipbadgeBot',
   description:
-    'ShipbadgeBot is the passive, read-only scanner behind Shipbadge. It only scans when a user or agent asks, and it honors robots.txt.',
+    'ShipbadgeBot runs read-only scans on request and refreshes the scanner’s example sites daily. Learn how to opt out.',
   path: '/bot',
 };
 
@@ -20,9 +20,8 @@ export default function BotPage() {
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
       />
       <P>
-        ShipbadgeBot is the scanner behind <L to="/scan">Shipbadge</L>. If you see it in your server
-        logs, someone asked Shipbadge to check your site. Its requests identify themselves with this
-        user agent:
+        ShipbadgeBot is the scanner behind <L to="/scan">Shipbadge</L>. You can identify its
+        requests in your server logs by this user agent:
       </P>
       <div style={{ marginTop: 12 }}>
         <Code>{BOT_USER_AGENT}</Code>
@@ -38,8 +37,8 @@ export default function BotPage() {
 
       <H2>When it runs</H2>
       <P>
-        ShipbadgeBot never crawls on its own. It scans a site only when a person using the Shipbadge
-        scanner or an AI agent calling the Shipbadge API requests that specific URL.
+        ShipbadgeBot scans a specific URL when a person or agent requests it. The only exception is
+        a scheduled daily refresh of the example sites listed on the <L to="/scan">scan page</L>.
       </P>
 
       <H2>robots.txt and opting out</H2>
@@ -58,9 +57,9 @@ export default function BotPage() {
 
       <H2>Report abuse</H2>
       <P>
-        If you think ShipbadgeBot scanned a site it should not have, or you want to ask about a
-        scan, open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A>. Only scan sites you own or
-        are authorized to test. See <L to="/acceptable-use">Acceptable Use</L>.
+        To report abuse, request an opt-out or ask about a scan, email{' '}
+        <A href={CONTACT_MAILTO}>{CONTACT_EMAIL}</A>. Only scan sites you own or are authorized to
+        test. See <L to="/acceptable-use">Acceptable Use</L>.
       </P>
     </LegalPage>
   );

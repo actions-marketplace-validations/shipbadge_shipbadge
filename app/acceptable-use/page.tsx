@@ -1,7 +1,7 @@
 import { JsonLd } from '@/components/JsonLd';
 import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
-import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_URL, LAST_UPDATED_DEC_12 } from '@/lib/site';
+import { CONTACT_EMAIL, CONTACT_MAILTO, LAST_UPDATED_DEC_13 } from '@/lib/site';
 import { A, Code, H2, L, LegalPage, P, Pre, UL } from '@/components/legal/LegalKit';
 
 const PAGE = {
@@ -19,14 +19,15 @@ export default function AcceptableUsePage() {
       eyebrow="Shipbadge legal"
       title="Acceptable Use"
       headingId="dl-aup-heading"
-      updated={LAST_UPDATED_DEC_12}
+      updated={LAST_UPDATED_DEC_13}
     >
       <JsonLd
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
       />
       <P gapTop>
-        Shipbadge scans websites on request. These rules keep that safe for the people who run those
-        sites. They apply to everyone who uses Shipbadge, in the browser or through the free API.
+        Shipbadge scans websites on request, except for a scheduled daily refresh of the example
+        sites on the scan page. These rules apply to everyone who uses Shipbadge, in the browser or
+        through the free API.
       </P>
 
       <H2>Scan only what you are allowed to scan</H2>
@@ -65,8 +66,9 @@ export default function AcceptableUsePage() {
         site owner&apos;s agreement. Shared reports hide the location and a preview of any secret,
         but they still describe weaknesses, so do not post a link to a site that is not yours. The
         person who creates a link cannot revoke it. If a shared report about your site should not be
-        public, or a link is being misused, open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A>{' '}
-        with the link and we will take it down and, if you ask, add your site to our block list.
+        public, or a link is being misused, email the link to{' '}
+        <A href={CONTACT_MAILTO}>{CONTACT_EMAIL}</A>. We will take it down and, if you ask, add your
+        site to our block list.
       </P>
 
       <H2>Blocking</H2>
@@ -81,17 +83,16 @@ export default function AcceptableUsePage() {
       </P>
       <Pre>{'User-agent: ShipbadgeBot\nDisallow: /'}</Pre>
       <P gapTop>
-        You can also open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A> and we will add your
-        site to our block list.
+        You can also email <A href={CONTACT_MAILTO}>{CONTACT_EMAIL}</A> to ask us to add your site
+        to our block list.
       </P>
 
       <H2>Report abuse</H2>
       <P>
         If you think Shipbadge was used against your site or someone else&apos;s in a way that
-        breaks these rules, open an issue at <A href={CONTACT_URL}>{CONTACT_URL}</A>. Include the
-        site, the approximate time, and the ShipbadgeBot request lines from your logs if you have
-        them. Please do not post secrets or private details in a public issue; email{' '}
-        <A href={CONTACT_MAILTO}>{CONTACT_EMAIL}</A> for those.
+        breaks these rules, email <A href={CONTACT_MAILTO}>{CONTACT_EMAIL}</A>. Include the
+        hostname, approximate time and any relevant ShipbadgeBot log lines. Remove credentials,
+        query strings and personal data first.
       </P>
 
       <P gapTop>

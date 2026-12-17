@@ -4,7 +4,7 @@ import React from 'react';
 import { Box, Drawer } from '@mui/material';
 import { Icon } from '@/components/Icon';
 import NextLink from 'next/link';
-import { BRAND, SECTION_LINKS, sectionHref } from '@/lib/ui/siteConfig';
+import { BRAND, PAGE_LINKS, SECTION_LINKS, sectionHref } from '@/lib/ui/siteConfig';
 import { SH } from '@/lib/ui/theme/tokens';
 import { focusRingSx } from '@/lib/ui/theme/styles';
 import { iconButtonSx, navLinkSx } from '@/components/navStyles';
@@ -76,6 +76,11 @@ export default function MobileDrawer({ onClose: close }: { onClose: () => void }
         <Box component={NextLink} href="/scan" onClick={close} sx={drawerLinkSx}>
           Scanner
         </Box>
+        {PAGE_LINKS.map((l) => (
+          <Box component={NextLink} key={l.to} href={l.to} onClick={close} sx={drawerLinkSx}>
+            {l.label}
+          </Box>
+        ))}
       </Box>
     </Drawer>
   );

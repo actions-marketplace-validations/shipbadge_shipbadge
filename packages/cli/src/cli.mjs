@@ -1,9 +1,8 @@
 // Shipbadge CLI: scan a public site through the free API and print the result.
-// Zero dependencies, Node 18 or newer. Exit codes: 0 ok, 1 finding at or above --fail-on,
-// 2 usage or network or API error, 3 rate limited or scanner busy, 4 unexpected internal error.
+// Zero dependencies, Node 18 or newer. See USAGE for exit codes.
 import { appendFileSync } from 'node:fs';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 export const DEFAULT_API = 'https://shipbadge.com';
 export const LEVELS = ['critical', 'high', 'medium', 'low'];
 const RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
@@ -26,9 +25,8 @@ Options:
 
 Use -- before a URL that starts with a dash.
 
-Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage or network error,
-3 rate limited, target limit, only a stale result available, or scanner busy (the free scan
-limit is per IP address),
+Exit codes: 0 success, 1 finding at or above --fail-on, 2 usage, network or other API error,
+3 rate or site limit (429), scanner busy (503) or stale result without --allow-stale,
 4 unexpected internal error.`;
 
 export const MIN_NODE_MAJOR = 18;
@@ -346,6 +344,14 @@ async function run(argv, io) {
             : `shipbadge: rate limited. The free scan limit is per IP address (a few scans per day)${retryAfter ? `; retry in ${clean(retryAfter)} s` : ''}. CI runners often share an address, so a limit hit there is not always your own usage.`,
     );
     return 3;
+  }
+  if (status === 403 && !body) {
+    // The platform firewall answers addresses such as http://localhost:3000 or http://10.0.0.1 with a
+    // bare HTML 403, before the request reaches the scanner.
+    stderr(
+      `shipbadge: the firewall blocked ${clean(opts.url)} (HTTP 403). This usually means a private, local or IP address. Scan a public site by its https URL.`,
+    );
+    return 2;
   }
   if (status !== 200 || !body?.success || !body.report) {
     stderr(

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box } from '@mui/material';
 import { CopyButton } from '@/components/CopyButton';
 import { Icon } from '@/components/Icon';
+import { formatUtcDate } from '@/lib/formatDate';
 import { buildAiFixPrompt } from '@/lib/ui/fixPrompt';
 import {
   downloadText,
@@ -38,14 +39,21 @@ const actionSx = {
   '&:disabled': { opacity: 0.6, cursor: 'progress' },
 } as const;
 
-const DownloadButtons: React.FC<{ report: ScanReport }> = ({ report }) => (
+const DownloadButtons: React.FC<{ report: ScanReport; sample?: boolean }> = ({
+  report,
+  sample,
+}) => (
   <>
     <Box
       component="button"
       type="button"
       sx={actionSx}
       onClick={() =>
-        downloadText(reportFilename(report, 'md'), 'text/markdown', reportToMarkdown(report))
+        downloadText(
+          reportFilename(report, 'md'),
+          'text/markdown',
+          reportToMarkdown(report, { sample }),
+        )
       }
     >
       <Icon name="download" size={15} />
@@ -117,11 +125,9 @@ const ShareControl: React.FC<{ shareToken: string }> = ({ shareToken }) => {
             Share link created.
           </Box>{' '}
           Anyone with this link can read this report until it expires
-          {state.expiresAt
-            ? ` on ${new Date(state.expiresAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}`
-            : ' in 30 days'}
-          . You cannot revoke it yourself; to have it taken down, ask through the contact link on
-          the Acceptable Use page.
+          {state.expiresAt ? ` on ${formatUtcDate(state.expiresAt)}` : ' in 30 days'}. You cannot
+          revoke it yourself; to have it taken down, ask through the contact link on the Acceptable
+          Use page.
         </Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
           <Box
@@ -175,14 +181,21 @@ export interface ReportActionsProps {
   report: ScanReport;
   /** From the scan response. Absent for sample and shared reports, which show no share button. */
   shareToken?: string | null;
+  /**
+   * The made-up sample report: no fix prompt (its findings are not real), and the Markdown export
+   * is labelled as a sample. Its JSON carries the report's own "Demo data" disclaimer.
+   */
+  sample?: boolean;
 }
 
 /** Copy, export and share actions for a report. */
-export const ReportActions: React.FC<ReportActionsProps> = ({ report, shareToken }) => (
+export const ReportActions: React.FC<ReportActionsProps> = ({ report, shareToken, sample }) => (
   <>
-    <CopyButton text={() => buildAiFixPrompt(report)} label="Copy AI fix prompt" accent />
+    {!sample && (
+      <CopyButton text={() => buildAiFixPrompt(report)} label="Copy AI fix prompt" accent />
+    )}
     <CopyButton text={() => reportToJson(report)} label="Copy JSON" />
-    <DownloadButtons report={report} />
+    <DownloadButtons report={report} sample={sample} />
     {/* keyed: a different scan result starts again from the button */}
     {shareToken && <ShareControl key={shareToken} shareToken={shareToken} />}
   </>

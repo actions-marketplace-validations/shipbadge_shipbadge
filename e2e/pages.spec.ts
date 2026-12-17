@@ -75,7 +75,7 @@ test.describe('legal pages', () => {
     await expect(body).toContainText('aggregate, anonymous statistics');
     await expect(body).toContainText('no payment data');
     await expect(body).toContainText('We do not use Google Analytics');
-    await expect(body).toContainText('Last updated: December 12, 2026');
+    await expect(body).toContainText('Last updated: December 13, 2026');
     await expect(body).toContainText('shipbadge.dev@gmail.com');
     await expect(
       page.locator('a[href="https://github.com/shipbadge/shipbadge/issues"]').first(),
@@ -85,7 +85,7 @@ test.describe('legal pages', () => {
   test('terms name the operator, governing law and private contact', async ({ page }) => {
     await page.goto('/terms');
     const main = page.locator('main');
-    await expect(main).toContainText('Last updated: December 12, 2026');
+    await expect(main).toContainText('Last updated: December 13, 2026');
     await expect(main).toContainText('Shipbadge is run by Shipbadge');
     await expect(main).toContainText(
       'governed by the laws of the State of Washington, United States',
@@ -95,7 +95,7 @@ test.describe('legal pages', () => {
 
   test('acceptable use and disclaimer render with their dates', async ({ page }) => {
     for (const [path, date] of [
-      ['/acceptable-use', 'December 12, 2026'],
+      ['/acceptable-use', 'December 13, 2026'],
       ['/disclaimer', 'December 9, 2026'],
     ]) {
       await page.goto(path);
@@ -147,7 +147,11 @@ test.describe('headers, metadata and static files', () => {
     expect(await llms.text()).toContain('POST https://shipbadge.com/api/scan');
     const sec = await request.get('/.well-known/security.txt');
     expect(sec.status()).toBe(200);
-    expect(await sec.text()).toContain('Contact: https://github.com/shipbadge/shipbadge/issues');
+    const secText = await sec.text();
+    expect(secText).toContain(
+      'Contact: https://github.com/shipbadge/shipbadge/security/advisories/new',
+    );
+    expect(secText).not.toContain('https://github.com/shipbadge/shipbadge/issues');
     const robots = await request.get('/robots.txt');
     expect(await robots.text()).toMatch(/User-Agent: \*\s+Allow: \//i);
     const map = await request.get('/sitemap.xml');
@@ -159,4 +163,23 @@ test.describe('headers, metadata and static files', () => {
     expect(og.status()).toBe(200);
     expect(og.headers()['content-type']).toBe('image/png');
   });
+});
+
+test.describe('header nav', () => {
+  for (const width of [1200, 1280, 1440]) {
+    test(`Docs and About fit beside the other links at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      const nav = page.getByRole('navigation', { name: 'Main' });
+      await expect(nav.getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs');
+      await expect(nav.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about');
+      const brand = await page.getByRole('link', { name: 'Shipbadge home' }).boundingBox();
+      const first = await nav.getByRole('link').first().boundingBox();
+      const last = await nav.getByRole('link', { name: 'About' }).boundingBox();
+      const scan = await page.getByRole('button', { name: 'Scan free', exact: true }).boundingBox();
+      expect(brand!.x + brand!.width).toBeLessThanOrEqual(first!.x);
+      expect(last!.x + last!.width).toBeLessThanOrEqual(scan!.x);
+      await expectNoHorizontalOverflow(page);
+    });
+  }
 });

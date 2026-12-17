@@ -34,6 +34,12 @@ export const SECTION_LINKS: SiteLink[] = [
   { label: 'FAQ', to: 'faq' },
 ];
 
+/** Site pages linked from the header after the landing-page sections. */
+export const PAGE_LINKS: SiteLink[] = [
+  { label: 'Docs', to: '/docs' },
+  { label: 'About', to: '/about' },
+];
+
 export const LEGAL_LINKS: SiteLink[] = [
   { label: 'Privacy', to: '/privacy' },
   { label: 'Terms', to: '/terms' },

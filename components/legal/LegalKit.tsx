@@ -41,7 +41,15 @@ export const UL: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 export const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Box component="code" sx={inlineCodeSx}>
+  // Short inline code (a flag such as `--api <url>`) never wraps mid-token; long strings may.
+  <Box
+    component="code"
+    sx={
+      typeof children === 'string' && children.length <= 24
+        ? { ...inlineCodeSx, whiteSpace: 'nowrap' }
+        : inlineCodeSx
+    }
+  >
     {children}
   </Box>
 );

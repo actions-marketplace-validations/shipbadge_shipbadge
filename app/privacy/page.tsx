@@ -1,7 +1,7 @@
 import { JsonLd } from '@/components/JsonLd';
 import { webPageJsonLd } from '@/lib/ui/jsonld';
 import { pageMetadata } from '@/lib/seo';
-import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_URL, LAST_UPDATED_DEC_12 } from '@/lib/site';
+import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_URL, LAST_UPDATED_DEC_13 } from '@/lib/site';
 import { A, H2, L, LegalPage, P } from '@/components/legal/LegalKit';
 
 const PAGE = {
@@ -19,7 +19,7 @@ export default function PrivacyPage() {
       eyebrow="Shipbadge legal"
       title="Privacy Policy"
       headingId="dl-privacy-heading"
-      updated={LAST_UPDATED_DEC_12}
+      updated={LAST_UPDATED_DEC_13}
     >
       <JsonLd
         data={webPageJsonLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description })}
@@ -60,11 +60,15 @@ export default function PrivacyPage() {
 
       <H2>Cached reports</H2>
       <P>
-        A finished report of a site&apos;s home page is cached for up to 10 minutes. During that
-        time anyone who scans the same site&apos;s home page is shown that report again instead of
-        triggering a new scan. Cached reports are stored for up to 2 days and then purged. Reports
-        contain only redacted previews of any secrets found, never the full values. We never store
-        plaintext secrets found on a scanned site.
+        A finished report of a site&apos;s home page is normally cached for up to 10 minutes. During
+        that time anyone who scans the same site&apos;s home page is shown that report again instead
+        of triggering a new scan. There are three exceptions. The example sites offered on the scan
+        page are scanned once a day, and their reports are shown for up to 26 hours. A site that at
+        least 3 different networks scanned in the last hour keeps its report for up to 60 minutes.
+        When a site has reached its daily scan limit, its latest stored report, up to 2 days old, is
+        shown instead of a new scan. Cached reports are stored for up to 2 days and then purged.
+        Reports contain only redacted previews of any secrets found, never the full values. We never
+        store plaintext secrets found on a scanned site.
       </P>
 
       <H2>Shared report links</H2>
@@ -75,8 +79,8 @@ export default function PrivacyPage() {
         preview, no query strings in URLs, and no internal scan id. It is stored under a random link
         id. After 30 days the link stops working at once and the stored copy is deleted in the next
         daily cleanup. You cannot revoke a link yourself; if a report about your site or app should
-        not be public, ask for it to be taken down through the contact link below. A keyed hash of
-        your IP address, and of your network, is counted per day only to limit how many links can be
+        not be public, request a takedown using the email address below. A keyed hash of your IP
+        address, and of your network, is counted per day only to limit how many links can be
         created.
       </P>
 
