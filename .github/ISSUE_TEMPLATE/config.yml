@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/shipbadge/shipbadge/security/advisories/new
+    about: Report vulnerabilities privately through GitHub private vulnerability reporting. Never in a public issue.
+  - name: Contact, abuse and opt-out questions
+    url: mailto:shipbadge.dev@gmail.com
+    about: Email the maintainers about contact, abuse or opt-out questions.

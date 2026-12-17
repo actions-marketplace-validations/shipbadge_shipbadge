@@ -2,10 +2,14 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/shipbadge/shipbadge/actions/workflows/ci.yml/badge.svg)](https://github.com/shipbadge/shipbadge/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/shipbadge.svg)](https://www.npmjs.com/package/shipbadge)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Shipbadge%20scan-blue?logo=github)](https://github.com/marketplace/actions/shipbadge-scan)
 
 Paste a URL, get a 0 to 100 exposure score and a ready-to-paste fix for every finding. Passive,
 read-only, no signup, no API key. Built on AWS Amplify Gen 3 for the AWS "Amplify Your Ideas"
 hackathon.
+
+![Shipbadge scan result for shipbadge.com, showing a security score of 97/100 and an AI-ready score of 100/100](docs/screenshot.png)
 
 **Try it:** <https://shipbadge.com> (or `npx shipbadge https://your-app.example`).
 
@@ -15,17 +19,20 @@ Only scan sites you own or are authorized to test.
 
 Every check is passive: Shipbadge reads what a site already serves publicly.
 
-| Area             | What is checked                                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Secrets          | API keys, tokens, cloud keys and private key blocks in JavaScript bundles, pages and public source maps (values redacted)      |
-| Exposed files    | `/.env` and variants, `/.git/HEAD`, `/backup.zip`, `/dump.sql`, `/config.json`                                                 |
-| Security headers | Content-Security-Policy, Strict-Transport-Security, X-Frame-Options, X-Content-Type-Options, Referrer-Policy                   |
-| CORS             | Wildcard origin, and wildcard origin combined with credentials                                                                 |
-| Health endpoints | `/health`, `/api/health`, `/debug` pages that leak internals                                                                   |
-| Backends         | Supabase REST endpoints that answer anonymous probes; public client identifiers reported as notes                              |
-| TLS              | TLS version, hybrid post-quantum key exchange (X25519MLKEM768), trust failures (expired, untrusted, hostname mismatch)         |
-| Certificates     | Expiry, lifetime against the CA/B Forum schedule, key type and size, CA chain (planned Chrome distrust of P-256 CA keys, 2027) |
-| AI-readiness     | What AI agents and crawlers can see on the site, scored separately (below)                                                     |
+| Area             | What is checked                                                                                                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Secrets          | API keys, tokens, cloud keys and private key blocks in pages, JavaScript bundles and source maps the page links to (values redacted). Deep-only: source maps referenced only from a script, or found by probing for a script's `.map` file |
+| Exposed files    | `/.env` and `/.git/HEAD`. Deep-only: `/.env.local`, `/.env.production`, `/backup.zip`, `/dump.sql`, `/config.json`                                                                                                                         |
+| Security headers | Content-Security-Policy, Strict-Transport-Security, X-Frame-Options, X-Content-Type-Options, Referrer-Policy                                                                                                                               |
+| CORS             | Wildcard origin, and wildcard origin combined with credentials                                                                                                                                                                             |
+| Health endpoints | Pages that leak internals: `/health`. Deep-only: `/api/health`, `/debug`                                                                                                                                                                   |
+| Backends         | A Supabase or Firebase key found in the page is reported as an info-level note. Deep-only: the anonymous-read probe of the Supabase REST endpoint                                                                                          |
+| TLS              | TLS version, hybrid post-quantum key exchange (X25519MLKEM768), trust failures (expired, untrusted, hostname mismatch)                                                                                                                     |
+| Certificates     | Expiry, lifetime against the CA/B Forum schedule, key type and size, CA chain (planned Chrome distrust of P-256 CA keys, 2027)                                                                                                             |
+| AI-readiness     | What AI agents and crawlers can see on the site, scored separately (below)                                                                                                                                                                 |
+
+The website, API, MCP server, CLI and GitHub Action all run the quick scan. Checks marked deep-only
+are not run by the quick scan.
 
 ### Score
 
@@ -247,8 +254,8 @@ Options: `--json`, `--fail-on critical|high|medium|low|none` (default `high`), `
 `--allow-stale`.
 Exit codes: `0` ok, `1` a finding at or above `--fail-on`, `2` usage or network error, `3` rate
 limited, the site's daily scan limit, or only a stale stored result available (the free limit is per
-IP address). When a site has reached its daily scan limit the API returns its latest stored report
-marked `stale`; the CLI does not evaluate it by default (exit 3, with its age), `--allow-stale`
+IP address), `4` unexpected internal error. When a site has reached its daily scan limit the API
+returns its latest stored report marked `stale`; the CLI does not evaluate it by default (exit 3, with its age), `--allow-stale`
 evaluates it anyway. The npm package [`shipbadge`](https://www.npmjs.com/package/shipbadge) is built from
 [`packages/cli`](packages/cli).
 
@@ -266,8 +273,9 @@ Published as `v1` (see the [v1.0.0 release](https://github.com/shipbadge/shipbad
 Inputs: `url` (required), `fail-on` (default `high`), `allow-stale` (default `false`: a stale stored
 result of a site that reached its daily scan limit is skipped with a warning), `api` (default
 `https://shipbadge.com`).
-Output: `score`. It writes a job summary with the scores and a findings table (and the time and age
-of a cached or stale result). **Shared runners:** the
+Outputs: `score` (security score, 0-100) and `ai-score` (AI-ready score, 0-100, when the report has
+one). It writes a job summary with the scores and a findings table (and the time and age of a
+cached or stale result). **Shared runners:** the
 free limit is per IP address and GitHub-hosted runners share addresses, so a scan can be refused for
 reasons that are not yours. On a rate limit (exit code 3) the action warns (`::warning::`) and does
 not fail the job; re-run later. `.github/workflows/action-selftest.yml` tests the action against a
@@ -456,9 +464,8 @@ tables and caveats in [`docs/COST.md`](docs/COST.md).
 | Backend BCU-hours this month                 | 0.26 after the M1 to M3 work (the service lags use by about an hour)            |
 
 Caveats: `process.cpuUsage()` counts Node's work, not what the platform bills as compute duration;
-the billed figure, build minutes, requests and transfer are console-only. TODO: record them from
-the console. The backend pauses when its monthly BCU-hours run out, so check usage daily (see the
-ops note in `docs/COST.md`).
+the billed figure, build minutes, requests and transfer are console-only. The backend pauses when
+its monthly BCU-hours run out, so check usage daily (see the ops note in `docs/COST.md`).
 
 ## Testing
 
@@ -486,13 +493,15 @@ runtime and AI-readiness feature are new, built from December 9 for this project
 
 ## Contributing and security
 
-Questions, abuse reports, opt-outs and bug reports go to the
-[issue tracker](https://github.com/shipbadge/shipbadge/issues). Before opening a pull request, run
-`npm run lint`, `npm run typecheck`, `npm test` and `npm run format:check`. Repo rules for coding
-agents are in [`AGENTS.md`](AGENTS.md).
+To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md): dev setup, the checks to run before a pull
+request, and how review works. Repo rules for coding agents are in [`AGENTS.md`](AGENTS.md).
 
-To report a vulnerability, follow [`SECURITY.md`](SECURITY.md): open an issue that says you have a
-security report, without technical details or secrets, and ask for a private channel.
+Questions, bug reports, abuse reports and opt-outs go to the
+[issue tracker](https://github.com/shipbadge/shipbadge/issues).
+
+Report vulnerabilities privately, as described in [`SECURITY.md`](SECURITY.md): through
+[GitHub private vulnerability reporting](https://github.com/shipbadge/shipbadge/security/advisories/new)
+or by email to shipbadge.dev@gmail.com. Never report a vulnerability in a public issue.
 
 ## License
 
