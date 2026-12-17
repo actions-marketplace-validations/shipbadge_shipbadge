@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box } from '@mui/material';
 import { CopyButton } from '@/components/CopyButton';
 import { Icon } from '@/components/Icon';
+import { formatUtcDate } from '@/lib/formatDate';
 import { buildAiFixPrompt } from '@/lib/ui/fixPrompt';
 import {
   downloadText,
@@ -124,11 +125,9 @@ const ShareControl: React.FC<{ shareToken: string }> = ({ shareToken }) => {
             Share link created.
           </Box>{' '}
           Anyone with this link can read this report until it expires
-          {state.expiresAt
-            ? ` on ${new Date(state.expiresAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}`
-            : ' in 30 days'}
-          . You cannot revoke it yourself; to have it taken down, ask through the contact link on
-          the Acceptable Use page.
+          {state.expiresAt ? ` on ${formatUtcDate(state.expiresAt)}` : ' in 30 days'}. You cannot
+          revoke it yourself; to have it taken down, ask through the contact link on the Acceptable
+          Use page.
         </Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
           <Box

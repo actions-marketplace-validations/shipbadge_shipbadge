@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Box } from '@mui/material';
 import { ReportView } from '@/components/ReportView';
 import { SxLink } from '@/components/SxLink';
+import { formatUtcDate } from '@/lib/formatDate';
 import { sharedBadgeFor } from '@/lib/server/sharedBadge';
 import { loadSharedReport } from '@/lib/server/sharedReport';
 import { SITE_URL, X_HANDLE } from '@/lib/site';
@@ -60,8 +61,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   };
 }
 
-const dateOf = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+const dateOf = formatUtcDate;
 
 const ScoreChip: React.FC<{ label: string; value: string; color: string }> = ({
   label,

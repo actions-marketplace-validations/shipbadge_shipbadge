@@ -54,7 +54,7 @@ describe('Create share link', () => {
     const input = (await screen.findByLabelText('Share link')) as HTMLInputElement;
     expect(input.value).toBe(`${window.location.origin}/r/${ID}`);
     expect(screen.getByTestId('share-panel')).toHaveTextContent(/anyone with this link/i);
-    expect(screen.getByTestId('share-panel')).toHaveTextContent(/Jan 8, 2027/);
+    expect(screen.getByTestId('share-panel')).toHaveTextContent(/January 8, 2027/);
     expect(fetchFn).toHaveBeenCalledTimes(1);
     const [url, init] = fetchFn.mock.calls[0];
     expect(String(url)).toBe('/api/share');
