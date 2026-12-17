@@ -12,6 +12,7 @@ import type {
 } from '@/lib/ui/types';
 import { gradeColor, scoreToGrade } from '@/lib/ui/grade';
 import { SH, TONES, type SiteTone } from '@/lib/ui/theme/tokens';
+import { badgeMarkdown } from '@/lib/badge/markdown';
 import { BADGE_HEIGHT, badgeLabel, badgeWidth } from '@/lib/badge/svg';
 import { SITE_URL } from '@/lib/site';
 import type { BadgeBlocker } from '@/lib/badge/eligibility';
@@ -110,13 +111,24 @@ const CheckRow: React.FC<{ check: AiReadinessCheck }> = ({ check }) => {
   );
 };
 
+const BADGE_ALT = 'Shipbadge agent-ready badge';
+
 /** The HTML a site owner pastes into a README or footer. */
 export function badgeEmbedSnippet(
   token: string,
   scores: { ai: number; security: number; host?: string },
 ): string {
   const w = badgeWidth(scores);
-  return `<a href="${SITE_URL}/badge/${token}"><img src="${SITE_URL}/badge/${token}.svg" alt="Shipbadge agent-ready badge" width="${w}" height="${BADGE_HEIGHT}"></a>`;
+  return `<a href="${SITE_URL}/badge/${token}"><img src="${SITE_URL}/badge/${token}.svg" alt="${BADGE_ALT}" width="${w}" height="${BADGE_HEIGHT}"></a>`;
+}
+
+/** The Markdown twin of the HTML snippet, for a README. */
+export function badgeMarkdownSnippet(token: string): string {
+  return badgeMarkdown({
+    alt: BADGE_ALT,
+    imageUrl: `${SITE_URL}/badge/${token}.svg`,
+    linkUrl: `${SITE_URL}/badge/${token}`,
+  });
 }
 
 const BadgeSection: React.FC<{
@@ -186,7 +198,10 @@ const BadgeSection: React.FC<{
         >
           {snippet}
         </Box>
-        <CopyButton text={snippet} label="Copy badge embed" accent />
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+          <CopyButton text={snippet} label="Copy badge embed" accent />
+          <CopyButton text={() => badgeMarkdownSnippet(badge.token)} label="Copy Markdown" accent />
+        </Box>
       </Box>
     );
   }

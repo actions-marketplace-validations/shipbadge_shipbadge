@@ -69,6 +69,21 @@ test.describe('AI-ready card', () => {
     const rect = await copy.boundingBox();
     expect(rect!.height).toBeGreaterThanOrEqual(43.5);
     expect(rect!.width).toBeGreaterThanOrEqual(43.5);
+
+    // The Markdown twin sits beside it; both stay inside the card (wrapping on a narrow screen).
+    const md = box.getByRole('button', { name: 'Copy Markdown' });
+    await md.click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()).catch(() => null))
+      .toBe(
+        `[![Shipbadge agent-ready badge](https://shipbadge.com/badge/${token}.svg)](https://shipbadge.com/badge/${token})`,
+      );
+    const boxRect = (await box.boundingBox())!;
+    for (const b of [copy, md]) {
+      const r = (await b.boundingBox())!;
+      expect(r.x).toBeGreaterThanOrEqual(boxRect.x - 0.5);
+      expect(r.x + r.width).toBeLessThanOrEqual(boxRect.x + boxRect.width + 0.5);
+    }
     await expectNoHorizontalOverflow(page);
   });
 });

@@ -101,6 +101,12 @@ describe('AiReadinessCard', () => {
     );
     fireEvent.click(within(box).getByRole('button', { name: /Copy badge embed/ }));
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(snippet));
+    fireEvent.click(within(box).getByRole('button', { name: 'Copy Markdown' }));
+    await vi.waitFor(() =>
+      expect(writeText).toHaveBeenLastCalledWith(
+        `[![Shipbadge agent-ready badge](${SITE_URL}/badge/${TOKEN}.svg)](${SITE_URL}/badge/${TOKEN})`,
+      ),
+    );
   });
 
   it('explains the home-page rule and the skipped-for-time case', () => {
