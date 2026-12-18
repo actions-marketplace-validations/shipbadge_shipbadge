@@ -415,13 +415,26 @@ export function fingerprint(raw: string): string {
 }
 
 /**
- * `reported`, when given, collects a fingerprint of every value reported here, so a later check can
- * skip a value that one of these rules already reported (the value itself is never kept).
+ * "Probably public" notes (info or low) by value fingerprint, so a later, stronger finding for the
+ * same value can replace the note instead of being hidden by it. `superseded` collects the notes
+ * that were replaced; the caller removes them from its findings.
+ */
+export interface WeakNotes {
+  notes: Map<string, ScanFinding[]>;
+  superseded: Set<ScanFinding>;
+}
+
+/**
+ * `reported`, when given, collects a fingerprint of every value reported here as a real finding,
+ * so a later check can skip a value that one of these rules already reported (the value itself is
+ * never kept). A value that only got a "probably public" note is not added to `reported`; it is
+ * recorded in `weak` instead.
  */
 export function scanTextForSecrets(
   content: string,
   location: string,
   reported?: Set<string>,
+  weak?: WeakNotes,
 ): ScanFinding[] {
   const findings: ScanFinding[] = [];
   const seen = new Set<string>();
@@ -446,15 +459,20 @@ export function scanTextForSecrets(
       const key = `${rule.id}:${fingerprint(raw)}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      reported?.add(fingerprint(raw));
 
       if (rule.publicIdentifier) {
         const verdict = rule.publicIdentifier({ raw, name, context });
         if (verdict) {
-          findings.push(browserKeyFinding(verdict, raw, name, location));
+          const note = browserKeyFinding(verdict, raw, name, location);
+          findings.push(note);
+          if (weak) {
+            const fp = fingerprint(raw);
+            weak.notes.set(fp, [...(weak.notes.get(fp) ?? []), note]);
+          }
           continue;
         }
       }
+      reported?.add(fingerprint(raw));
 
       findings.push({
         id: randomUUID(),

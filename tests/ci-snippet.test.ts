@@ -93,6 +93,24 @@ describe('ciWorkflowStep', () => {
     }
   });
 
+  it('refuses a host that could carry a workflow expression', () => {
+    for (const bad of [
+      'https://${{secrets.x}}.evil.com/',
+      'https://${{ secrets.x }}.evil.com/',
+      'https://a{b}.example.com/',
+      'https://a_b.example.com/',
+    ]) {
+      expect(ciScanUrl(bad), bad).toBeNull();
+      expect(ciWorkflowStep(bad), bad).toBeNull();
+    }
+    expect(ciScanUrl('https://[2001:db8::1]:8443/x')).toBe('https://[2001:db8::1]:8443/x');
+    expect(ciScanUrl('https://xn--bcher-kva.example/')).toBe('https://xn--bcher-kva.example/');
+    for (const ok of ['https://a.example.com/${{x}}', 'https://a.example.com/%24%7B%7Bx%7D%7D']) {
+      const step = ciWorkflowStep(ok);
+      expect(step === null || !step.includes('${{')).toBe(true);
+    }
+  });
+
   it('is null when the address is unsafe', () => {
     expect(ciWorkflowStep('https://example.com/\nfail-on: none')).toBeNull();
     expect(ciWorkflowStep('nonsense')).toBeNull();

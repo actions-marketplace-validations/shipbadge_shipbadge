@@ -137,7 +137,7 @@ async function observed(id: string): Promise<Set<string>> {
     case PUBLIC_ENV_RULE.ruleId:
       return sevs(
         scanPublicEnvNames(
-          `<script id="__NEXT_DATA__">${JSON.stringify({ NEXT_PUBLIC_API_SECRET: rnd('env', 32) })}</script>`,
+          `<script id="__NEXT_DATA__">${JSON.stringify({ NEXT_PUBLIC_API_SECRET: rnd('env', 32), NEXT_PUBLIC_CLIENT_SECRET: 'Clientgeheimnis' })}</script>`,
           U,
         ),
       );

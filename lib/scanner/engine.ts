@@ -9,7 +9,7 @@ import {
   type SafeFetchResult,
 } from './fetcher';
 import { validateScanTarget, SsrfBlockedError } from './ssrf';
-import { scanTextForSecrets } from './rules/secrets';
+import { scanTextForSecrets, type WeakNotes } from './rules/secrets';
 import { scanPublicEnvNames } from './rules/publicEnv';
 import {
   QUICK_PATH_PROBES,
@@ -133,9 +133,10 @@ function secretsInProbeBody(
   body: string,
   url: string,
   reported: Set<string>,
+  weak?: WeakNotes,
 ): ScanFinding[] {
   if (status < 200 || status >= 300 || looksLikeHtml(body)) return [];
-  return scanTextForSecrets(body, url, reported);
+  return scanTextForSecrets(body, url, reported, weak);
 }
 
 /** How a failed TLS handshake should be retried: 'reset' (fast), 'timeout' (slow) or not at all. */
@@ -431,7 +432,8 @@ export async function runExposureScan(
   if (target.protocol === 'http:' && isHttps) findings.push(httpsRedirectFinding(target, main.url));
   // Fingerprints of the values the secret rules reported, so the public-env check can skip them.
   const reportedSecretValues = new Set<string>();
-  findings.push(...scanTextForSecrets(main.bodyText, main.url, reportedSecretValues));
+  const weakNotes: WeakNotes = { notes: new Map(), superseded: new Set() };
+  findings.push(...scanTextForSecrets(main.bodyText, main.url, reportedSecretValues, weakNotes));
   // Passive checks on the response already fetched: no extra request to the target.
   findings.push(...analyzeCookies(main.headers, main.url, isHttps));
   // The page is walked once; mixed content and SRI share the tag list.
@@ -520,7 +522,9 @@ export async function runExposureScan(
       pagesFetched += 1;
       if (isJsLinkedMap) jsMapsFetched += 1;
       fetchedUrls.add(asset.url);
-      findings.push(...scanTextForSecrets(asset.bodyText, asset.url, reportedSecretValues));
+      findings.push(
+        ...scanTextForSecrets(asset.bodyText, asset.url, reportedSecretValues, weakNotes),
+      );
       queueJsLinkedMaps(asset);
 
       if (
@@ -570,7 +574,9 @@ export async function runExposureScan(
         res.headers.get('content-type') ?? undefined,
       );
       if (finding) findings.push(finding);
-      findings.push(...secretsInProbeBody(res.status, res.bodyText, res.url, reportedSecretValues));
+      findings.push(
+        ...secretsInProbeBody(res.status, res.bodyText, res.url, reportedSecretValues, weakNotes),
+      );
     } catch {
       /* ignore probe errors */
     }
@@ -578,7 +584,12 @@ export async function runExposureScan(
 
   // Secret-named public env variables in the home page's own data payloads (no extra request).
   // Last, so a value another secret rule reported in a script or probe is not reported twice.
-  findings.push(...scanPublicEnvNames(main.bodyText, main.url, reportedSecretValues));
+  findings.push(...scanPublicEnvNames(main.bodyText, main.url, reportedSecretValues, weakNotes));
+  if (weakNotes.superseded.size > 0) {
+    for (let i = findings.length - 1; i >= 0; i -= 1) {
+      if (weakNotes.superseded.has(findings[i])) findings.splice(i, 1);
+    }
+  }
 
   // AI-readiness ("agent exposure"): reuses the robots.txt and home page already fetched. Quick
   // mode adds at most AI_QUICK_MAX_PROBES GETs, all through budgetedFetch (pinned safeFetch).

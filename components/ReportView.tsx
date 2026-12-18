@@ -520,7 +520,7 @@ export const ReportView: React.FC<ReportViewProps> = ({
 
       {report.tls && <TlsReadinessCard tls={report.tls} />}
 
-      {!mock && <CiSnippet targetUrl={meta.targetUrl} />}
+      {!mock && !shared && !isExample && <CiSnippet targetUrl={meta.targetUrl} />}
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px', mt: '24px' }}>
         <Box

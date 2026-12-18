@@ -6,11 +6,13 @@
 // C0 and C1 control characters (tab, newline and NUL included), plus the Unicode line and
 // paragraph separators, which YAML also treats as line breaks.
 const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+const DNS_HOST_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.?$/i;
+const IPV6_HOST_RE = /^\[[0-9a-f:.]+\]$/i;
 
 /**
  * The scanned address reduced to origin and path: no credentials, query or fragment, so a token
  * in the address never ends up in a repository. Null when the text is not an absolute http(s)
- * URL or holds a control character.
+ * URL, holds a control character, has an unsafe host, or contains a GitHub Actions expression.
  */
 export function ciScanUrl(raw: string): string | null {
   if (UNSAFE_CHARS.test(raw)) return null;
@@ -21,6 +23,8 @@ export function ciScanUrl(raw: string): string | null {
     return null;
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  if (!DNS_HOST_RE.test(u.hostname) && !IPV6_HOST_RE.test(u.hostname)) return null;
+  if (u.pathname.includes('${{')) return null;
   return `${u.origin}${u.pathname}`;
 }
 

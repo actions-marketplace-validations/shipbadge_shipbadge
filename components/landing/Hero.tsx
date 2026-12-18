@@ -88,7 +88,7 @@ export const HeroSection: React.FC = () => {
             >
               FREE
             </Box>
-            Also a CLI, GitHub Action and MCP server →
+            {'Also a CLI, GitHub Action and MCP server\u00A0→'}
           </Box>
         </Box>
 

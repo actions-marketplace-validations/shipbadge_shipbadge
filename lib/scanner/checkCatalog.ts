@@ -75,8 +75,8 @@ export const CHECK_GROUPS: CatalogGroup[] = [
         id: PUBLIC_ENV_RULE.ruleId,
         name: 'Secret-named public environment variable with a value',
         looksFor:
-          'A variable with a public prefix (NEXT_PUBLIC_, VITE_, REACT_APP_, PUBLIC_, EXPO_PUBLIC_, NUXT_PUBLIC_, GATSBY_) and a clearly secret name (SECRET, SERVICE_ROLE, PRIVATE_KEY, PASSWORD, DATABASE_URL, or an OpenAI, Anthropic, OpenRouter, SendGrid or Resend key) that has a real value in the home page’s own data (the __NEXT_DATA__ script and server component payloads). Placeholders, empty and short values, framework references and keys that are public by design are ignored, and so is text that only mentions a name.',
-        severity: PUBLIC_ENV_RULE.severity,
+          'A variable with a public prefix (NEXT_PUBLIC_, VITE_, REACT_APP_, PUBLIC_, EXPO_PUBLIC_, NUXT_PUBLIC_, GATSBY_) and a clearly secret name (SECRET, SERVICE_ROLE, PRIVATE_KEY, PASSWORD, DATABASE_URL, or an OpenAI, Anthropic, OpenRouter, SendGrid or Resend key) that has a real value in the home page’s own data (the __NEXT_DATA__ script and server component payloads). Credential-like values are rated high and plain-word values are rated low. Placeholders, empty and short values, framework references and keys that are public by design are ignored, and so is text that only mentions a name.',
+        severity: `${PUBLIC_ENV_RULE.severity} or ${PUBLIC_ENV_RULE.lowSeverity}`,
         why: 'A public prefix sends the value to every visitor. This reads only the page’s data, so it cannot see names the bundler already inlined into scripts; those values are still caught by the key-format patterns above.',
         source: 'page',
       },
