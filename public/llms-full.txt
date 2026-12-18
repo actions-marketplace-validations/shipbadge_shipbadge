@@ -19,6 +19,7 @@ Only scan sites you own or are authorized to test.
 Every check is passive: it reads what the site already serves publicly.
 
 - Secrets in JavaScript bundles and pages: API keys and tokens, cloud and payment keys, private key blocks; values are redacted in the report.
+- Secret-named public environment variables: a name with a public prefix (NEXT_PUBLIC_, VITE_, REACT_APP_, PUBLIC_, EXPO_PUBLIC_, NUXT_PUBLIC_, GATSBY_) and a clearly secret word (SECRET, SERVICE_ROLE, PRIVATE_KEY, PASSWORD, DATABASE_URL, or an OpenAI, Anthropic, OpenRouter, SendGrid or Resend key) that has a real value in the home page's own data (__NEXT_DATA__ and server component payloads). High severity, value redacted. Placeholders and public-by-design keys are ignored. It cannot see names the bundler already inlined into scripts.
 - Public client identifiers (for example a Supabase anon key or Firebase web key) are reported as notes, with a warning when they may expose data.
 - Supabase anonymous reads (deep scans only): whether the Supabase REST endpoint answers anonymous reads or returns rows without row level security. Quick scans never send this request.
 - Exposed files: /.env and /.git/HEAD (every scan); /.env.local, /.env.production, /backup.zip, /dump.sql and /config.json (deep scans only).

@@ -55,6 +55,16 @@ describe('example allowlist and cache keys', () => {
     expect([...EXAMPLE_SCAN_URLS].sort()).toEqual(EXAMPLE_TARGETS.map((t) => t.url).sort());
   });
 
+  it('offers shipbadge.com first, as the passing example', () => {
+    expect(EXAMPLE_TARGETS[0]).toEqual({
+      url: 'https://shipbadge.com/',
+      label: 'shipbadge.com',
+      hint: 'Passing',
+    });
+    expect(scanCacheKey(new URL('https://shipbadge.com/'))).toBe('shipbadge.com');
+    expect(cacheTtlSecFor(new URL('https://shipbadge.com/'), 600)).toBe(EXAMPLE_CACHE_TTL_SEC);
+  });
+
   it('caches plain https home pages by host and the http example under its own key', () => {
     expect(scanCacheKey(new URL('https://Example.com/'))).toBe('example.com');
     expect(scanCacheKey(new URL('http://http.badssl.com/'))).toBe('http.badssl.com:http');
@@ -77,37 +87,44 @@ describe('example allowlist and cache keys', () => {
 describe('prewarmExamples', () => {
   it('scans every example once through begin and finish and stores the reports', async () => {
     const results = await prewarmExamples(getScannerEnv(), db);
-    expect(results.map((r) => r.outcome)).toEqual(['cached', 'cached', 'cached', 'cached']);
-    expect(m.runScan).toHaveBeenCalledTimes(4);
+    expect(results.map((r) => r.outcome)).toEqual([
+      'cached',
+      'cached',
+      'cached',
+      'cached',
+      'cached',
+    ]);
+    expect(m.runScan).toHaveBeenCalledTimes(5);
     expect(m.runScan.mock.calls.every((c) => (c[1] as { mode: string }).mode === 'quick')).toBe(
       true,
     );
-    expect(db.calls.begin).toHaveLength(4);
-    expect(db.calls.finish).toHaveLength(4);
+    expect(db.calls.begin).toHaveLength(5);
+    expect(db.calls.finish).toHaveLength(5);
     expect(db.calls.finish.every((f) => f.status === 200 && !f.refund)).toBe(true);
     expect([...db.cache.keys()].sort()).toEqual([
       'example.com|quick',
       'expired.badssl.com|quick',
       'http.badssl.com:http|quick',
       'self-signed.badssl.com|quick',
+      'shipbadge.com|quick',
     ]);
   });
 
   it('never looks in the cache first (always a fresh scan) and spends no visitor quota', async () => {
     await prewarmExamples(getScannerEnv(), db);
     await prewarmExamples(getScannerEnv(), db);
-    expect(m.runScan).toHaveBeenCalledTimes(8);
+    expect(m.runScan).toHaveBeenCalledTimes(10);
     expect(db.calls.begin.every((b) => b.cacheTtlSec === 0)).toBe(true);
     const secret = getScannerEnv().QUOTA_HMAC_KEY;
     const own = hmacQuotaKey(secret, 'maintenance|example-prewarm');
     expect([...db.quota.keys()]).toEqual([own]);
-    // A visitor at the default limit still has all its scans, and the service counted 8 + the limit.
+    // A visitor at the default limit still has all its scans, and the service counted 10 + the limit.
     vi.stubEnv('SCAN_BURST_MAX', '50'); // the burst limiter is not what this test is about
     const viewer = '203.0.113.9:1111';
     for (let i = 0; i < DEFAULT_SCAN_DAILY_LIMIT; i++) {
       expect((await callScan({ url: uniqueSite() }, { viewer })).status).toBe(200);
     }
-    expect(db.globalScans).toBe(8 + DEFAULT_SCAN_DAILY_LIMIT);
+    expect(db.globalScans).toBe(10 + DEFAULT_SCAN_DAILY_LIMIT);
   });
 
   it('a click on a chip afterwards is a cache hit that spends nothing, even for a viewer at the limit', async () => {
@@ -165,10 +182,12 @@ describe('prewarmExamples', () => {
       'self-signed.badssl.com': 'failed',
       'http.badssl.com': 'cached',
       'example.com': 'cached',
+      'shipbadge.com': 'cached',
     });
     expect([...db.cache.keys()].sort()).toEqual([
       'example.com|quick',
       'http.badssl.com:http|quick',
+      'shipbadge.com|quick',
     ]);
     expect(db.calls.finish.filter((f) => f.status === 500)).toHaveLength(2);
   });
@@ -177,11 +196,11 @@ describe('prewarmExamples', () => {
     db.globalScans = getScannerEnv().SCAN_GLOBAL_DAILY_CAP - 2;
     const results = await prewarmExamples(getScannerEnv(), db);
     expect(results.filter((r) => r.outcome === 'cached')).toHaveLength(2);
-    expect(results.filter((r) => r.outcome === 'skipped')).toHaveLength(2);
+    expect(results.filter((r) => r.outcome === 'skipped')).toHaveLength(3);
     expect(m.runScan).toHaveBeenCalledTimes(2);
   });
 
-  it('the prewarm identity is capped at 12 scans a day however often maintenance runs', async () => {
+  it('the prewarm identity is capped at 15 scans a day however often maintenance runs', async () => {
     const outcomes: string[][] = [];
     for (let i = 0; i < 5; i++) {
       outcomes.push((await prewarmExamples(getScannerEnv(), db)).map((r) => r.outcome));
@@ -198,10 +217,10 @@ describe('prewarmExamples', () => {
         .flat()
         .every((o) => o === 'skipped'),
     ).toBe(true);
-    expect(m.runScan).toHaveBeenCalledTimes(12);
-    expect(db.globalScans).toBe(12);
+    expect(m.runScan).toHaveBeenCalledTimes(15);
+    expect(db.globalScans).toBe(15);
     // The visible cause is the identity's own limit, not the service-wide cap.
-    expect(db.calls.begin.every((b) => b.dailyLimit === 12 && b.wideLimit === 12)).toBe(true);
+    expect(db.calls.begin.every((b) => b.dailyLimit === 15 && b.wideLimit === 15)).toBe(true);
   });
 
   it('through the endpoint too: a fourth maintenance call the same day scans nothing', async () => {
@@ -214,10 +233,10 @@ describe('prewarmExamples', () => {
         }),
       );
     for (let i = 0; i < 3; i++) await call();
-    expect(m.runScan).toHaveBeenCalledTimes(12);
+    expect(m.runScan).toHaveBeenCalledTimes(15);
     const fourth = await (await call()).json();
     expect(fourth.prewarmed.every((r: { outcome: string }) => r.outcome === 'skipped')).toBe(true);
-    expect(m.runScan).toHaveBeenCalledTimes(12);
+    expect(m.runScan).toHaveBeenCalledTimes(15);
   });
 
   it('answers within the budget when a scan hangs, marking it TIMEOUT and keeping the others', async () => {
@@ -234,8 +253,9 @@ describe('prewarmExamples', () => {
         'self-signed.badssl.com': 'TIMEOUT',
         'http.badssl.com': 'OK',
         'example.com': 'OK',
+        'shipbadge.com': 'OK',
       });
-      expect(db.cache.size).toBe(3);
+      expect(db.cache.size).toBe(4);
     } finally {
       vi.useRealTimers();
     }
@@ -251,7 +271,7 @@ describe('prewarmExamples', () => {
 
   it('uses the same target validation as the scan route', async () => {
     await prewarmExamples(getScannerEnv(), db);
-    expect(m.validate).toHaveBeenCalledTimes(4);
+    expect(m.validate).toHaveBeenCalledTimes(5);
   });
 });
 
@@ -288,9 +308,9 @@ describe('POST /api/maintenance runs the prewarm', () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(db.calls.maintenance).toBe(1);
-    expect(body.prewarmed).toHaveLength(4);
+    expect(body.prewarmed).toHaveLength(5);
     expect(body.prewarmed.every((r: { outcome: string }) => r.outcome === 'cached')).toBe(true);
-    expect(db.cache.size).toBe(4);
+    expect(db.cache.size).toBe(5);
   });
 
   it('a wrong token touches neither the database nor any site', async () => {

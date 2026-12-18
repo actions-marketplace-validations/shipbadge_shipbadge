@@ -1,6 +1,26 @@
 import { expect, test } from '@playwright/test';
 import { collectProblems, expectNoHorizontalOverflow, json, mockScan, okBody } from './helpers';
 
+test.describe('example chips', () => {
+  test('all five wrap inside the screen, with shipbadge.com first as the passing example', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const row = page.getByTestId('example-targets');
+    const chips = row.getByRole('button');
+    await expect(chips).toHaveCount(5);
+    await expect(chips.first()).toHaveAccessibleName('Scan example shipbadge.com (Passing)');
+    const vw = page.viewportSize()!.width;
+    for (let i = 0; i < 5; i++) {
+      const r = (await chips.nth(i).boundingBox())!;
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.width).toBeLessThanOrEqual(vw + 0.5);
+      expect(r.height).toBeGreaterThanOrEqual(43.5);
+    }
+    await expectNoHorizontalOverflow(page);
+  });
+});
+
 test.describe('landing to result', () => {
   test('example chip hands off to /scan, scans once and shows the result', async ({ page }) => {
     const problems = collectProblems(page);

@@ -12,9 +12,19 @@ import {
   reportToJson,
   reportToMarkdown,
 } from '@/lib/ui/exportReport';
+import { shareOnXUrl } from '@/lib/shareOnX';
 import { createShareLink } from '@/lib/ui/scanService';
 import type { ScanReport } from '@/lib/ui/types';
 import { SH } from '@/lib/ui/theme/tokens';
+
+const visuallyHidden = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
+} as const;
 
 const actionSx = {
   display: 'inline-flex',
@@ -80,7 +90,10 @@ type ShareState =
   | { phase: 'error'; message: string };
 
 /** "Create share link": the only way a report becomes public. Nothing is stored before the click. */
-const ShareControl: React.FC<{ shareToken: string }> = ({ shareToken }) => {
+const ShareControl: React.FC<{ shareToken: string; report: ScanReport }> = ({
+  shareToken,
+  report,
+}) => {
   const [state, setState] = useState<ShareState>({ phase: 'idle' });
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -151,6 +164,24 @@ const ShareControl: React.FC<{ shareToken: string }> = ({ shareToken }) => {
             }}
           />
           <CopyButton text={state.url} label="Copy link" accent />
+          <Box
+            component="a"
+            data-testid="share-on-x"
+            href={shareOnXUrl({
+              security: report.summary.score,
+              ai: report.aiReadiness?.score,
+              shareUrl: state.url,
+            })}
+            target="_blank"
+            rel="noopener noreferrer"
+            sx={{ ...actionSx, textDecoration: 'none' }}
+          >
+            <span>Share on X</span>
+            <Box component="span" sx={visuallyHidden}>
+              {' '}
+              (opens in a new tab)
+            </Box>
+          </Box>
         </Box>
       </Box>
     );
@@ -197,6 +228,6 @@ export const ReportActions: React.FC<ReportActionsProps> = ({ report, shareToken
     <CopyButton text={() => reportToJson(report)} label="Copy JSON" />
     <DownloadButtons report={report} sample={sample} />
     {/* keyed: a different scan result starts again from the button */}
-    {shareToken && <ShareControl key={shareToken} shareToken={shareToken} />}
+    {shareToken && <ShareControl key={shareToken} shareToken={shareToken} report={report} />}
   </>
 );

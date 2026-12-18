@@ -15,6 +15,7 @@ import type {
 import { gradeColor, gradeLabel, scoreToGrade } from '@/lib/ui/grade';
 import { SH, type SiteTone, TONES } from '@/lib/ui/theme/tokens';
 import { ReportActions } from '@/components/ReportActions';
+import { CiSnippet } from '@/components/CiSnippet';
 import { InfoTip } from '@/components/InfoTip';
 import { stripUrlQuery } from '@/lib/scanner/stripUrl';
 import { EXAMPLE_SCAN_URLS } from '@/lib/exampleTargets';
@@ -518,6 +519,8 @@ export const ReportView: React.FC<ReportViewProps> = ({
       )}
 
       {report.tls && <TlsReadinessCard tls={report.tls} />}
+
+      {!mock && !shared && !isExample && <CiSnippet targetUrl={meta.targetUrl} />}
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px', mt: '24px' }}>
         <Box

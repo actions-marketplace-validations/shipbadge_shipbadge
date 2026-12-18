@@ -52,6 +52,43 @@ const pqRow = () => {
   return label.parentElement!.parentElement as HTMLElement;
 };
 
+describe('ReportView CI snippet', () => {
+  it('shows the Gate this in CI card with the scanned site on a real result', () => {
+    const report = baseReport();
+    report.meta.targetUrl = 'https://my-app.dev/';
+    render(<ReportView report={report} />);
+    const card = screen.getByTestId('ci-snippet');
+    expect(card).toHaveTextContent('Gate this in CI');
+    expect(card).toHaveTextContent(/only scan sites you own/i);
+    expect(screen.getByTestId('ci-snippet-code').textContent).toContain(
+      "url: 'https://my-app.dev/'",
+    );
+    expect(screen.getByTestId('ci-snippet-code').textContent).toContain(
+      'uses: shipbadge/shipbadge@v1',
+    );
+    expect(within(card).getByRole('button', { name: 'Copy CI step' })).toBeInTheDocument();
+  });
+
+  it('is hidden on shared reports and on the example sites', () => {
+    const { rerender } = render(<ReportView report={baseReport()} shared />);
+    expect(screen.queryByTestId('ci-snippet')).toBeNull();
+    const example = baseReport();
+    example.meta.targetUrl = 'https://shipbadge.com/';
+    rerender(<ReportView report={example} />);
+    expect(screen.queryByTestId('ci-snippet')).toBeNull();
+    const real = baseReport();
+    real.meta.targetUrl = 'https://my-app.dev/';
+    rerender(<ReportView report={real} />);
+    expect(screen.queryByTestId('ci-snippet')).not.toBeNull();
+  });
+
+  it('is hidden on the sample report, like the AI fix prompt', () => {
+    render(<ReportView report={buildMockScanReport('https://example.com/')} mock />);
+    expect(screen.queryByTestId('ci-snippet')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy AI fix prompt' })).toBeNull();
+  });
+});
+
 describe('ReportView', () => {
   it('renders the mock report: grade, counts, sample tag, sorted findings and disclaimers', () => {
     const report = buildMockScanReport('https://example.com/');

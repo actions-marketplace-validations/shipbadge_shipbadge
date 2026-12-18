@@ -47,7 +47,7 @@ Example:
 
 ## What it checks
 
-- Secrets exposed in JavaScript bundles and source maps (values are redacted in reports)
+- Secrets exposed in JavaScript bundles and source maps (values are redacted in reports), and secret-named public environment variables (for example NEXT_PUBLIC_..._SECRET) that carry a value in the page's own data
 - Commonly exposed files such as /.env, /.git/HEAD and /health
 - Security headers (CSP, HSTS and others), CORS and cookie flags (Secure, HttpOnly, SameSite)
 - Mixed content (http:// scripts, frames, images and form actions on an https page) and third-party

@@ -43,6 +43,17 @@ test.describe('create a share link (API mocked)', () => {
     await expect(page.getByTestId('share-panel')).toContainText(/anyone with this link/i);
     expect(shareBodies).toEqual([{ shareToken: E2E_SHARE_TOKEN }]);
 
+    const x = page.getByTestId('share-on-x');
+    await expect(x).toHaveAttribute('target', '_blank');
+    await expect(x).toHaveAttribute('rel', 'noopener noreferrer');
+    const href = new URL((await x.getAttribute('href'))!);
+    expect(`${href.origin}${href.pathname}`).toBe('https://x.com/intent/post');
+    expect(href.searchParams.get('url')).toMatch(new RegExp(`/r/${NEW_ID}$`));
+    expect(href.searchParams.get('text')).toMatch(/^My site scored \d+\/100 for security/);
+    const xBox = (await x.boundingBox())!;
+    const panel = (await page.getByTestId('share-panel').boundingBox())!;
+    expect(xBox.x + xBox.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+
     await expectNoHorizontalOverflow(page);
     expect(problems).toEqual([]);
   });
